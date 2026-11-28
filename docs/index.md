@@ -32,6 +32,11 @@ Pick your system to find quick starts, installation manuals, and ROM handling no
 
 - [Installation & use manual](guides/data_east/manual.md)
 
+### Sega / Stern Whitestar
+
+- [Quick start](guides/whitestar/quick-start.md)
+- [Installation & use manual](guides/whitestar/manual.md)
+
 ### Classic Bally / Stern
 
 - [Quick start](guides/classic/quick-start.md)
