@@ -35,7 +35,7 @@ See [Indicators and controls](#indicators-and-controls) for the LED codes on eac
 
 ## How it works
 
-Vector sits between the processor chip and the game’s main board so it can act like the RAM chip where settings are stored. Gameplay continues unchanged. the same ROM runs on the same processor. Vector stores RAM values in on-board permanent memory. Installation requires no permanent modification or soldering.
+Vector sits between the processor chip and the game’s main board so it can act like the RAM chip where settings are stored. Gameplay continues unchanged. the same ROM runs on the same processor. Vector stores RAM values in on-board permanent memory. On original Williams/Bally CPU boards and Rotten Dog replacement boards, installation requires no permanent modification or soldering. Some other replacement CPU boards (Weebly WPC, PinSound Rocket CPU) need a small soldered modification first. See the appendices.
 
 ## Indicators and controls
 
