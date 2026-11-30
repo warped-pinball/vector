@@ -20,6 +20,7 @@ How the Vector board installs, what the LEDs mean, and how to bring a classic Wi
 - [IP addresses](#ip-addresses)
 - [Web interface and spotting trouble](#web-interface-and-spotting-trouble)
 - [Appendix: Weebly WPC board modifications](#appendix-weebly-wpc-board-modifications)
+- [Appendix: PinSound Rocket CPU board modification](#appendix-pinsound-rocket-cpu-board-modification)
 
 ## How it works
 
@@ -131,6 +132,8 @@ Throughout the installation pay attention to pin #1 alignment:
 | Rotten Dog WPC-95 Clip Location |
 | :---: |
 | ![Rotten Dog WPC-95 Clip](../../img/wpc/manual/WPC_95_RD_clip.jpg)<br>Rotten Dog WPC-95 |
+
+**Weebly WPC and PinSound Rocket CPU boards:** These replacement boards need a modification before the reset clip can be attached. See [Appendix: Weebly WPC board modifications](#appendix-weebly-wpc-board-modifications) and [Appendix: PinSound Rocket CPU board modification](#appendix-pinsound-rocket-cpu-board-modification).
 
 
 After connection the game operates normally while the Vector board provides NVRAM service. Configure WiFi to access advanced scoring, tournament, and other features.
@@ -260,3 +263,23 @@ Soldering surface-mount parts carries risk. If you aren't comfortable with SMD r
 Install Vector as described in [Hardware installation](#hardware-installation), then attach the white reset clip to the new wire loop. The loop sits just under the edge of the Vector board. If the clip is loose or missing, Vector reports `HDWR01: Early Bus Activity`.
 
 ![Vector installed on a modified Weebly WPC board](../../img/wpc/manual/weebly_wpc_installed.jpg)
+
+---
+
+## Appendix: PinSound Rocket CPU board modification
+
+The PinSound Rocket CPU (a WPC-89 / WPC-95 replacement CPU board) needs one small modification before Vector will work. The board has no place for Vector's white reset clip to attach, so a wire loop has to be soldered onto a resistor point just below the Williams ASIC.
+
+Soldering on a CPU board carries risk. If you aren't comfortable with fine-pitch soldering, have a qualified technician do it. Warped Pinball cannot be liable for damage to your board or game.
+
+**Free rework:** Warped Pinball will do this modification for free. Contact Warped Pinball through [WarpedPinball.com](https://WarpedPinball.com) to arrange sending your board in.
+
+### Step 1: Add the wire loop
+
+Solder a short loop of bare wire and secure to board with glue, run a small guage wire to resistor as shown just below the ASIC. The wire should prevent the clip from pulling on the surface mount resistor pad. Leave enough room under the loop for the reset clip to grab it.
+
+![PinSound Rocket CPU board with the wire loop added below the ASIC](../../img/wpc/manual/rocket_cpu_mod.png)
+
+### Step 2: Install Vector and attach the clip
+
+Install Vector as described in [Hardware installation](#hardware-installation), then attach the white reset clip to the new wire loop. If the clip is loose or missing, Vector reports `HDWR01: Early Bus Activity`.
