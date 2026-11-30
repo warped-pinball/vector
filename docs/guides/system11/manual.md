@@ -32,6 +32,7 @@ This manual covers the **newer Warped Pinball board** for System 11 games.
 - [Web interface](#web-interface)
 - [Sound at power-up](#sound-at-power-up)
 - [Support](#support)
+- [Appendix: RottenDog MPU9211 board](#appendix-rottendog-mpu9211-board)
 
 ## How it works
 
@@ -227,3 +228,40 @@ Jumper location on the sound board:
 Need help or have feature ideas? Visit [WarpedPinball.com](https://WarpedPinball.com).
 
 This Warped Pinball product is patent pending.
+
+---
+
+## Appendix: RottenDog MPU9211 board
+
+### Overview
+
+Games that have been converted to a RottenDog `MPU9211` processor board run the same System 11 ROMs, but the replacement board is not a perfect electrical match for the original Williams CPU board. Vector still installs the same way — in place of the main processor — but a small modification on the RottenDog board is recommended to get reliable results.
+
+### Disclaimer
+
+Removing and reseating chips carries risk, and modifying a resistor on the RottenDog board is a permanent hardware change. Work with the game powered off but grounded, discharge static on the metal backplane, and verify sockets and ICs are fully seated before powering up. Warped Pinball offers email support but cannot be liable for damage to your RottenDog board or game.
+
+### Resistor R42 modification
+
+RottenDog `MPU9211` boards typically ship with `R42` at **33k ohms**. Warped Pinball recommends changing `R42` to **10k ohms** so the processor comes out of the reset state cleanly with Vector installed.
+
+![R42 location on RottenDog board](../../img/sys11/rottendog_r42_location.png)
+
+1. Locate `R42` on the RottenDog board (pictured above).
+2. Remove the existing 33k resistor.
+3. Install a 10k resistor in its place.
+
+If you have questions about this modification, contact Warped Pinball before making changes.
+
+### Installing Vector
+
+| ![Vector install location on RottenDog board](../../img/sys11/rottendog_install_location.png) | **Note:** This photo shows the original Warped Pinball System 11 board. The newer System 11 board installs in a similar way, but rotated 180 degrees from the photo shown.<br><br>In all cases, make sure pin 1 on the Warped Pinball board and pin 1 on the processor chip both line up with pin 1 on the host board. |
+| --- | --- |
+
+1. Power off the machine.
+2. Remove the main processor chip from the RottenDog `MPU9211` board and install it into Vector's 40-pin socket, matching pin #1 and checking for bent pins.
+3. Install Vector onto the RottenDog board the same way it installs on an original Williams System 11 CPU board — see [Hardware installation](#hardware-installation) for the general procedure and photos.
+
+Close-up of the clip location on the RottenDog board:
+
+![Clip location close-up on RottenDog board](../../img/sys11/rottendog_install_clip.png)
