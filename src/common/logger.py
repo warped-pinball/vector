@@ -73,20 +73,25 @@ class Logger:
         read_size = 16
         remaining_bytes = AddressEnd - AddressStart  # whole logger space
 
-        while True:
-            bytes_to_read = min(read_size, remaining_bytes)
+        # Yield a few hundred bytes at a time. One byte per chunk meant one
+        # network send per byte, thousands in a row, which could exhaust the
+        # network stack's memory mid download.
+        chunk = bytearray()
+        while remaining_bytes > 0:
+            bytes_to_read = min(read_size, remaining_bytes, AddressEnd - current_address)
             data = fram.read(current_address, bytes_to_read)
-
             for byte in data:
-                yield chr(byte).encode("utf-8")
-                current_address += 1
-                remaining_bytes -= 1
-                if current_address >= AddressEnd:
-                    current_address = AddressStart
-                    break
+                chunk.extend(chr(byte).encode("utf-8"))
+            current_address += bytes_to_read
+            remaining_bytes -= bytes_to_read
+            if current_address >= AddressEnd:
+                current_address = AddressStart
+            if len(chunk) >= 256:
+                yield bytes(chunk)
+                chunk = bytearray()
 
-            if remaining_bytes < 1:
-                return
+        if chunk:
+            yield bytes(chunk)
 
 
 # Singleton instance

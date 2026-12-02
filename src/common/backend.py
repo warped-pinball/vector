@@ -1515,7 +1515,9 @@ def app_getWifiStatus(request):
             {
                 "ssid": "MyNetwork",
                 "rssi": -40,
-                "connected": true
+                "connected": true,
+                "failed_sends": 0,
+                "radio_restarts": 0
             }
     @end
     """
@@ -1533,7 +1535,32 @@ def app_getWifiStatus(request):
         except Exception:
             rssi = None
 
-    return {"ssid": ssid, "rssi": rssi, "connected": connected}
+    import wifi_health
+
+    result = {"ssid": ssid, "rssi": rssi, "connected": connected}
+    result.update(wifi_health.status())
+    return result
+
+
+@add_route("/api/wifi/restart_radio", auth=True)
+def app_restartWifiRadio(request):
+    """
+    @api
+    summary: Power the Wi-Fi radio off and on and rejoin the network, without restarting the board
+    auth: true
+    response:
+      status_codes:
+        - code: 200
+          description: Restart scheduled; the board is unreachable over Wi-Fi for a few seconds
+      body:
+        example: "ok"
+    @end
+    """
+    import wifi_health
+
+    # a moment later, so this response gets out first
+    schedule(wifi_health.restart_radio, 1500)
+    return "ok"
 
 
 @add_route("/api/network/peers")
@@ -1744,9 +1771,11 @@ def app_memory_snapshot(request):
         description: Text stream of byte values
     @end
     """
+    # One packet per byte value floods the network stack with thousands of tiny
+    # sends; group them so the whole snapshot goes out in a few dozen.
     ram_access = bytes(uctypes.bytearray_at(SRAM_DATA_BASE, SRAM_DATA_LENGTH))
-    for value in ram_access:
-        yield f"{value}\n".encode("utf-8")
+    for start in range(0, len(ram_access), 128):
+        yield "".join(f"{value}\n" for value in ram_access[start : start + 128]).encode("utf-8")
 
 
 def _valid_ipv4(ip):
@@ -1778,7 +1807,8 @@ def _make_memory_snapshot_sender(ip):
             chunk = ram_access[offset : offset + chunk_size]
             # Prepend 4-byte offset header to each chunk
             message = offset.to_bytes(4, "big") + chunk
-            discovery.send_sock.sendto(message, (ip, 2040))
+            if not discovery.send_bytes(message, (ip, 2040)):
+                return
             offset += chunk_size
 
     return send_memory_snapshot
