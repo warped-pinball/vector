@@ -111,6 +111,17 @@ async function populate_previous_ip() {
   const ip_link = document.getElementById("previous-ip");
   ip_link.innerText = previous_ip;
   ip_link.href = previous_ip;
+
+  // why the board last failed to join WiFi, if it did
+  const reason = {
+    1: "wrong WiFi password",
+    2: "WiFi network not found",
+    3: "router gave no IP address",
+    4: "could not join WiFi",
+  }[data.wifi_error];
+  if (reason) {
+    document.getElementById("wifi-error").innerText = "Last try: " + reason;
+  }
 }
 
 async function populate_configure_modal() {
