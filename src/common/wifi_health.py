@@ -25,6 +25,14 @@ _first_failure = 0
 _restarts = 0
 _next_restart = 0
 
+# since boot, for /api/wifi/status and the bench
+_restart_count = 0
+_restart_error = None
+
+# set by a restart until the join that follows it has been tidied up
+_joining = False
+_ip_before = None
+
 
 def note_send_ok():
     """A packet went out: the radio is fine."""
@@ -49,7 +57,12 @@ def note_send_error(e):
 
 
 def status():
-    return {"failed_sends": _failures, "radio_restarts": _restarts}
+    return {
+        "failed_sends": _failures,
+        "radio_restarts": _restarts,
+        "radio_restart_count": _restart_count,
+        "radio_restart_error": _restart_error,
+    }
 
 
 def restart_radio():
@@ -58,7 +71,15 @@ def restart_radio():
     Does not wait for the join: the driver finishes it in the background, and
     the periodic wifi check does a full reconnect if it has not.
     """
+    global _restart_count, _restart_error, _joining, _ip_before
     import network
+
+    _restart_count += 1
+    _restart_error = None
+    try:
+        _ip_before = network.WLAN(network.STA_IF).ifconfig()[0]
+    except Exception:
+        _ip_before = None
 
     try:
         import discovery
@@ -91,13 +112,40 @@ def restart_radio():
         wlan.active(True)
         wlan.config(pm=0xA11140)  # disable power save; dozing radio drops packets
         wlan.connect(credentials["ssid"], credentials["password"])
+        _joining = True
     except Exception as e:
+        _restart_error = str(e) or type(e).__name__
         Log.log(f"WIFI: radio restart failed: {e}")
 
 
+def _finish_join():
+    """Once the radio has rejoined, record a changed address the way a normal connect does."""
+    global _joining
+    import network
+
+    wlan = network.WLAN(network.STA_IF)
+    if not wlan.isconnected():
+        return
+    _joining = False
+    ip = wlan.ifconfig()[0]
+    if ip == _ip_before:
+        return
+    from displayMessage import init as init_display
+    from SPI_DataStore import writeIP
+
+    writeIP(ip)
+    init_display(ip)
+    Log.log(f"WIFI: ip address is now {ip}")
+
+
 def check():
-    """Scheduled task: restart the radio once sends have failed for long enough."""
+    """Scheduled task: tidy up after a restart, and restart the radio once sends have failed for long enough."""
     global _failures, _restarts, _next_restart
+    if _joining:
+        try:
+            _finish_join()
+        except Exception as e:
+            print("WIFI: could not finish the join:", e)
     if _failures < _FAILURES_BEFORE_RESTART:
         return
     now = time.ticks_ms()

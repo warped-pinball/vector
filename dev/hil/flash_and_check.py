@@ -317,6 +317,10 @@ def check_radio_restart(board):
     if not before:
         raise CheckFailure("/api/version reported no boot_id before the radio restart")
 
+    restarts_before = get(board["client"], "/api/wifi/status").get("radio_restart_count")
+    if restarts_before is None:
+        raise CheckFailure("/api/wifi/status does not report radio_restart_count")
+
     get(board["client"], "/api/wifi/restart_radio")
     started = time.time()
     time.sleep(RADIO_RESTART_SETTLE)
@@ -333,6 +337,12 @@ def check_radio_restart(board):
         if after != before:
             raise CheckFailure(f"the board restarted during a radio restart (boot id {before} became {after})")
         wifi = get(board["client"], "/api/wifi/status")
+        # Answering HTTP is not proof on its own: a restart that never ran, or
+        # failed part way, can leave the old connection up.
+        if wifi.get("radio_restart_count") != restarts_before + 1:
+            raise CheckFailure(f"the radio restart did not run: {wifi}")
+        if wifi.get("radio_restart_error"):
+            raise CheckFailure(f"the radio restart failed on the board: {wifi['radio_restart_error']}")
         if not wifi.get("connected"):
             raise CheckFailure(f"the board answers HTTP but reports wifi not connected: {wifi}")
         log(f"    radio restarted and rejoined within {int(time.time() - started) + 1}s, same boot id")

@@ -1517,7 +1517,9 @@ def app_getWifiStatus(request):
                 "rssi": -40,
                 "connected": true,
                 "failed_sends": 0,
-                "radio_restarts": 0
+                "radio_restarts": 0,
+                "radio_restart_count": 0,
+                "radio_restart_error": null
             }
     @end
     """

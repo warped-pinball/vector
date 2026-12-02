@@ -121,7 +121,8 @@ def test_recovery_is_logged_once(health):
     health.note_send_ok()
     health.note_send_ok()
     assert sum("sending again" in line for line in health.log_lines) == 1
-    assert health.status() == {"failed_sends": 0, "radio_restarts": 0}
+    status = health.status()
+    assert status["failed_sends"] == 0 and status["radio_restarts"] == 0
 
 
 def test_log_download_comes_in_chunks_and_keeps_every_byte(monkeypatch):
@@ -155,3 +156,100 @@ def test_log_download_comes_in_chunks_and_keeps_every_byte(monkeypatch):
         assert len(chunks) < 40
     finally:
         sys.modules.pop("logger", None)
+
+
+class _Wlan:
+    connected = True
+    ip = "10.0.0.5"
+    fail_connect = False
+    calls = []
+
+    def __init__(self, _itf=None):
+        pass
+
+    def ifconfig(self):
+        return (_Wlan.ip, "", "", "")
+
+    def isconnected(self):
+        return _Wlan.connected
+
+    def disconnect(self):
+        _Wlan.calls.append("disconnect")
+
+    def deinit(self):
+        _Wlan.calls.append("deinit")
+        _Wlan.connected = False
+
+    def active(self, on):
+        _Wlan.calls.append(f"active {on}")
+
+    def config(self, **_):
+        pass
+
+    def connect(self, ssid, password):
+        if _Wlan.fail_connect:
+            raise OSError(1)
+        _Wlan.calls.append(f"connect {ssid}")
+
+
+@pytest.fixture()
+def radio(health, monkeypatch):
+    """wifi_health with its real restart_radio, against a stand in radio."""
+    import importlib
+
+    _Wlan.connected, _Wlan.ip, _Wlan.fail_connect, _Wlan.calls = True, "10.0.0.5", False, []
+    saved = []
+
+    class _Sock:
+        closed = False
+
+        def close(self):
+            self.closed = True
+
+    discovery = types.ModuleType("discovery")
+    discovery.send_sock, discovery.recv_sock = _Sock(), _Sock()
+    store = types.ModuleType("SPI_DataStore")
+    store.read_record = lambda *_: {"ssid": "bench", "password": "secret"}
+    store.writeIP = saved.append
+    display = types.ModuleType("displayMessage")
+    display.init = lambda ip: saved.append("display " + ip)
+    network = types.ModuleType("network")
+    network.WLAN, network.STA_IF = _Wlan, 0
+    for name, module in (("discovery", discovery), ("SPI_DataStore", store), ("displayMessage", display), ("network", network)):
+        monkeypatch.setitem(sys.modules, name, module)
+
+    clock, log_lines = health.clock, health.log_lines
+    fresh = importlib.reload(health)
+    fresh.clock, fresh.log_lines, fresh.saved, fresh.discovery = clock, log_lines, saved, discovery
+    return fresh
+
+
+def test_restart_powers_the_chip_down_and_rejoins(radio):
+    radio.restart_radio()
+    assert _Wlan.calls == ["disconnect", "deinit", "active True", "connect bench"]
+    assert radio.discovery.send_sock is None and radio.discovery.recv_sock is None
+    assert radio.status()["radio_restart_count"] == 1
+    assert radio.status()["radio_restart_error"] is None
+
+
+def test_a_failed_restart_is_reported(radio):
+    _Wlan.fail_connect = True
+    radio.restart_radio()
+    assert radio.status()["radio_restart_error"]
+
+
+def test_a_new_address_after_the_rejoin_is_saved_and_shown(radio):
+    radio.restart_radio()
+    radio.check()  # still joining
+    assert radio.saved == []
+    _Wlan.connected, _Wlan.ip = True, "10.0.0.9"
+    radio.check()
+    radio.check()
+    assert radio.saved == ["10.0.0.9", "display 10.0.0.9"]
+
+
+def test_the_same_address_after_the_rejoin_changes_nothing(radio):
+    radio.restart_radio()
+    _Wlan.connected = True
+    radio.check()
+    assert radio.saved == []

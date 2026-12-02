@@ -213,8 +213,9 @@ def _send(msg, addr=("255.255.255.255", _DISCOVERY_PORT)):
 def send_bytes(data, addr):
     """Send one datagram. Returns False, without raising, when it could not go out."""
     global send_sock
-    _setup_sockets()
     try:
+        # remaking the sockets after a radio restart can fail the same way a send does
+        _setup_sockets()
         send_sock.sendto(data, addr)
     except OSError as e:
         wifi_health.note_send_error(e)
@@ -309,8 +310,8 @@ def handle_message(msg, ip_str):
             # known_devices = [d for d in known_devices if not d.startswith(off_ip)]
 
             # ping the supposedly offline device
-            _send(DiscoveryMessage.ping(), (bytes_to_ip(off_ip), _DISCOVERY_PORT))
-            pending_ping = off_ip
+            if _send(DiscoveryMessage.ping(), (bytes_to_ip(off_ip), _DISCOVERY_PORT)):
+                pending_ping = off_ip
 
         # expect the registry to re-broadcast the full list
         registry_should_broadcast()
