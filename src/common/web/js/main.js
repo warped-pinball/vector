@@ -424,6 +424,17 @@ function toggleTheme() {
 //
 // Authentication
 //
+// Show or hide the password typed into the input just before this button.
+// Pass show to force a state, otherwise it flips.
+function togglePassword(button, show) {
+  const input = button.previousElementSibling;
+  if (show === undefined) show = input.type === "password";
+  input.type = show ? "text" : "password";
+  button.setAttribute("aria-pressed", show);
+  button.setAttribute("aria-label", show ? "Hide password" : "Show password");
+}
+window.togglePassword = togglePassword;
+
 async function showPasswordPrompt() {
   return new Promise((resolve) => {
     const dialog = document.getElementById("password_modal");
@@ -433,6 +444,7 @@ async function showPasswordPrompt() {
 
     // Clear previous value from input just in case
     passwordInput.value = "";
+    window.togglePassword(passwordInput.nextElementSibling, false);
 
     // Function to handle saving password
     function onSave() {

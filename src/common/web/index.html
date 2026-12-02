@@ -12,6 +12,24 @@
         height: auto;
       }
 
+      /* show password toggle on password inputs */
+      .pw-eye {
+        flex: 0 0 auto;
+        padding-inline: 0.75rem;
+      }
+
+      .pw-eye svg {
+        width: 1.25rem;
+        height: 1.25rem;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+      }
+
+      .pw-eye[aria-pressed="false"] line {
+        display: none;
+      }
+
       .hide {
         display: none;
       }
@@ -169,23 +187,53 @@
           <details id="ssid_select_placeholder" class="dropdown">
             <summary>Scanning for WiFi networks</summary>
           </details>
-          <input
-            type="password"
-            name="wifi_password"
-            placeholder="WiFi password"
-            aria-label="WiFi Password"
-          />
+          <fieldset role="group">
+            <input
+              type="password"
+              name="wifi_password"
+              placeholder="WiFi password"
+              aria-label="WiFi Password"
+            />
+            <button
+              type="button"
+              class="secondary outline pw-eye"
+              onclick="window.togglePassword(this)"
+              aria-label="Show password"
+              aria-pressed="false"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" />
+                <circle cx="12" cy="12" r="3" />
+                <line x1="3" y1="3" x2="21" y2="21" />
+              </svg>
+            </button>
+          </fieldset>
 
           <h3>Game Settings</h3>
           <details id="game_config_select_placeholder" class="dropdown">
             <summary>Building list of games</summary>
           </details>
-          <input
-            type="password"
-            name="vector_password"
-            placeholder="Admin Password"
-            aria-label="Pinball Admin Password"
-          />
+          <fieldset role="group">
+            <input
+              type="password"
+              name="vector_password"
+              placeholder="Admin Password"
+              aria-label="Pinball Admin Password"
+            />
+            <button
+              type="button"
+              class="secondary outline pw-eye"
+              onclick="window.togglePassword(this)"
+              aria-label="Show password"
+              aria-pressed="false"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" />
+                <circle cx="12" cy="12" r="3" />
+                <line x1="3" y1="3" x2="21" y2="21" />
+              </svg>
+            </button>
+          </fieldset>
 
           <p>
             Please <mark>double check your game and ROM version</mark> If you
@@ -256,17 +304,31 @@
       <dialog id="password_modal">
         <article>
           <h3>Enter Admin Password</h3>
-          <input
-            type="password"
-            id="admin_password_input"
-            placeholder="Admin Password"
-            aria-label="Admin Password"
-          />
+          <fieldset role="group">
+            <input
+              type="password"
+              id="admin_password_input"
+              placeholder="Admin Password"
+              aria-label="Admin Password"
+            />
+            <button
+              type="button"
+              class="secondary outline pw-eye"
+              onclick="window.togglePassword(this)"
+              aria-label="Show password"
+              aria-pressed="false"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" />
+                <circle cx="12" cy="12" r="3" />
+                <line x1="3" y1="3" x2="21" y2="21" />
+              </svg>
+            </button>
+          </fieldset>
           <!-- stay logged in option -->
           <fieldset>
             <label>
               <input
-                id="stay-logged-in"
                 type="checkbox"
                 role="switch"
                 id="stay_logged_in"
