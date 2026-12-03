@@ -212,7 +212,17 @@ def radio(health, monkeypatch):
     store.read_record = lambda *_: {"ssid": "bench", "password": "secret"}
     store.writeIP = saved.append
     display = types.ModuleType("displayMessage")
-    display.init = lambda ip: saved.append("display " + ip)
+    display.init = lambda ip: saved.append("display init " + ip)  # writes machine memory: must not be called
+    display.localCopyIp = "10.0.0.5"
+    faults = types.ModuleType("faults")
+    faults.ALL_WIFI = "WIFI"
+    faults.raised = set()
+    faults.fault_is_raised = lambda fault: fault in faults.raised
+    faults.clear_fault = faults.raised.discard
+    led = types.ModuleType("Pico_Led")
+    led.on = lambda: saved.append("led on")
+    for name, module in (("faults", faults), ("Pico_Led", led)):
+        monkeypatch.setitem(sys.modules, name, module)
     network = types.ModuleType("network")
     network.WLAN, network.STA_IF = _Wlan, 0
     for name, module in (("discovery", discovery), ("SPI_DataStore", store), ("displayMessage", display), ("network", network)):
@@ -245,14 +255,25 @@ def test_a_new_address_after_the_rejoin_is_saved_and_shown(radio):
     _Wlan.connected, _Wlan.ip = True, "10.0.0.9"
     radio.check()
     radio.check()
-    assert radio.saved == ["10.0.0.9", "display 10.0.0.9"]
+    # the address is remembered for the display, never written into machine memory mid game
+    assert radio.saved == ["led on", "10.0.0.9"]
+    assert sys.modules["displayMessage"].localCopyIp == "10.0.0.9"
+
+
+def test_a_rejoin_clears_a_wifi_fault_raised_while_the_radio_was_down(radio):
+    radio.restart_radio()
+    sys.modules["faults"].raised.add("WIFI")
+    _Wlan.connected = True
+    radio.check()
+    assert sys.modules["faults"].raised == set()
+    assert "led on" in radio.saved
 
 
 def test_the_same_address_after_the_rejoin_changes_nothing(radio):
     radio.restart_radio()
     _Wlan.connected = True
     radio.check()
-    assert radio.saved == []
+    assert radio.saved == ["led on"]  # no address written, nothing sent to the display
 
 
 class _SnapshotWlan:

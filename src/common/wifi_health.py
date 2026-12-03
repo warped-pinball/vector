@@ -151,7 +151,7 @@ def restart_radio():
 
 
 def _finish_join():
-    """Once the radio has rejoined, record a changed address the way a normal connect does."""
+    """Once the radio has rejoined, do what a normal connect does afterwards."""
     global _joining
     import network
 
@@ -159,14 +159,32 @@ def _finish_join():
     if not wlan.isconnected():
         return
     _joining = False
+
+    # The periodic wifi check may have given up and raised a fault while the
+    # radio was down. It returns early once the radio is joined, so nothing
+    # else would clear that fault or put the LED back.
+    try:
+        from faults import ALL_WIFI, clear_fault, fault_is_raised
+
+        if fault_is_raised(ALL_WIFI):
+            clear_fault(ALL_WIFI)
+        import Pico_Led
+
+        Pico_Led.on()
+    except Exception as e:
+        print("WIFI: could not clear wifi faults:", e)
+
     ip = wlan.ifconfig()[0]
     if ip == _ip_before:
         return
-    from displayMessage import init as init_display
+    import displayMessage
     from SPI_DataStore import writeIP
 
     writeIP(ip)
-    init_display(ip)
+    # Only remember the address. displayMessage.init() also writes it into the
+    # machine's memory, which on System 9 is the high score area, and a game
+    # may be in progress. The display's own refresh picks the new address up.
+    displayMessage.localCopyIp = ip
     Log.log(f"WIFI: ip address is now {ip}")
 
 
