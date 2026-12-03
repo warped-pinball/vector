@@ -1406,7 +1406,7 @@ Write one or more bytes to SRAM at the given offset
 - Cooldown: 10s
 - Single instance: Yes
 
-Download the system log file
+Download the system log, with a report on the board's state
 
 ### Request
 
@@ -1418,7 +1418,7 @@ No parameters inferred.
 
 - `200` - Log download streaming
 
-**Response body:** Log file content
+**Response body:** Plain text. Board and version, raised faults, WiFi state (link status, RSSI, last join failure), heap usage and the heap's block by block map from micropython.mem_info(1), then the FRAM log oldest first
 
 <a id="api-formats-available"></a>
 ## `/api/formats/available`

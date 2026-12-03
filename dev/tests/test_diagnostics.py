@@ -106,6 +106,11 @@ def board(monkeypatch):
     import time
 
     monkeypatch.setattr(time, "ticks_ms", lambda: 1234, raising=False)
+    import gc
+
+    monkeypatch.setattr(gc, "mem_free", lambda: 150000, raising=False)
+    monkeypatch.setattr(gc, "mem_alloc", lambda: 40000, raising=False)
+    monkeypatch.setattr(gc, "threshold", lambda: -1, raising=False)
     logger = importlib.import_module("logger")
     diagnostics = importlib.import_module("diagnostics")
     return types.SimpleNamespace(fram=fram, logger=logger, diagnostics=diagnostics, console=console, shared=shared)
