@@ -451,6 +451,11 @@ def create_schedule(ap_mode: bool = False):
         # reconnect to wifi occasionally
         schedule(connect_to_wifi, 0, 120000, log="Server: Check Wifi")
 
+        # restart the radio if it is joined but has stopped sending
+        from wifi_health import check as wifi_health_check
+
+        schedule(wifi_health_check, 20000, 15000)
+
     restart_schedule()
 
 
