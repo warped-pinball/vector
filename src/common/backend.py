@@ -1492,7 +1492,7 @@ def app_getLastIP(request):
         - code: 200
           description: IP returned
       body:
-        description: Last recorded IP address, and why the board last failed to join WiFi (null after a successful join; 1 password rejected, 2 network not found, 3 joined but no IP address, 4 other)
+        description: Last recorded IP address, and why the board last failed to join WiFi (null after a successful join; 1 network found but join refused, usually the password; 2 network not found; 3 joined but no IP address; 4 other)
         example: {"ip": "192.168.0.10", "wifi_error": null}
     @end
     """
@@ -2417,6 +2417,7 @@ def connect_to_wifi():
     from displayMessage import init as init_display
     from faults import (
         ALL_WIFI,
+        WIFI00,
         WIFI01,
         WIFI02,
         clear_fault,
@@ -2458,16 +2459,23 @@ def connect_to_wifi():
     import scanwifi
 
     seen = any(network["ssid"] == ssid for network in scanwifi.scan_wifi2())
-    _save_wifi_error(_wifi_error_code(status, seen))
-    if seen:
+    code = _wifi_error_code(status, seen)
+    _save_wifi_error(code)
+    # the fault and the setup page message come from the same code, so they agree
+    if code == 1:
         raise_fault(WIFI01, f"Invalid wifi credentials for ssid: {ssid}")
-    else:
+    elif code == 2:
         raise_fault(WIFI02, f"No wifi signal for ssid: {ssid}")
+    else:
+        raise_fault(WIFI00, f"Could not join ssid: {ssid} (wifi status {status})")
     return False
 
 
 # Why the board last failed to join WiFi, shown on the AP mode setup page:
-# 1 password rejected, 2 network not found, 3 joined but no IP address, 4 other.
+# 1 network is there but would not let us join (almost always the password; the
+# Pico W radio often reports a wrong password as a general failure or a timeout,
+# so this does not wait for a password specific status), 2 network not found,
+# 3 joined but no IP address, 4 the radio could not be read.
 # Stored as "!<code>" after the previous IP in the extras record's lastIP field
 # (20 bytes, an IP needs at most 15), so it costs no FRAM. A successful join
 # writes the plain IP again, which clears it.
@@ -2489,7 +2497,9 @@ def _wifi_error_code(status, ssid_seen):
         return 2
     if status == 2:  # cyw43 "joined, no IP": the router never answered DHCP
         return 3
-    return 4
+    if status is None:
+        return 4
+    return 1
 
 
 def _save_wifi_error(code):

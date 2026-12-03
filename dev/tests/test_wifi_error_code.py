@@ -56,9 +56,9 @@ def helpers(monkeypatch):
         (-2, True, 2),  # radio says no network
         (1, False, 2),  # timed out and the scan cannot see it
         (2, True, 3),  # joined, no DHCP answer
-        (-1, True, 4),
-        (1, True, 4),
-        (None, True, 4),
+        (-1, True, 1),  # Pico W often reports a bad password as a failure
+        (1, True, 1),  # or as still connecting when the attempt times out
+        (None, True, 4),  # the radio could not be read
     ],
 )
 def test_error_code(helpers, status, seen, code):

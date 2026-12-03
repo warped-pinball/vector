@@ -114,7 +114,7 @@ async function populate_previous_ip() {
 
   // why the board last failed to join WiFi, if it did
   const reason = {
-    1: "wrong WiFi password",
+    1: "check the WiFi password",
     2: "WiFi network not found",
     3: "router gave no IP address",
     4: "could not join WiFi",
