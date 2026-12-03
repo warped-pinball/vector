@@ -106,24 +106,15 @@ def download_names(request):
 
 
 def download_log():
-    try:
-        # Prepare the response headers
-        headers = {
-            "Content-Type": "text/plain",
-            "Content-Disposition": "attachment; filename=log.txt",
-            "Connection": "close",
-        }
+    """The diagnostic report (faults, WiFi, memory and heap map) and the FRAM log, streamed."""
+    headers = {
+        "Content-Type": "text/plain",
+        "Content-Disposition": "attachment; filename=log.txt",
+        "Connection": "close",
+    }
+    from diagnostics import report_stream
 
-        # Generator function to stream
-        def log_stream_generator():
-            for line in logger_instance.get_logs_stream():
-                yield line
-
-        return log_stream_generator(), 200, headers
-
-    except Exception as e:
-        print(f"Error generating download: {e}")
-        return "An error occurred while generating the download.", 500
+    return report_stream(), 200, headers
 
 
 def crc16_ccitt(data: bytes, crc: int = 0xFFFF) -> int:
