@@ -255,7 +255,7 @@ def test_the_same_address_after_the_rejoin_changes_nothing(radio):
     assert radio.saved == []
 
 
-class _Wlan:
+class _SnapshotWlan:
     """A radio that is joined and still answers questions, or one that has stopped answering."""
 
     def __init__(self, answers):
@@ -278,7 +278,7 @@ class _Wlan:
 def _network(monkeypatch, answers):
     network = types.ModuleType("network")
     network.STA_IF = 0
-    network.WLAN = lambda _: _Wlan(answers)
+    network.WLAN = lambda _: _SnapshotWlan(answers)
     monkeypatch.setitem(sys.modules, "network", network)
 
 
