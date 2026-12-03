@@ -52,8 +52,40 @@ def note_send_error(e):
     if _failures == 0:
         _first_failure = time.ticks_ms()
         if not _restarts:
-            Log.log(f"WIFI: radio is not sending ({code})")
+            Log.log(f"WIFI: radio is not sending ({code}) {_radio_snapshot()}")
     _failures += 1
+
+
+def _radio_snapshot():
+    """What the radio says about itself at the moment sends start failing.
+
+    The log is only read after a power cycle, so this line is the one record of
+    the failure. Each value is asked for separately, because a chip that has
+    stopped answering raises instead: "!" and the error then tell that apart
+    from a chip that still answers but will not send.
+    """
+    import gc
+
+    try:
+        import network
+
+        wlan = network.WLAN(network.STA_IF)
+    except Exception as e:
+        return f"snapshot failed: {e}"
+
+    def probe(read):
+        try:
+            return read()
+        except Exception as e:
+            return f"!{e}"
+
+    return "link={} joined={} rssi={} channel={} free={}".format(
+        probe(wlan.status),
+        probe(wlan.isconnected),
+        probe(lambda: wlan.status("rssi")),
+        probe(lambda: wlan.config("channel")),
+        gc.mem_free() if hasattr(gc, "mem_free") else "?",
+    )
 
 
 def status():

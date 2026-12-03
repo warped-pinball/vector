@@ -2030,14 +2030,14 @@ def app_address_write(request):
 def app_getLogs(request):
     """
     @api
-    summary: Download the system log file
+    summary: Download the system log, with a report on the board's state
     auth: true
     response:
       status_codes:
         - code: 200
           description: Log download streaming
       body:
-        description: Log file content
+        description: Plain text. Board and version, raised faults, WiFi state (link status, RSSI, last join failure), heap usage and the heap's block by block map from micropython.mem_info(1), every file with its size and CRC16 (the checksum update files carry), then the FRAM log oldest first
     @end
     """
     from FileIO import download_log

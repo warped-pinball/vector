@@ -253,3 +253,51 @@ def test_the_same_address_after_the_rejoin_changes_nothing(radio):
     _Wlan.connected = True
     radio.check()
     assert radio.saved == []
+
+
+class _Wlan:
+    """A radio that is joined and still answers questions, or one that has stopped answering."""
+
+    def __init__(self, answers):
+        self.answers = answers
+
+    def status(self, what=None):
+        if not self.answers:
+            raise OSError("ioctl timeout")
+        return -47 if what == "rssi" else 3
+
+    def isconnected(self):
+        return True
+
+    def config(self, what):
+        if not self.answers:
+            raise OSError("ioctl timeout")
+        return 6
+
+
+def _network(monkeypatch, answers):
+    network = types.ModuleType("network")
+    network.STA_IF = 0
+    network.WLAN = lambda _: _Wlan(answers)
+    monkeypatch.setitem(sys.modules, "network", network)
+
+
+def test_the_first_failed_send_logs_what_the_radio_reports(health, monkeypatch):
+    _network(monkeypatch, answers=True)
+    _fail(health, 3)
+    lines = [line for line in health.log_lines if "radio is not sending" in line]
+    assert len(lines) == 1  # once per failure, not once per failed send
+    assert "link=3 joined=True rssi=-47 channel=6" in lines[0]
+
+
+def test_the_snapshot_shows_a_radio_that_has_stopped_answering(health, monkeypatch):
+    _network(monkeypatch, answers=False)
+    _fail(health, 1)
+    line = next(line for line in health.log_lines if "radio is not sending" in line)
+    assert "link=!ioctl timeout" in line and "joined=True" in line
+
+
+def test_a_snapshot_that_cannot_be_taken_does_not_stop_the_count(health, monkeypatch):
+    monkeypatch.setitem(sys.modules, "network", None)  # import raises
+    _fail(health, 4)
+    assert len(health.restarts) == 1

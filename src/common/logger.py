@@ -64,34 +64,27 @@ class Logger:
         address_bytes = self.NextWriteAddress.to_bytes(4, "big")
         fram.write(AddressPointer, address_bytes)
 
-    def get_logs_stream(self):
+    def get_logs_stream(self, chunk_bytes=1024):
+        """The whole log region, oldest first, as chunks of up to chunk_bytes.
+
+        Yields what FRAM holds, byte for byte. It used to yield one byte at a
+        time, which the web server sent as one network packet per byte.
+        """
         gc.collect()
 
-        if self.NextWriteAddress < AddressStart or self.NextWriteAddress > AddressEnd:
+        if self.NextWriteAddress < AddressStart or self.NextWriteAddress >= AddressEnd:
             self.NextWriteAddress = AddressStart
         current_address = self.NextWriteAddress
-        read_size = 16
         remaining_bytes = AddressEnd - AddressStart  # whole logger space
 
-        # Yield a few hundred bytes at a time. One byte per chunk meant one
-        # network send per byte, thousands in a row, which could exhaust the
-        # network stack's memory mid download.
-        chunk = bytearray()
         while remaining_bytes > 0:
-            bytes_to_read = min(read_size, remaining_bytes, AddressEnd - current_address)
-            data = fram.read(current_address, bytes_to_read)
-            for byte in data:
-                chunk.extend(chr(byte).encode("utf-8"))
+            # never read across the end of the region, wrap to its start instead
+            bytes_to_read = min(chunk_bytes, remaining_bytes, AddressEnd - current_address)
+            yield bytes(fram.read(current_address, bytes_to_read))
             current_address += bytes_to_read
             remaining_bytes -= bytes_to_read
             if current_address >= AddressEnd:
                 current_address = AddressStart
-            if len(chunk) >= 256:
-                yield bytes(chunk)
-                chunk = bytearray()
-
-        if chunk:
-            yield bytes(chunk)
 
 
 # Singleton instance
