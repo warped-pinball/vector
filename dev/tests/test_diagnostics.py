@@ -60,7 +60,7 @@ class _WLAN:
 
 
 @pytest.fixture()
-def board(monkeypatch):
+def board(monkeypatch, tmp_path):
     fram = _FakeFram()
     console = {"dupterm": None}
 
@@ -80,6 +80,14 @@ def board(monkeypatch):
     for name in dir(__import__("os")):
         setattr(os_stub, name, getattr(__import__("os"), name))
     os_stub.dupterm = dupterm
+
+    def ilistdir(top):
+        import os as real_os
+
+        for entry in real_os.scandir(top):
+            yield (entry.name, 0x4000 if entry.is_dir() else 0x8000, 0)
+
+    os_stub.ilistdir = ilistdir
 
     shared = _stub("SharedState", VectorVersion="9.9.9", faults=["WIFI02: No Wifi Signal - No wifi signal for ssid: Arcade"])
     stubs = {
@@ -113,7 +121,12 @@ def board(monkeypatch):
     monkeypatch.setattr(gc, "threshold", lambda: -1, raising=False)
     logger = importlib.import_module("logger")
     diagnostics = importlib.import_module("diagnostics")
-    return types.SimpleNamespace(fram=fram, logger=logger, diagnostics=diagnostics, console=console, shared=shared)
+    files = tmp_path / "board"
+    (files / "web" / "js").mkdir(parents=True)
+    (files / "main.py").write_bytes(b"import backend\n")
+    (files / "web" / "js" / "admin.js.gz").write_bytes(bytes(range(256)) * 300)
+    monkeypatch.setattr(diagnostics, "_FILES_ROOT", str(files))
+    return types.SimpleNamespace(files=files, fram=fram, logger=logger, diagnostics=diagnostics, console=console, shared=shared)
 
 
 def _report(board):
@@ -183,3 +196,36 @@ def test_capture_keeps_what_fits_and_counts_the_rest(board):
     capture.write(bytearray(b"f"))
     assert bytes(capture.buf[: capture.length]) == b"abcd"
     assert capture.dropped == 2
+
+
+def test_file_list_matches_update_file_checksums(board, tmp_path):
+    from dev.build_update import make_file_line
+    from dev.utilities import compare_board_files as cbf
+
+    chunks, text = _report(board)
+    section = text.split("== Files ==\n")[1].split("\n== ")[0]
+    assert section.splitlines()[0] == "path bytes crc16"
+    assert section.splitlines()[-1] == "2 files"
+    assert max(len(c) for c in chunks) <= board.diagnostics.CHUNK_BYTES
+
+    log = tmp_path / "log.txt"
+    log.write_text(text)
+    lines = ['{"version":"x"}']
+    for rel in ("main.py", "web/js/admin.js.gz"):
+        lines.append(make_file_line(rel, (board.files / rel).read_bytes()))
+    lines.append(make_file_line("gone.py", b"x = 1\n"))
+    lines.append(make_file_line("remove_extra_files.py", b"pass\n", execute=True))
+    lines.append('{"sha256":"0","signature":"0"}')
+    update = tmp_path / "update.json"
+    update.write_text("\n".join(lines) + "\n")
+
+    result = cbf.compare(cbf.read_update(update), cbf.read_board(log))
+    assert result["matches"] == ["main.py", "web/js/admin.js.gz"]
+    assert result["missing"] == ["gone.py"]
+    assert result["differs"] == []
+
+    (board.files / "main.py").write_bytes(b"import backend  \n")
+    log.write_text(_report(board)[1])
+    result = cbf.compare(cbf.read_update(update), cbf.read_board(log))
+    assert len(result["differs"]) == 1 and result["differs"][0].startswith("main.py:")
+    assert cbf.main([str(update), str(log)]) == 1

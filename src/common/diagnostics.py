@@ -1,7 +1,7 @@
 """
 What the admin page's Download logs button sends: a report on the board's
-state right now (faults, WiFi, memory, with the heap's block by block map)
-followed by the event log kept in FRAM.
+state right now (faults, WiFi, memory, with the heap's block by block map),
+every file on the board with its CRC16, then the event log kept in FRAM.
 
 Everything is produced as a stream of chunks of up to CHUNK_BYTES, so the web
 server makes a handful of network sends instead of one per byte, and nothing
@@ -14,6 +14,13 @@ import gc
 # drain, so this sets the number of network sends. Kept under one TCP segment
 # (1460 bytes on WiFi) so a chunk never needs more than one packet buffer.
 CHUNK_BYTES = 1024
+
+# Where the file list starts: the board's whole filesystem
+_FILES_ROOT = "/"
+
+# Give the event loop a turn after hashing this many bytes, even if the
+# chunk is not full yet, so a long file list does not hold everything up.
+_HASH_BYTES_PER_TURN = 16384
 
 # Smallest buffer worth trying for the heap map. Below this the map is mostly cut off.
 _MIN_MAP_BUFFER = 2048
@@ -51,6 +58,10 @@ def report_stream():
 
     yield b"\n== Heap block map ==\n"
     for chunk in _heap_map_chunks():
+        yield chunk
+
+    yield b"\n== Files ==\n"
+    for chunk in _file_list_chunks():
         yield chunk
 
     yield b"\n== Log (oldest first) ==\n"
@@ -303,3 +314,80 @@ def _heap_map_chunks():
     del mv
     capture = None
     gc.collect()
+
+
+def _crc16_table():
+    """CRC-16/CCITT-FALSE one byte at a time, the checksum update files carry per file."""
+    table = []
+    for i in range(256):
+        crc = i << 8
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x1021) if crc & 0x8000 else (crc << 1)
+        table.append(crc & 0xFFFF)
+    return table
+
+
+def _file_crc16(path, table, buf):
+    mv = memoryview(buf)
+    crc = 0xFFFF
+    size = 0
+    with open(path, "rb") as f:
+        while True:
+            n = f.readinto(buf)
+            if not n:
+                break
+            size += n
+            for byte in buf if n == len(buf) else mv[:n]:
+                crc = ((crc << 8) & 0xFFFF) ^ table[(crc >> 8) ^ byte]
+    return size, crc
+
+
+def _walk(top):
+    """Every file under top, as a path without the leading slash, like update files name them."""
+    import os
+
+    try:
+        entries = list(os.ilistdir(top))
+    except OSError:
+        return
+    for entry in entries:
+        name, kind = entry[0], entry[1]
+        path = top.rstrip("/") + "/" + name
+        if kind == 0x4000:
+            yield from _walk(path)
+        else:
+            yield path
+
+
+def _file_list_chunks():
+    """One line per file on the board: path, size in bytes and CRC16. The CRC16
+    is the same one each file's line in an update file carries as "checksum",
+    so dev/utilities/compare_board_files.py can line the two up."""
+    yield b"path bytes crc16\n"
+    table = _crc16_table()
+    buf = bytearray(512)
+    out = []
+    out_bytes = 0
+    hashed = 0
+    count = 0
+    root = _FILES_ROOT
+    for path in _walk(root):
+        name = path[len(root) :].lstrip("/")
+        try:
+            size, crc = _file_crc16(path, table, buf)
+            line = "{} {} {:04X}\n".format(name, size, crc)
+        except Exception as e:
+            size = 0
+            line = "{} unreadable ({!r})\n".format(name, e)
+        if out and (out_bytes + len(line) > CHUNK_BYTES or hashed >= _HASH_BYTES_PER_TURN):
+            yield "".join(out).encode("utf-8")
+            out = []
+            out_bytes = 0
+            hashed = 0
+        out.append(line)
+        out_bytes += len(line)
+        hashed += size
+        count += 1
+    if out:
+        yield "".join(out).encode("utf-8")
+    yield "{} files\n".format(count).encode("utf-8")

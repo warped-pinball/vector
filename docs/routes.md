@@ -1418,7 +1418,7 @@ No parameters inferred.
 
 - `200` - Log download streaming
 
-**Response body:** Plain text. Board and version, raised faults, WiFi state (link status, RSSI, last join failure), heap usage and the heap's block by block map from micropython.mem_info(1), then the FRAM log oldest first
+**Response body:** Plain text. Board and version, raised faults, WiFi state (link status, RSSI, last join failure), heap usage and the heap's block by block map from micropython.mem_info(1), every file with its size and CRC16 (the checksum update files carry), then the FRAM log oldest first
 
 <a id="api-formats-available"></a>
 ## `/api/formats/available`
