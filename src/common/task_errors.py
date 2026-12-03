@@ -70,8 +70,18 @@ def trace_lines(e):
     except Exception:
         return []
     # keep the 'File "x.py", line 12, in name' lines; the last line repeats the error
-    frames = [line for line in lines if line.startswith("File ")]
+    frames = [_short(line) for line in lines if line.startswith("File ")]
     return frames[-_MAX_TRACE_LINES:]
+
+
+def _short(frame):
+    """'File "build/wpc/discovery.py", line 1, in x' -> 'File "discovery.py", line 1, in x'. The log is small."""
+    try:
+        start = frame.index('"') + 1
+        end = frame.index('"', start)
+        return frame[:start] + frame[start:end].replace("\\", "/").split("/")[-1] + frame[end:]
+    except ValueError:
+        return frame
 
 
 def task_failed(func, e, log):

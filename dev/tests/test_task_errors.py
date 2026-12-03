@@ -108,3 +108,11 @@ def test_a_task_with_no_name_falls_back_to_its_text(errors):
 
     _run(errors, Callable())
     assert errors.lines[0] == "TASK: a callable failed: RuntimeError: x"
+
+
+def test_trace_lines_keep_the_file_name_and_drop_the_build_folder(errors):
+    assert errors._short('File "build/wpc/discovery.py", line 1, in ip_to_bytes') == 'File "discovery.py", line 1, in ip_to_bytes'
+    assert errors._short('File "<stdin>", line 5, in bad_task') == 'File "<stdin>", line 5, in bad_task'
+    assert errors._short("File with no quotes") == "File with no quotes"
+    _run(errors, ping_random_peer)
+    assert 'File "test_task_errors.py"' in errors.lines[-1]
