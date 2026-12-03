@@ -65,6 +65,11 @@ def board(monkeypatch, tmp_path):
     console = {"dupterm": None}
 
     def dupterm(stream, index=0):
+        # MicroPython only takes a stream: io.IOBase subclasses or built in ones
+        import io
+
+        if stream is not None and not isinstance(stream, io.IOBase):
+            raise TypeError("stream operation not supported")
         previous = console["dupterm"]
         console["dupterm"] = stream
         return previous
@@ -170,7 +175,9 @@ def test_report_has_every_section(board):
 
 
 def test_console_is_handed_back_after_the_map(board):
-    sentinel = object()
+    import io
+
+    sentinel = io.IOBase()
     board.console["dupterm"] = sentinel
     _report(board)
     assert board.console["dupterm"] is sentinel
@@ -229,3 +236,32 @@ def test_file_list_matches_update_file_checksums(board, tmp_path):
     result = cbf.compare(cbf.read_update(update), cbf.read_board(log))
     assert len(result["differs"]) == 1 and result["differs"][0].startswith("main.py:")
     assert cbf.main([str(update), str(log)]) == 1
+
+
+def test_heap_map_skipped_where_capture_could_hang(board, monkeypatch):
+    monkeypatch.setattr(board.diagnostics, "_gc_lock_is_reentrant", lambda: False)
+    _, text = _report(board)
+    assert "Skipped: on MicroPython before 1.25" in text
+    assert board.console["dupterm"] is None
+    assert "== End ==" in text
+
+
+def test_capture_buffer_falls_back_to_the_minimum(board, monkeypatch):
+    tried = []
+    real = board.diagnostics._Capture
+
+    def capture(size):
+        tried.append(size)
+        if size > board.diagnostics._MIN_MAP_BUFFER:
+            raise MemoryError
+        return real(size)
+
+    monkeypatch.setattr(board.diagnostics, "_Capture", capture)
+    result = board.diagnostics._capture_buffer(190000)
+    assert tried[-1] == board.diagnostics._MIN_MAP_BUFFER
+    assert len(result.buf) == board.diagnostics._MIN_MAP_BUFFER
+
+    tried.clear()
+    monkeypatch.setattr(board.diagnostics, "_MIN_MAP_BUFFER", 0)
+    monkeypatch.setattr(board.diagnostics, "_Capture", lambda size: (_ for _ in ()).throw(MemoryError))
+    assert board.diagnostics._capture_buffer(190000) is None

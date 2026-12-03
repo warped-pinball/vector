@@ -215,8 +215,14 @@ def _memory_summary_lines():
     return lines
 
 
-class _Capture:
-    """A stream for os.dupterm that copies the board's console output into a
+try:
+    from io import IOBase as _StreamBase
+except ImportError:
+    _StreamBase = object
+
+
+class _Capture(_StreamBase):
+    """A stream for os.dupterm (which only takes io.IOBase subclasses) that copies the board's console output into a
     fixed buffer. Never allocates per write, because it runs while the garbage
     collector is part way through printing its own table."""
 
@@ -259,13 +265,22 @@ def _capture_buffer(heap_bytes):
     characters, so 80 bytes per KB of heap always fits, before free runs are
     folded into one line."""
     size = (heap_bytes // 1024 + 1) * 80 + 1024
-    while size >= _MIN_MAP_BUFFER:
+    while True:
         try:
             return _Capture(size)
         except MemoryError:
+            if size <= _MIN_MAP_BUFFER:
+                return None
             gc.collect()
-            size //= 2
-    return None
+            # halve, but make the last try exactly the minimum
+            size = max(size // 2, _MIN_MAP_BUFFER)
+
+
+def _gc_lock_is_reentrant():
+    """MicroPython 1.25 made the GC lock that mem_info(1) holds re-entrant."""
+    import sys
+
+    return tuple(sys.implementation.version[:2]) >= (1, 25)
 
 
 def _heap_map_chunks():
@@ -277,6 +292,13 @@ def _heap_map_chunks():
 
     if not hasattr(os, "dupterm"):
         yield b"Not available: this firmware has no os.dupterm to capture it with\n"
+        return
+
+    if not _gc_lock_is_reentrant():
+        # Before 1.25 the heap dump holds a lock that is not re-entrant, and the
+        # capture runs Python while it is held: any allocation there would wait
+        # on that lock forever and hang the board.
+        yield b"Skipped: on MicroPython before 1.25, capturing the map could hang the board\n"
         return
 
     gc.collect()
