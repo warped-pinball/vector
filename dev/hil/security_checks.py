@@ -90,7 +90,10 @@ HTTP_TIMEOUT = 15
 
 # Lines the board prints when a scheduled task raises. The claim list one is
 # what the WPC regression in #436 looked like, every 5 seconds.
-TASK_ERROR = "Error running scheduled task"
+# "TASK: <name> failed: ..." is how task_errors.py writes it, followed by
+# "TASK:   File ..." lines saying where; the older wording is the fallback.
+TASK_ERROR = ("Error running scheduled task", "TASK: ")
+TASK_RECOVERED = "is working again"
 
 
 class SerialTap:
@@ -129,7 +132,7 @@ class SerialTap:
             self.lines.extend(line.decode(errors="replace").rstrip("\r") for line in complete)
 
     def task_errors(self):
-        return [line for line in self.lines if TASK_ERROR in line]
+        return [line for line in self.lines if any(mark in line for mark in TASK_ERROR) and TASK_RECOVERED not in line]
 
 
 def sign(password, challenge, path, body=""):
