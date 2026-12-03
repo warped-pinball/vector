@@ -1,7 +1,6 @@
 import time
 
 import faults
-import task_errors
 import ntptime
 import uasyncio
 from micropython import const
@@ -369,13 +368,9 @@ async def run_scheduled():
                     # start_time = time.ticks_ms()
                     t[0]()  # t[0] is func
                     # print(f"Task {t[0].__name__} took {time.ticks_diff(time.ticks_ms(), start_time)}ms")
-                    task_errors.task_ok(t[0], logging.debug)  # debug lines are kept in the log
                 except Exception as e:
-                    # the task's name, what went wrong and where, once per problem
-                    try:
-                        task_errors.task_failed(t[0], e, logging.error)
-                    except Exception:
-                        logging.error(f"Error running scheduled task: {str(t[0])} {e}")
+                    # the task's name and the kind of error, not "<function x at 0x...> -1"
+                    logging.error(f"Error running scheduled task: {getattr(t[0], '__name__', t[0])}: {type(e).__name__} {e}")
 
                 # reschedule or remove tasks
                 if t[1] is None:  # t[1] is freq
