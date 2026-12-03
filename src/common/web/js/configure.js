@@ -114,13 +114,13 @@ async function populate_previous_ip() {
 
   // why the board last failed to join WiFi, if it did
   const reason = {
-    1: "check the WiFi password",
-    2: "WiFi network not found",
-    3: "router gave no IP address",
-    4: "could not join WiFi",
+    1: "Bad Password",
+    2: "Network Not Found",
+    3: "No IP From Router",
+    4: "Could Not Connect",
   }[data.wifi_error];
   if (reason) {
-    document.getElementById("wifi-error").innerText = "Last try: " + reason;
+    document.getElementById("wifi-error").innerText = "WiFi Failed: " + reason;
   }
 }
 
