@@ -155,6 +155,10 @@ Throughout the installation pay attention to pin #1 alignment:
 | :---: |
 | ![Rotten Dog WPC-95 Clip](../../img/wpc/manual/WPC_95_RD_clip.jpg)<br>Rotten Dog WPC-95 |
 
+| Victor's WPC Board Clip Location |
+| :---: |
+| ![Victor's WPC Board Clip](../../img/wpc/manual/WPC_Victor_clip.png)<br>Victor's WPC Board |
+
 **Weebly WPC and PinSound Rocket CPU boards:** These replacement boards need a modification before the reset clip can be attached. See [Appendix: Weebly WPC board modifications](#appendix-weebly-wpc-board-modifications) and [Appendix: PinSound Rocket CPU board modification](#appendix-pinsound-rocket-cpu-board-modification).
 
 
