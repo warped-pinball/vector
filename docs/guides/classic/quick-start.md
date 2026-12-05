@@ -84,9 +84,8 @@ Everything else in the install is the same.
 
 ## Pinball Electronics (nvram.Weebly) replacement MPU board
 
-If your game has a **Pinball Electronics** board
-([nvram.weebly.com](https://nvram.weebly.com)) in place of the original Bally or Stern
-MPU, change **step 6**:
+If your game has a **Pinball Electronics (nvram.Weebly)** board in place of the
+original Bally or Stern MPU, change **step 6**:
 
 > **Note:** The Pinball Electronics (nvram.Weebly) MPU board is supported by Warped
 > Pinball Vector Classic hardware version 3 and up. The hardware version is printed
