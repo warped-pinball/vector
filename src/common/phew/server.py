@@ -377,7 +377,8 @@ async def run_scheduled():
                     t[0]()  # t[0] is func
                     # print(f"Task {t[0].__name__} took {time.ticks_diff(time.ticks_ms(), start_time)}ms")
                 except Exception as e:
-                    logging.error(f"Error running scheduled task: {str(t[0])} {e}")
+                    # the task's name and the kind of error, not "<function x at 0x...> -1"
+                    logging.error(f"Error running scheduled task: {getattr(t[0], '__name__', t[0])}: {type(e).__name__} {e}")
 
                 # reschedule or remove tasks
                 if t[1] is None:  # t[1] is freq
@@ -458,6 +459,11 @@ def create_schedule(ap_mode: bool = False):
 
         # reconnect to wifi occasionally
         schedule(connect_to_wifi, 0, 120000, log="Server: Check Wifi")
+
+        # restart the radio if it is joined but has stopped sending
+        from wifi_health import check as wifi_health_check
+
+        schedule(wifi_health_check, 20000, 15000)
 
     restart_schedule()
 

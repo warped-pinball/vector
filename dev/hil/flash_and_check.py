@@ -74,6 +74,12 @@ from bench import (  # noqa: E402
     wait_out_post_flash_boot,
 )
 
+# A radio restart: how long to leave the board alone, then how long it has to
+# rejoin the bench wifi. Past that the periodic wifi check (every 2 minutes)
+# would be doing the rescue, not the restart itself.
+RADIO_RESTART_SETTLE = 4
+RADIO_RESTART_TIMEOUT = 60
+
 # Read-only routes exercised over HTTP. Kept side-effect free so the check can
 # run against a board repeatedly without changing its state.
 # Route -> expected body kind. Not everything is JSON: /api/game/name is
@@ -298,6 +304,52 @@ def health_check_http(board):
     log(f"    {len(HTTP_ROUTES)} routes + index + auth checks OK over HTTP")
 
 
+def check_radio_restart(board):
+    """Prove the wifi radio can be powered off and on without restarting the board.
+
+    This is the recovery the firmware uses when the radio stays joined but
+    stops sending (wifi_health.py). The request goes over USB, which keeps
+    working while the radio is down; the board then has to answer HTTP again
+    with the boot id it had before, which shows the Pico itself never restarted.
+    """
+    base = f"http://{board['ip']}"
+    before = json.loads(http_get(f"{base}/api/version")[1]).get("boot_id")
+    if not before:
+        raise CheckFailure("/api/version reported no boot_id before the radio restart")
+
+    restarts_before = get(board["client"], "/api/wifi/status").get("radio_restart_count")
+    if restarts_before is None:
+        raise CheckFailure("/api/wifi/status does not report radio_restart_count")
+
+    get(board["client"], "/api/wifi/restart_radio")
+    started = time.time()
+    time.sleep(RADIO_RESTART_SETTLE)
+
+    deadline = time.time() + RADIO_RESTART_TIMEOUT
+    last_error = None
+    while time.time() < deadline:
+        try:
+            after = json.loads(http_get(f"{base}/api/version", attempts=1)[1]).get("boot_id")
+        except CheckFailure as exc:
+            last_error = exc
+            time.sleep(3)
+            continue
+        if after != before:
+            raise CheckFailure(f"the board restarted during a radio restart (boot id {before} became {after})")
+        wifi = get(board["client"], "/api/wifi/status")
+        # Answering HTTP is not proof on its own: a restart that never ran, or
+        # failed part way, can leave the old connection up.
+        if wifi.get("radio_restart_count") != restarts_before + 1:
+            raise CheckFailure(f"the radio restart did not run: {wifi}")
+        if wifi.get("radio_restart_error"):
+            raise CheckFailure(f"the radio restart failed on the board: {wifi['radio_restart_error']}")
+        if not wifi.get("connected"):
+            raise CheckFailure(f"the board answers HTTP but reports wifi not connected: {wifi}")
+        log(f"    radio restarted and rejoined within {int(time.time() - started) + 1}s, same boot id")
+        return
+    raise CheckFailure(f"the board did not come back on wifi within {RADIO_RESTART_TIMEOUT}s of a radio restart: {last_error}")
+
+
 def _summarise(payload):
     """One-line rendering of a response body for the log."""
     if isinstance(payload, dict):
@@ -445,6 +497,7 @@ def main():
                 log("    HTTP checks skipped")
             else:
                 health_check_http(b)
+                check_radio_restart(b)
                 log("    HTTP API OK")
         except CheckFailure as exc:
             log(f"::error::{exc}")
