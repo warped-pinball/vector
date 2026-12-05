@@ -159,17 +159,18 @@ def test_report_has_every_section(board):
     board.logger.logger_instance.log("hello from the log")
     chunks, text = _report(board)
 
-    assert text.startswith("== Log (oldest first) ==\n")
+    assert text.startswith("== Log ==\n")
     assert text.index("hello from the log") < text.index("== Board ==")
-    for heading in ("== Board ==", "== Faults ==", "== WiFi ==", "== Memory ==", "== Log (oldest first) ==", "== End =="):
+    assert text.index("== Files ==") < text.index("== Memory ==") < text.index("00000000: ")
+    for heading in ("== Board ==", "== Faults ==", "== WiFi ==", "== Memory ==", "== Files ==", "== End =="):
         assert heading in text
-    assert "Vector version: 9.9.9" in text
-    assert "System: wpc 2.0.5" in text
+    assert "vector: 9.9.9" in text
+    assert "system: wpc 2.0.5" in text
     assert "WIFI02: No Wifi Signal" in text
-    assert "Link status: 3 (connected with an IP address)" in text
-    assert "Signal (RSSI, dBm): -61" in text
-    assert "MAC: 28:cd:c1:00:01:02" in text
-    assert "Last IP: 192.168.1.50, last join failed: 2 (network not found)" in text
+    assert "status: 3" in text
+    assert "rssi: -61" in text
+    assert "mac: 28cdc1000102" in text
+    assert "lastIP: 192.168.1.50!2" in text
     assert "00000000: h=====..TL" in text
     assert "hello from the log" in text
     assert "\x00" not in text
@@ -193,8 +194,8 @@ def test_no_faults_and_a_failing_probe_do_not_break_the_report(board, monkeypatc
 
     monkeypatch.setattr(sys.modules["network"], "WLAN", broken)
     _, text = _report(board)
-    assert "No faults raised" in text
-    assert "== WiFi ==\ncould not read: OSError(5)" in text
+    assert "== Faults ==\n\n== WiFi ==" in text
+    assert "== WiFi ==\nOSError(5)" in text
     assert "== End ==" in text
 
 
@@ -213,8 +214,7 @@ def test_file_list_matches_update_file_checksums(board, tmp_path):
 
     chunks, text = _report(board)
     section = text.split("== Files ==\n")[1].split("\n== ")[0]
-    assert section.splitlines()[0] == "path bytes crc16"
-    assert section.splitlines()[-1] == "2 files"
+    assert len(section.splitlines()) == 2
     assert max(len(c) for c in chunks) <= board.diagnostics.CHUNK_BYTES
 
     log = tmp_path / "log.txt"
@@ -243,7 +243,7 @@ def test_file_list_matches_update_file_checksums(board, tmp_path):
 def test_heap_map_skipped_where_capture_could_hang(board, monkeypatch):
     monkeypatch.setattr(board.diagnostics, "_gc_lock_is_reentrant", lambda: False)
     _, text = _report(board)
-    assert "Skipped: on MicroPython before 1.25" in text
+    assert "map skipped (MicroPython < 1.25)" in text
     assert board.console["dupterm"] is None
     assert "== End ==" in text
 

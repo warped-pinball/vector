@@ -1,8 +1,8 @@
 """
 What the admin page's Download logs button sends: the
 event log kept in FRAM, first so it gets out whatever happens next, then the
-board's state right now (faults, WiFi, memory, with the heap's block by block
-map) and every file on the board with its CRC16.
+board's state (faults, WiFi), every file with its CRC16, and last the memory
+summary and heap block map, whose buffer is the one large allocation.
 
 Everything is produced as a stream of chunks of up to CHUNK_BYTES, so the web
 server makes a handful of network sends instead of one per byte, and nothing
@@ -26,30 +26,10 @@ _HASH_BYTES_PER_TURN = 16384
 # Smallest buffer worth trying for the heap map. Below this the map is mostly cut off.
 _MIN_MAP_BUFFER = 2048
 
-# cyw43 link status, which is what WLAN.status() returns on the Pico W and Pico 2 W
-_LINK_STATUS = {
-    0: "link down",
-    1: "joining",
-    2: "joined, no IP address yet (DHCP has not answered)",
-    3: "connected with an IP address",
-    -1: "join failed",
-    -2: "network not found",
-    -3: "password rejected",
-}
-
-# Why the board last failed to join, stored after the last IP in FRAM
-_LAST_FAILURE = {
-    1: "password rejected",
-    2: "network not found",
-    3: "joined but got no IP address",
-    4: "other",
-}
-
-
 def report_stream():
     """Generator of byte chunks: the FRAM log first, so it gets out even if a
     later probe fails or the board falls over, then the diagnostic report."""
-    yield b"== Log (oldest first) ==\n"
+    yield b"== Log ==\n"
     from logger import logger_instance
 
     for chunk in logger_instance.get_logs_stream(CHUNK_BYTES):
@@ -61,17 +41,17 @@ def report_stream():
         ("Board", _board_lines),
         ("Faults", _fault_lines),
         ("WiFi", _wifi_lines),
-        ("Memory", _memory_summary_lines),
     )
     for title, lines in sections:
         yield _section(title, lines)
 
-    # the rest of the Memory section
-    for chunk in _heap_map_chunks():
-        yield chunk
-
     yield b"\n== Files ==\n"
     for chunk in _file_list_chunks():
+        yield chunk
+
+    # last: its buffer is the one big allocation, so if that fails nothing else is lost
+    yield _section("Memory", _memory_summary_lines)
+    for chunk in _heap_map_chunks():
         yield chunk
 
     yield b"\n== End ==\n"
@@ -83,7 +63,7 @@ def _section(title, lines):
     try:
         out.extend(lines())
     except Exception as e:
-        out.append(f"could not read: {e!r}")
+        out.append(repr(e))
     out.append("")
     return "\n".join(out).encode("utf-8")
 
@@ -92,7 +72,7 @@ def _probe(label, read):
     try:
         return f"{label}: {read()}"
     except Exception as e:
-        return f"{label}: unavailable ({e!r})"
+        return f"{label}: {e!r}"
 
 
 def _board_lines():
@@ -100,106 +80,54 @@ def _board_lines():
     import SharedState as S
     import time
 
-    lines = [_probe("Vector version", lambda: S.VectorVersion)]
-
     def system():
         import systemConfig
 
         return f"{systemConfig.vectorSystem} {systemConfig.SystemVersion}"
 
-    lines.append(_probe("System", system))
-    lines.append(_probe("Board clock", lambda: "{:04d}-{:02d}-{:02d} {:02d}:{:02d}:{:02d}".format(*time.localtime()[:6])))
-    lines.append(_probe("Milliseconds since boot (wraps every 12 days)", time.ticks_ms))
-
-    def reset_cause():
-        cause = machine.reset_cause()
-        names = {
-            getattr(machine, "PWRON_RESET", None): "power on",
-            getattr(machine, "WDT_RESET", None): "watchdog",
-            getattr(machine, "HARD_RESET", None): "hard reset",
-            getattr(machine, "SOFT_RESET", None): "soft reset",
-            getattr(machine, "DEEPSLEEP_RESET", None): "deep sleep",
-        }
-        return f"{cause} ({names.get(cause, 'unknown')})"
-
-    lines.append(_probe("Reset cause", reset_cause))
-    lines.append(_probe("CPU frequency (Hz)", machine.freq))
-    return lines
+    return [
+        _probe("vector", lambda: S.VectorVersion),
+        _probe("system", system),
+        _probe("localtime", lambda: time.localtime()[:6]),
+        _probe("ticks_ms", time.ticks_ms),
+        _probe("reset_cause", machine.reset_cause),
+        _probe("freq", machine.freq),
+    ]
 
 
 def _fault_lines():
     import SharedState as S
 
-    faults = S.faults if isinstance(S.faults, list) else []
-    if not faults:
-        return ["No faults raised"]
-    return [f"{len(faults)} raised:"] + [f"  {fault}" for fault in faults]
+    return [str(fault) for fault in (S.faults or [])]
 
 
 def _wifi_lines():
     import network
+    from phew import is_connected_to_wifi
+    from SPI_DataStore import read_record
 
     sta = network.WLAN(network.STA_IF)
-    lines = [_probe("Station interface active", sta.active)]
-
-    def connected():
-        from phew import is_connected_to_wifi
-
-        return is_connected_to_wifi()
-
-    lines.append(_probe("Connected", connected))
-
-    def link_status():
-        status = sta.status()
-        return f"{status} ({_LINK_STATUS.get(status, 'unknown')})"
-
-    lines.append(_probe("Link status", link_status))
-
-    def configured_ssid():
-        from SPI_DataStore import read_record
-
-        return read_record("configuration", 0)["ssid"]
-
-    lines.append(_probe("Configured SSID", configured_ssid))
-    lines.append(_probe("Joined SSID", lambda: sta.config("ssid")))
-    lines.append(_probe("Signal (RSSI, dBm)", lambda: sta.status("rssi")))
-    lines.append(_probe("Channel", lambda: sta.config("channel")))
-    lines.append(_probe("Power management", lambda: hex(sta.config("pm"))))
-    lines.append(_probe("MAC", lambda: ":".join("{:02x}".format(b) for b in sta.config("mac"))))
-    lines.append(_probe("Hostname", network.hostname))
-    lines.append(_probe("IP / netmask / gateway / DNS", lambda: " / ".join(sta.ifconfig())))
-
-    def last_ip_record():
-        # The last IP the board got. Newer firmware stores why the last join
-        # failed after it, as "<ip>!<code>"; a successful join clears that.
-        from SPI_DataStore import read_record
-
-        value = read_record("extras", 0)["lastIP"]
-        ip, _, code = value.partition("!")
-        if not code:
-            return f"{ip} (no join failure recorded)"
-        try:
-            reason = _LAST_FAILURE.get(int(code), "unknown")
-        except ValueError:
-            reason = "unknown"
-        return f"{ip}, last join failed: {code} ({reason})"
-
-    lines.append(_probe("Last IP", last_ip_record))
-
-    ap = network.WLAN(network.AP_IF)
-    lines.append(_probe("Setup access point active", ap.active))
-
-    # Radio health counters, on firmware that has the WiFi watchdog
+    lines = [
+        _probe("active", sta.active),
+        _probe("connected", is_connected_to_wifi),
+        _probe("status", sta.status),
+        _probe("ssid_configured", lambda: read_record("configuration", 0)["ssid"]),
+        _probe("ssid", lambda: sta.config("ssid")),
+        _probe("rssi", lambda: sta.status("rssi")),
+        _probe("channel", lambda: sta.config("channel")),
+        _probe("pm", lambda: hex(sta.config("pm"))),
+        _probe("mac", lambda: sta.config("mac").hex()),
+        _probe("hostname", network.hostname),
+        _probe("ifconfig", sta.ifconfig),
+        # "<ip>!<code>" once a join has failed (#460)
+        _probe("lastIP", lambda: read_record("extras", 0)["lastIP"]),
+        _probe("ap_active", network.WLAN(network.AP_IF).active),
+    ]
     try:
         import wifi_health
     except ImportError:
-        wifi_health = None
-    if wifi_health is not None:
-        try:
-            for key, value in sorted(wifi_health.status().items()):
-                lines.append(f"{key}: {value}")
-        except Exception as e:
-            lines.append(f"Radio health: unavailable ({e!r})")
+        return lines
+    lines.append(_probe("wifi_health", wifi_health.status))
     return lines
 
 
@@ -207,12 +135,10 @@ def _memory_summary_lines():
     free_before = gc.mem_free()
     alloc_before = gc.mem_alloc()
     gc.collect()
-    # mem_info(1) below gives the totals after collecting, so only what it
-    # does not show goes here
+    # mem_info(1) below prints the totals after collecting
     return [
-        f"Before collecting: {alloc_before} used, {free_before} free",
-        _probe("Collection threshold", lambda: gc.threshold()),
-        "After collecting, micropython.mem_info(1):",
+        f"before collect: used {alloc_before} free {free_before}",
+        _probe("threshold", gc.threshold),
     ]
 
 
@@ -292,21 +218,21 @@ def _heap_map_chunks():
     import os
 
     if not hasattr(os, "dupterm"):
-        yield b"Not available: this firmware has no os.dupterm to capture it with\n"
+        yield b"no os.dupterm\n"
         return
 
     if not _gc_lock_is_reentrant():
         # Before 1.25 the heap dump holds a lock that is not re-entrant, and the
         # capture runs Python while it is held: any allocation there would wait
         # on that lock forever and hang the board.
-        yield b"Skipped: on MicroPython before 1.25, capturing the map could hang the board\n"
+        yield b"map skipped (MicroPython < 1.25)\n"
         return
 
     gc.collect()
     heap_bytes = gc.mem_free() + gc.mem_alloc()
     capture = _capture_buffer(heap_bytes)
     if capture is None:
-        yield b"Not captured: the heap had no room for a buffer to hold it\n"
+        yield b"map skipped (no memory for buffer)\n"
         return
 
     previous = None
@@ -317,23 +243,17 @@ def _heap_map_chunks():
         finally:
             os.dupterm(previous, 0)
     except Exception as e:
-        yield f"Not captured: {e!r}\n".encode("utf-8")
+        yield f"map failed: {e!r}\n".encode("utf-8")
         return
-
-    yield (
-        b"One character per 16 byte block: . free, = continues the allocation to its left,\n"
-        b"and the first block of each allocation shows its type: T tuple, L list, D dict,\n"
-        b"S str or bytes, A bytearray or array, F float, B function, M module, h anything else\n"
-    )
 
     length = capture.length
     mv = capture.mv
     for start in range(0, length, CHUNK_BYTES):
         yield bytes(mv[start : min(start + CHUNK_BYTES, length)])
     if capture.dropped:
-        yield f"\n(cut off: the last {capture.dropped} bytes did not fit in the {len(capture.buf)} byte buffer)\n".encode("utf-8")
+        yield f"\n(truncated {capture.dropped} bytes)\n".encode("utf-8")
 
-    # let the buffer go before the log is streamed
+    # let the buffer go
     del mv
     capture = None
     gc.collect()
@@ -386,13 +306,11 @@ def _file_list_chunks():
     """One line per file on the board: path, size in bytes and CRC16. The CRC16
     is the same one each file's line in an update file carries as "checksum",
     so dev/utilities/compare_board_files.py can line the two up."""
-    yield b"path bytes crc16\n"
     table = _crc16_table()
     buf = bytearray(512)
     out = []
     out_bytes = 0
     hashed = 0
-    count = 0
     root = _FILES_ROOT
     for path in _walk(root):
         name = path[len(root) :].lstrip("/")
@@ -401,7 +319,7 @@ def _file_list_chunks():
             line = "{} {} {:04X}\n".format(name, size, crc)
         except Exception as e:
             size = 0
-            line = "{} unreadable ({!r})\n".format(name, e)
+            line = "{} {!r}\n".format(name, e)
         if out and (out_bytes + len(line) > CHUNK_BYTES or hashed >= _HASH_BYTES_PER_TURN):
             yield "".join(out).encode("utf-8")
             out = []
@@ -410,7 +328,5 @@ def _file_list_chunks():
         out.append(line)
         out_bytes += len(line)
         hashed += size
-        count += 1
     if out:
         yield "".join(out).encode("utf-8")
-    yield "{} files\n".format(count).encode("utf-8")
