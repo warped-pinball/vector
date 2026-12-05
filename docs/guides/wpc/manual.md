@@ -252,7 +252,7 @@ Watch the [features video](https://youtu.be/eGVe5E9X-2I) and send ideas via [War
 
 ## Appendix: Weebly WPC board modifications
 
-WPC-89 replacement CPU boards from [nvram.weebly.com](https://nvram.weebly.com) need a small modification before Vector will work. The board's reset supervisor (`U10`) has to be replaced, a resistor added, and a wire loop added so Vector's reset clip has something to attach to.
+WPC-89 replacement CPU boards from Pinball Electronics (nvram.Weebly) need a small modification before Vector will work. The board's reset supervisor (`U10`) has to be replaced, a resistor added, and a wire loop added so Vector's reset clip has something to attach to.
 
 Soldering surface-mount parts carries risk. If you aren't comfortable with SMD rework, have a qualified technician do it. Warped Pinball cannot be liable for damage to your board or game.
 
