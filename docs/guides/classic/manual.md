@@ -139,6 +139,8 @@ identify your game and choose the right profile during WiFi setup.
 
    - **Alltek Systems replacement MPU:** do not use the white wire clip — see the
      next section.
+   - **Pinball Electronics (nvram.Weebly) replacement MPU:** do not use the white
+     wire clip — see [that section](#pinball-electronics-nvramweebly-replacement-mpu).
 
 After installation the game operates normally while Vector provides NVRAM service.
 Configure WiFi to enable leaderboards, tournament mode, and the other features.
@@ -160,9 +162,29 @@ same as an original board.
 
 ## Pinball Electronics (nvram.Weebly) replacement MPU
 
-> **Coming soon:** Vector support for the classic replacement MPU board from
-> **Pinball Electronics (nvram.Weebly)** is on the way. Contact Warped Pinball at
-> [info@warpedpinball.com](mailto:info@warpedpinball.com) for information.
+If your game uses a **Pinball Electronics** replacement MPU board
+([nvram.weebly.com](https://nvram.weebly.com)) instead of the original Bally or Stern
+MPU, two things change:
+
+> **Note:** The Pinball Electronics (nvram.Weebly) MPU board is supported by Warped
+> Pinball Vector Classic hardware version 3 and up. The hardware version is printed
+> on the lower tab of the Vector board.
+
+1. **Move the processor-type jumper on the MPU board.** Find the small shorting jumper
+   next to the processor socket (red circle in the photo below) and move it from the
+   **6800** position to the **6802** position. Do this before seating the Vector
+   board. This step applies only to the Pinball Electronics board.
+2. **Fit the kit jumper instead of the white wire clip.** As with the Alltek board,
+   **do not** attach the white wire clip to the MPU board. Install the small jumper
+   included in your Vector kit onto the jumper header on the Warped Pinball Vector
+   board (orange circle in the photo below). You may clip the white wire to an unused
+   point to keep it out of the way.
+3. **Check the installation orientation.** Seat the Vector board in the orientation
+   shown in the picture below.
+
+Everything else about the installation is the same as an original board.
+
+![Vector installed on a Pinball Electronics MPU: kit jumper fitted (orange) and MPU jumper moved to 6802 (red)](../../img/classic/classic_nvram_weebly.png)
 
 ## Connecting to local WiFi
 

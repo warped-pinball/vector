@@ -43,7 +43,9 @@ Clip-to location:<br>
 <br><br>
 **Using an Alltek Systems replacement MPU?** Skip the white wire clip — see
 [Alltek Systems replacement MPU board](#alltek-systems-replacement-mpu-board) at the
-end of this guide.
+end of this guide. **Using a Pinball Electronics (nvram.Weebly) MPU?** See
+[that section](#pinball-electronics-nvramweebly-replacement-mpu-board) — there is
+also a jumper to move on the MPU board.
 
 7. Power on the game and connect a smartphone to the **Warped Pinball** WiFi network.
    When prompted, click **Sign In** to open the configuration page.
@@ -82,9 +84,27 @@ Everything else in the install is the same.
 
 ## Pinball Electronics (nvram.Weebly) replacement MPU board
 
-> **Coming soon:** Vector support for the classic replacement MPU board from
-> **Pinball Electronics (nvram.Weebly)** is on the way. Contact Warped Pinball at
-> [info@warpedpinball.com](mailto:info@warpedpinball.com) for information.
+If your game has a **Pinball Electronics** board
+([nvram.weebly.com](https://nvram.weebly.com)) in place of the original Bally or Stern
+MPU, change **step 6**:
+
+> **Note:** The Pinball Electronics (nvram.Weebly) MPU board is supported by Warped
+> Pinball Vector Classic hardware version 3 and up. The hardware version is printed
+> on the lower tab of the Vector board.
+
+- On the MPU board, **move** the small shorting jumper next to the processor socket
+  (red circle) from **6800** to **6802**. Do this before seating the Vector board.
+  This step is only needed on the Pinball Electronics board.
+- Do **not** use the white wire clip. You may clip it to an unused point to keep it
+  out of the way.
+- Install the shorting jumper included in your kit onto the header on the Warped
+  Pinball Vector board (orange circle), the same as for Alltek.
+- Check the installation orientation: seat the Vector board as shown in the picture
+  below.
+
+Everything else in the install is the same.
+
+![Vector installed on a Pinball Electronics MPU: kit jumper (orange) and 6802 jumper (red)](../../img/classic/classic_nvram_weebly.png)
 
 ## Supported games
 
