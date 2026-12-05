@@ -2378,6 +2378,10 @@ def add_ap_mode_routes():
             value = data.get(key)
             if not isinstance(value, str) or len(value.encode("utf-8")) > max_len:
                 return json_dumps({"error": f"Invalid {key}"}), 400
+        # Any SSID is accepted, including one the scan never saw: hidden networks
+        # don't broadcast their name, and the board finds them by asking for it
+        if not data["ssid"]:
+            return json_dumps({"error": "Invalid ssid"}), 400
 
         ds_write_record(
             "configuration",
@@ -2408,13 +2412,19 @@ def add_ap_mode_routes():
             - code: 200
               description: Networks listed
           body:
-            description: Array of SSID records with signal quality and configuration flag
+            description: SSID records with signal quality and configuration flag; a saved network the scan missed (hidden, or out of range) is last, with hidden true
             example:
                 [
                     {
                         "ssid": "MyNetwork",
                         "rssi": -40,
                         "configured": true
+                    },
+                    {
+                        "ssid": "MyHiddenNetwork",
+                        "rssi": null,
+                        "configured": true,
+                        "hidden": true
                     }
                 ]
         @end
@@ -2428,6 +2438,9 @@ def add_ap_mode_routes():
             if network["ssid"] == ssid:
                 network["configured"] = True
                 break
+        else:
+            if ssid:
+                available_networks.append({"ssid": ssid, "rssi": None, "configured": True, "hidden": True})
 
         return available_networks
 
@@ -2486,6 +2499,16 @@ def connect_to_wifi():
 
     # Read why the last attempt failed before the scan changes the radio's state
     status = _wifi_status()
+
+    # The radio reports a rejected password directly. Trust that without a scan,
+    # because a hidden network never shows up in one and would otherwise be
+    # reported as having no signal.
+    import network as _network
+
+    if status == _network.STAT_WRONG_PASSWORD:
+        _save_wifi_error(1)
+        raise_fault(WIFI01, f"Invalid wifi credentials for ssid: {ssid}")
+        return False
 
     # If there's signal that means the credentials are wrong
     import scanwifi
