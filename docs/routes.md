@@ -1045,10 +1045,10 @@ No parameters inferred.
 
 - `200` - IP returned
 
-**Response body:** Last recorded IP address
+**Response body:** Last recorded IP address, and why the board last failed to join WiFi (null after a successful join; 1 network found but join refused, usually the password; 2 network not found; 3 joined but no IP address; 4 other)
 
 ```
-{"ip": "192.168.0.10"}
+{"ip": "192.168.0.10", "wifi_error": null}
 ```
 
 <a id="api-wifi-status"></a>

@@ -1492,12 +1492,12 @@ def app_getLastIP(request):
         - code: 200
           description: IP returned
       body:
-        description: Last recorded IP address
-        example: {"ip": "192.168.0.10"}
+        description: Last recorded IP address, and why the board last failed to join WiFi (null after a successful join; 1 network found but join refused, usually the password; 2 network not found; 3 joined but no IP address; 4 other)
+        example: {"ip": "192.168.0.10", "wifi_error": null}
     @end
     """
-    ip_address = ds_read_record("extras", 0)["lastIP"]
-    return {"ip": ip_address}
+    ip_address, wifi_error = _split_last_ip(ds_read_record("extras", 0)["lastIP"])
+    return {"ip": ip_address, "wifi_error": wifi_error}
 
 
 @add_route("/api/wifi/status")
@@ -2449,6 +2449,7 @@ def connect_to_wifi():
     from displayMessage import init as init_display
     from faults import (
         ALL_WIFI,
+        WIFI00,
         WIFI01,
         WIFI02,
         clear_fault,
@@ -2483,17 +2484,70 @@ def connect_to_wifi():
             Pico_Led.on()
             return True
 
+    # Read why the last attempt failed before the scan changes the radio's state
+    status = _wifi_status()
+
     # If there's signal that means the credentials are wrong
     import scanwifi
 
-    networks = scanwifi.scan_wifi2()
-    for network in networks:
-        if network["ssid"] == ssid:
-            raise_fault(WIFI01, f"Invalid wifi credentials for ssid: {ssid}")
-            return False
-
-    raise_fault(WIFI02, f"No wifi signal for ssid: {ssid}")
+    seen = any(network["ssid"] == ssid for network in scanwifi.scan_wifi2())
+    code = _wifi_error_code(status, seen)
+    _save_wifi_error(code)
+    # the fault and the setup page message come from the same code, so they agree
+    if code == 1:
+        raise_fault(WIFI01, f"Invalid wifi credentials for ssid: {ssid}")
+    elif code == 2:
+        raise_fault(WIFI02, f"No wifi signal for ssid: {ssid}")
+    else:
+        raise_fault(WIFI00, f"Could not join ssid: {ssid} (wifi status {status})")
     return False
+
+
+# Why the board last failed to join WiFi, shown on the AP mode setup page:
+# 1 network is there but would not let us join (almost always the password; the
+# Pico W radio often reports a wrong password as a general failure or a timeout,
+# so this does not wait for a password specific status), 2 network not found,
+# 3 joined but no IP address, 4 the radio could not be read.
+# Stored as "!<code>" after the previous IP in the extras record's lastIP field
+# (20 bytes, an IP needs at most 15), so it costs no FRAM. A successful join
+# writes the plain IP again, which clears it.
+def _wifi_status():
+    try:
+        import network
+
+        return network.WLAN(network.STA_IF).status()
+    except Exception:
+        return None
+
+
+def _wifi_error_code(status, ssid_seen):
+    import network
+
+    if status == network.STAT_WRONG_PASSWORD:
+        return 1
+    if status == network.STAT_NO_AP_FOUND or not ssid_seen:
+        return 2
+    if status == 2:  # cyw43 "joined, no IP": the router never answered DHCP
+        return 3
+    if status is None:
+        return 4
+    return 1
+
+
+def _save_wifi_error(code):
+    record = ds_read_record("extras", 0)
+    value = f"{record['lastIP'].split('!')[0]}!{code}"
+    if record["lastIP"] != value:
+        record["lastIP"] = value
+        ds_write_record("extras", record, 0)
+
+
+def _split_last_ip(value):
+    ip, _, code = value.partition("!")
+    try:
+        return ip, int(code)
+    except ValueError:
+        return ip, None
 
 
 # Load <vectorSystem>_routes (em_routes, wpc_routes, ...) when this system's build has one.
