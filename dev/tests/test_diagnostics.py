@@ -159,6 +159,8 @@ def test_report_has_every_section(board):
     board.logger.logger_instance.log("hello from the log")
     chunks, text = _report(board)
 
+    assert text.startswith("== Log (oldest first) ==\n")
+    assert text.index("hello from the log") < text.index("== Board ==")
     for heading in ("== Board ==", "== Faults ==", "== WiFi ==", "== Memory ==", "== Heap block map ==", "== Log (oldest first) ==", "== End =="):
         assert heading in text
     assert "Vector version: 9.9.9" in text
