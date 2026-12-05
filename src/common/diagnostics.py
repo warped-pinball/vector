@@ -66,7 +66,7 @@ def report_stream():
     for title, lines in sections:
         yield _section(title, lines)
 
-    yield b"\n== Heap block map ==\n"
+    # the rest of the Memory section
     for chunk in _heap_map_chunks():
         yield chunk
 
@@ -207,15 +207,13 @@ def _memory_summary_lines():
     free_before = gc.mem_free()
     alloc_before = gc.mem_alloc()
     gc.collect()
-    free = gc.mem_free()
-    alloc = gc.mem_alloc()
-    lines = [
-        f"Heap size: {free + alloc} bytes",
+    # mem_info(1) below gives the totals after collecting, so only what it
+    # does not show goes here
+    return [
         f"Before collecting: {alloc_before} used, {free_before} free",
-        f"After collecting: {alloc} used, {free} free",
         _probe("Collection threshold", lambda: gc.threshold()),
+        "After collecting, micropython.mem_info(1):",
     ]
-    return lines
 
 
 try:

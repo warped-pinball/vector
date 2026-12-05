@@ -161,7 +161,7 @@ def test_report_has_every_section(board):
 
     assert text.startswith("== Log (oldest first) ==\n")
     assert text.index("hello from the log") < text.index("== Board ==")
-    for heading in ("== Board ==", "== Faults ==", "== WiFi ==", "== Memory ==", "== Heap block map ==", "== Log (oldest first) ==", "== End =="):
+    for heading in ("== Board ==", "== Faults ==", "== WiFi ==", "== Memory ==", "== Log (oldest first) ==", "== End =="):
         assert heading in text
     assert "Vector version: 9.9.9" in text
     assert "System: wpc 2.0.5" in text
