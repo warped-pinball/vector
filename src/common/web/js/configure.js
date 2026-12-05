@@ -3,7 +3,7 @@ let configured_ssid = null;
 
 async function build_game_config_select() {
   // get all configurations
-  const response = await fetch("/api/game/configs_list");
+  const response = await window.fetchWithTimeout("/api/game/configs_list");
 
   if (!response.status == 200) {
     console.error("Error fetching game configurations");
@@ -43,7 +43,9 @@ async function build_game_config_select() {
     .replaceWith(game_config_select);
 
   // set currently active configuration as default
-  const response_active = await fetch("/api/game/active_config");
+  const response_active = await window.fetchWithTimeout(
+    "/api/game/active_config",
+  );
   if (!response_active.status == 200) {
     console.error("Error fetching active game configuration");
     return;
