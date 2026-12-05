@@ -74,7 +74,7 @@ let saved_ssid = null;
 // A blank password field keeps the saved password (the WiFi one only for the
 // same network), so say so in the field.
 function update_password_hints() {
-  const keep = "Saved password (leave blank to keep)";
+  const keep = "Saved (leave blank to keep)";
   const wifi = document.querySelector('input[name="wifi_password"]');
   const vector = document.querySelector('input[name="vector_password"]');
   if (wifi) {
