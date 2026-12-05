@@ -121,6 +121,31 @@
         margin: 0;
       }
     </style>
+      <style>
+      /* Save and restart summary: one line per setting, long names cut short */
+      .config-changes {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        gap: 0.25rem 0.75rem;
+        font-size: 0.9em;
+        text-align: left;
+        margin-bottom: var(--pico-spacing);
+      }
+      .config-changes > * {
+        white-space: nowrap;
+      }
+      .config-changes .wide {
+        grid-column: span 2;
+      }
+      .config-changes strong {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .config-changes em {
+        font-style: normal;
+        color: var(--pico-muted-color);
+      }
+    </style>
   </head>
   <body class="container-fluid">
     <header class="container">
@@ -291,12 +316,16 @@
             Your game will restart. Then connect this device to
             <strong class="config-target-ssid"></strong> to use Vector.
           </p>
-          <p>
-            WiFi network: <strong id="config-ssid-change"></strong><br />WiFi
-            password: <strong id="config-wifi-password-change"></strong><br />Game:
-            <strong id="config-game-change"></strong><br />Admin password:
-            <strong id="config-admin-password-change"></strong>
-          </p>
+          <div class="config-changes">
+            <span>Network</span><strong id="config-ssid-value"></strong
+            ><em id="config-ssid-change"></em>
+            <span class="wide">WiFi password</span
+            ><em id="config-wifi-password-change"></em>
+            <span>Game</span><strong id="config-game-value"></strong
+            ><em id="config-game-change"></em>
+            <span class="wide">Admin password</span
+            ><em id="config-admin-password-change"></em>
+          </div>
           <footer>
             <button class="secondary" onclick="window.cancel_save()">
               Cancel

@@ -75,9 +75,9 @@ let saved_ssid = null;
 let saved_game = null;
 let game_names = {};
 
-// For the confirmation dialog: a setting's new value, and whether it changed
+// For the confirmation dialog: whether a setting changed
 function setting_change(value, saved) {
-  return `${value} (${value === saved ? "Unchanged" : "Updated"})`;
+  return value === saved ? "Unchanged" : "Updated";
 }
 
 // A blank password field keeps the saved password (the WiFi one only for the
@@ -399,13 +399,18 @@ async function save_configuration() {
     el.textContent = selected_ssid();
   }
   const game = window.getDropDownValue("game_config_select");
+  const game_name = (game_names[game] || game).trim();
+  document.getElementById("config-ssid-value").textContent = selected_ssid();
+  document.getElementById("config-ssid-value").title = selected_ssid();
   document.getElementById("config-ssid-change").textContent = setting_change(
     selected_ssid(),
     saved_ssid,
   );
+  document.getElementById("config-game-value").textContent = game_name;
+  document.getElementById("config-game-value").title = game_name;
   document.getElementById("config-game-change").textContent = setting_change(
-    (game_names[game] || game).trim(),
-    (game_names[saved_game] || saved_game || "").trim(),
+    game,
+    saved_game,
   );
   document.getElementById("config-wifi-password-change").textContent =
     password_change("wifi_password", keeps_wifi_password());
