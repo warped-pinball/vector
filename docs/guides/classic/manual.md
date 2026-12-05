@@ -150,7 +150,8 @@ Configure WiFi to enable leaderboards, tournament mode, and the other features.
 If your game uses an **Alltek Systems "Ultimate MPU"** replacement board instead of
 the original Bally or Stern MPU, the reset connection is handled differently:
 
-- **Do not** attach the white wire clip anywhere on the Alltek board.
+- **Do not** attach the white wire clip anywhere on the Alltek board. Park the clip
+  on the spare test point on the Vector board to keep it out of the way.
 - Instead, install the small **jumper** included in your Vector kit onto the jumper
   header on the Warped Pinball Vector board.
 
@@ -177,8 +178,8 @@ MPU, two things change:
 2. **Fit the kit jumper instead of the white wire clip.** As with the Alltek board,
    **do not** attach the white wire clip to the MPU board. Install the small jumper
    included in your Vector kit onto the jumper header on the Warped Pinball Vector
-   board (orange circle in the photo below). You may clip the white wire to an unused
-   point to keep it out of the way.
+   board (orange circle in the photo below). Park the white wire clip on the spare
+   test point on the Vector board to keep it out of the way, as shown in the photo.
 3. **Check the installation orientation.** Seat the Vector board in the orientation
    shown in the picture below.
 

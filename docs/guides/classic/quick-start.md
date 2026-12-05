@@ -73,8 +73,8 @@ everyone gets an individual best-score board.
 If your game has an **Alltek Systems "Ultimate MPU"** board in place of the original
 Bally or Stern MPU, change **step 6**:
 
-- Do **not** use the white wire clip. You may clip the white wire on the extra board 
-test point to keep it out of the way.
+- Do **not** use the white wire clip on the MPU board. Park the clip on the spare
+  test point on the Vector board to keep it out of the way.
 - Instead, install the shorting jumper included in your kit onto the header on the Warped
   Pinball Vector board. See the picture here for correct board placement.
 
@@ -95,8 +95,8 @@ MPU, change **step 6**:
 - On the MPU board, **move** the small shorting jumper next to the processor socket
   (red circle) from **6800** to **6802**. Do this before seating the Vector board.
   This step is only needed on the Pinball Electronics board.
-- Do **not** use the white wire clip. You may clip it to an unused point to keep it
-  out of the way.
+- Do **not** use the white wire clip on the MPU board. Park the clip on the spare
+  test point on the Vector board to keep it out of the way, as shown in the photo.
 - Install the shorting jumper included in your kit onto the header on the Warped
   Pinball Vector board (orange circle), the same as for Alltek.
 - Check the installation orientation: seat the Vector board as shown in the picture
