@@ -50,6 +50,8 @@ async function build_game_config_select() {
 
   const active_config = await response_active.json();
   const active_config_filename = active_config.active_config;
+  saved_game = active_config_filename;
+  game_names = filename_to_name;
 
   // check if the active config is in the list of available configs
   if (active_config_filename in filename_to_name) {
@@ -70,6 +72,13 @@ async function build_game_config_select() {
 // passwords themselves never leave the board, only whether they are set.
 let saved_passwords = { wifi: false, vector: false };
 let saved_ssid = null;
+let saved_game = null;
+let game_names = {};
+
+// For the confirmation dialog: a setting's new value, and whether it changed
+function setting_change(value, saved) {
+  return `${value} (${value === saved ? "Unchanged" : "Updated"})`;
+}
 
 // A blank password field keeps the saved password (the WiFi one only for the
 // same network), so say so in the field.
@@ -389,6 +398,15 @@ async function save_configuration() {
   for (const el of document.querySelectorAll(".config-target-ssid")) {
     el.textContent = selected_ssid();
   }
+  const game = window.getDropDownValue("game_config_select");
+  document.getElementById("config-ssid-change").textContent = setting_change(
+    selected_ssid(),
+    saved_ssid,
+  );
+  document.getElementById("config-game-change").textContent = setting_change(
+    (game_names[game] || game).trim(),
+    (game_names[saved_game] || saved_game || "").trim(),
+  );
   document.getElementById("config-wifi-password-change").textContent =
     password_change("wifi_password", keeps_wifi_password());
   document.getElementById("config-admin-password-change").textContent =
