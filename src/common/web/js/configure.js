@@ -1,3 +1,6 @@
+// The saved WiFi network, when the scan sees it (set by build_ssid_select)
+let configured_ssid = null;
+
 async function build_game_config_select() {
   // get all configurations
   const response = await fetch("/api/game/configs_list");
@@ -124,10 +127,36 @@ async function populate_previous_ip() {
   }
 }
 
+// Show a spinner on a dropdown placeholder until its list replaces it
+function set_placeholder_busy(placeholder_id, text) {
+  const placeholder = document.getElementById(placeholder_id);
+  if (!placeholder) return;
+  const summary = placeholder.querySelector("summary");
+  summary.setAttribute("aria-busy", text ? "false" : "true");
+  if (text) summary.textContent = text;
+}
+
 async function populate_configure_modal() {
-  build_ssid_select();
-  build_game_config_select();
-  populate_previous_ip();
+  set_placeholder_busy("ssid_select_placeholder");
+  set_placeholder_busy("game_config_select_placeholder");
+
+  // Fast requests first. The WiFi scan blocks the board's web server for
+  // several seconds, so anything requested alongside it waits for it too.
+  await Promise.allSettled([
+    build_game_config_select(),
+    populate_previous_ip(),
+  ]);
+
+  // Then scan for networks, while the rest of the form is already usable
+  try {
+    await build_ssid_select();
+  } catch (e) {
+    console.error("Error scanning for WiFi networks", e);
+    set_placeholder_busy(
+      "ssid_select_placeholder",
+      "Could not scan for WiFi networks. Reload the page to try again.",
+    );
+  }
 }
 
 async function configure_check() {
@@ -142,9 +171,9 @@ async function configure_check() {
   }
   const data = await response.json();
   if (data.in_ap_mode) {
-    await populate_configure_modal();
-    // open the modal
+    // open the modal right away; its lists fill in as they arrive
     document.getElementById("configure_modal").setAttribute("open", "");
+    await populate_configure_modal();
   }
 }
 
