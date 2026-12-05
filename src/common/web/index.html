@@ -141,6 +141,11 @@
         overflow: hidden;
         text-overflow: ellipsis;
       }
+      /* the game is shown in full, wrapping inside its column if it must */
+      .config-changes #config-game-value {
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
       .config-changes em {
         font-style: normal;
         color: var(--pico-muted-color);
