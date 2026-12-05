@@ -161,6 +161,7 @@ def test_report_has_every_section(board):
 
     assert text.startswith("== Log ==\n")
     assert text.index("hello from the log") < text.index("== Board ==")
+    assert text.index("== Files ==") < text.index("== Memory ==") < text.index("00000000: ")
     for heading in ("== Board ==", "== Faults ==", "== WiFi ==", "== Memory ==", "== Files ==", "== End =="):
         assert heading in text
     assert "vector: 9.9.9" in text

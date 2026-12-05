@@ -1,8 +1,8 @@
 """
 What the admin page's Download logs button sends: the
 event log kept in FRAM, first so it gets out whatever happens next, then the
-board's state right now (faults, WiFi, memory, with the heap's block by block
-map) and every file on the board with its CRC16.
+board's state (faults, WiFi), every file with its CRC16, and last the memory
+summary and heap block map, whose buffer is the one large allocation.
 
 Everything is produced as a stream of chunks of up to CHUNK_BYTES, so the web
 server makes a handful of network sends instead of one per byte, and nothing
@@ -41,16 +41,17 @@ def report_stream():
         ("Board", _board_lines),
         ("Faults", _fault_lines),
         ("WiFi", _wifi_lines),
-        ("Memory", _memory_summary_lines),
     )
     for title, lines in sections:
         yield _section(title, lines)
 
-    for chunk in _heap_map_chunks():
-        yield chunk
-
     yield b"\n== Files ==\n"
     for chunk in _file_list_chunks():
+        yield chunk
+
+    # last: its buffer is the one big allocation, so if that fails nothing else is lost
+    yield _section("Memory", _memory_summary_lines)
+    for chunk in _heap_map_chunks():
         yield chunk
 
     yield b"\n== End ==\n"
@@ -252,7 +253,7 @@ def _heap_map_chunks():
     if capture.dropped:
         yield f"\n(truncated {capture.dropped} bytes)\n".encode("utf-8")
 
-    # let the buffer go before the file list
+    # let the buffer go
     del mv
     capture = None
     gc.collect()
