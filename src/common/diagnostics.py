@@ -1,7 +1,8 @@
 """
-What the admin page's Download logs button sends: a report on the board's
-state right now (faults, WiFi, memory, with the heap's block by block map),
-every file on the board with its CRC16, then the event log kept in FRAM.
+What the admin page's Download logs button sends: the
+event log kept in FRAM, first so it gets out whatever happens next, then the
+board's state right now (faults, WiFi, memory, with the heap's block by block
+map) and every file on the board with its CRC16.
 
 Everything is produced as a stream of chunks of up to CHUNK_BYTES, so the web
 server makes a handful of network sends instead of one per byte, and nothing
@@ -46,7 +47,16 @@ _LAST_FAILURE = {
 
 
 def report_stream():
-    """Generator of byte chunks: the diagnostic report, then the FRAM log."""
+    """Generator of byte chunks: the FRAM log first, so it gets out even if a
+    later probe fails or the board falls over, then the diagnostic report."""
+    yield b"== Log (oldest first) ==\n"
+    from logger import logger_instance
+
+    for chunk in logger_instance.get_logs_stream(CHUNK_BYTES):
+        chunk = chunk.replace(b"\x00", b"")
+        if chunk:
+            yield chunk
+
     sections = (
         ("Board", _board_lines),
         ("Faults", _fault_lines),
@@ -56,7 +66,7 @@ def report_stream():
     for title, lines in sections:
         yield _section(title, lines)
 
-    yield b"\n== Heap block map ==\n"
+    # the rest of the Memory section
     for chunk in _heap_map_chunks():
         yield chunk
 
@@ -64,13 +74,6 @@ def report_stream():
     for chunk in _file_list_chunks():
         yield chunk
 
-    yield b"\n== Log (oldest first) ==\n"
-    from logger import logger_instance
-
-    for chunk in logger_instance.get_logs_stream(CHUNK_BYTES):
-        chunk = chunk.replace(b"\x00", b"")
-        if chunk:
-            yield chunk
     yield b"\n== End ==\n"
 
 
@@ -204,15 +207,13 @@ def _memory_summary_lines():
     free_before = gc.mem_free()
     alloc_before = gc.mem_alloc()
     gc.collect()
-    free = gc.mem_free()
-    alloc = gc.mem_alloc()
-    lines = [
-        f"Heap size: {free + alloc} bytes",
+    # mem_info(1) below gives the totals after collecting, so only what it
+    # does not show goes here
+    return [
         f"Before collecting: {alloc_before} used, {free_before} free",
-        f"After collecting: {alloc} used, {free} free",
         _probe("Collection threshold", lambda: gc.threshold()),
+        "After collecting, micropython.mem_info(1):",
     ]
-    return lines
 
 
 try:

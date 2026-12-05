@@ -2037,7 +2037,7 @@ def app_getLogs(request):
         - code: 200
           description: Log download streaming
       body:
-        description: Plain text. Board and version, raised faults, WiFi state (link status, RSSI, last join failure), heap usage and the heap's block by block map from micropython.mem_info(1), every file with its size and CRC16 (the checksum update files carry), then the FRAM log oldest first
+        description: Plain text. The FRAM log oldest first, then board and version, raised faults, WiFi state (link status, RSSI, last join failure), heap usage with micropython.mem_info(1) and its block by block map, and every file with its size and CRC16 (the checksum update files carry)
     @end
     """
     from FileIO import download_log
