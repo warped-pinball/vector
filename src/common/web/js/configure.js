@@ -66,6 +66,37 @@ async function build_game_config_select() {
   }
 }
 
+// What the board has saved, from /api/in_ap_mode and the network scan. The
+// passwords themselves never leave the board, only whether they are set.
+let saved_passwords = { wifi: false, vector: false };
+let saved_ssid = null;
+
+// A blank password field keeps the saved password (the WiFi one only for the
+// same network), so say so in the field.
+function update_password_hints() {
+  const keep = "Saved password (leave blank to keep)";
+  const wifi = document.querySelector('input[name="wifi_password"]');
+  const vector = document.querySelector('input[name="vector_password"]');
+  if (wifi) {
+    wifi.placeholder = keeps_wifi_password() ? keep : "WiFi password";
+  }
+  if (vector) {
+    vector.placeholder = saved_passwords.vector ? keep : "Admin Password";
+  }
+}
+
+function keeps_wifi_password() {
+  return saved_passwords.wifi && saved_ssid !== null && selected_ssid() === saved_ssid;
+}
+
+// For the confirmation dialog: what saving does to one password
+function password_change(input_name, kept) {
+  if (document.querySelector(`input[name="${input_name}"]`).value) {
+    return "Updated";
+  }
+  return kept ? "Unchanged" : "None";
+}
+
 // Dropdown value for "join a network that is not in the list"; can't collide with a
 // real SSID because those are at most 32 bytes
 const HIDDEN_NETWORK_OPTION = "__hidden_network_option_not_an_ssid__";
@@ -110,8 +141,10 @@ async function build_ssid_select() {
     ssid_to_name,
     (defaultValue = null),
     (sortOptions = false),
-    (optionsCallback = (value) =>
-      show_hidden_ssid_input(value === HIDDEN_NETWORK_OPTION)),
+    (optionsCallback = (value) => {
+      show_hidden_ssid_input(value === HIDDEN_NETWORK_OPTION);
+      update_password_hints();
+    }),
   );
 
   document.getElementById("ssid_select_placeholder").replaceWith(ssid_select);
@@ -132,6 +165,8 @@ async function build_ssid_select() {
       `${configured_ssid} (Current Setting)`,
     );
   }
+  saved_ssid = configured_ssid;
+  update_password_hints();
 }
 
 // The SSID to save: the scanned network picked in the dropdown, or the name
@@ -213,11 +248,21 @@ async function configure_check() {
   }
   const data = await response.json();
   if (data.in_ap_mode) {
+    saved_passwords = {
+      wifi: !!data.wifi_password_set,
+      vector: !!data.vector_password_set,
+    };
+    update_password_hints();
     // open the modal right away; its lists fill in as they arrive
     document.getElementById("configure_modal").setAttribute("open", "");
     await populate_configure_modal();
   }
 }
+
+// typing a hidden network's name can switch the WiFi password hint
+document
+  .querySelector('input[name="hidden_ssid"]')
+  ?.addEventListener("input", update_password_hints);
 
 configure_check();
 
@@ -344,6 +389,10 @@ async function save_configuration() {
   for (const el of document.querySelectorAll(".config-target-ssid")) {
     el.textContent = selected_ssid();
   }
+  document.getElementById("config-wifi-password-change").textContent =
+    password_change("wifi_password", keeps_wifi_password());
+  document.getElementById("config-admin-password-change").textContent =
+    password_change("vector_password", saved_passwords.vector);
   show_modal("configure_modal", false);
   show_modal("config_confirm_modal", true);
 }

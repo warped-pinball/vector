@@ -2316,7 +2316,7 @@ def add_app_mode_routes():
             - code: 200
               description: Mode reported
           body:
-            description: Flag showing AP mode status
+            description: Flag showing AP mode status. In AP mode it also says whether a WiFi and an admin password are saved (wifi_password_set, vector_password_set)
             example: {"in_ap_mode": false}
         @end
         """
@@ -2326,13 +2326,29 @@ def add_app_mode_routes():
 #
 # AP mode routes
 #
+def _passwords_to_save(data, saved):
+    """A blank password keeps the saved one. The WiFi password only carries
+    over for the same network; a blank one for a new network means open."""
+    wifi_password = data["wifi_password"]
+    if not wifi_password and data["ssid"] == saved["ssid"]:
+        wifi_password = saved["password"]
+    return wifi_password, data["vector_password"] or saved["Gpassword"]
+
+
 def add_ap_mode_routes():
     """Routes only available in AP mode"""
 
     @add_route("/api/in_ap_mode")
     def app_inAPMode(request):
-        # This replaces the app mode version when in AP mode
-        return {"in_ap_mode": True}
+        # This replaces the app mode version when in AP mode. Says whether
+        # passwords are saved (never what they are), so setup can tell the
+        # user a blank field keeps them.
+        saved = ds_read_record("configuration", 0)
+        return {
+            "in_ap_mode": True,
+            "wifi_password_set": bool(saved["password"]),
+            "vector_password_set": bool(saved["Gpassword"]),
+        }
 
     @add_route("/api/settings/set_vector_config")
     def app_setWifi(request):
@@ -2348,11 +2364,11 @@ def add_ap_mode_routes():
             - name: wifi_password
               type: string
               required: true
-              description: Wi-Fi network password
+              description: Wi-Fi network password; blank keeps the saved one when the ssid is unchanged
             - name: vector_password
               type: string
               required: true
-              description: Password for authenticated API access
+              description: Password for authenticated API access; blank keeps the saved one
             - name: game_config_filename
               type: string
               required: true
@@ -2383,12 +2399,14 @@ def add_ap_mode_routes():
         if not data["ssid"]:
             return json_dumps({"error": "Invalid ssid"}), 400
 
+        wifi_password, vector_password = _passwords_to_save(data, ds_read_record("configuration", 0))
+
         ds_write_record(
             "configuration",
             {
                 "ssid": data["ssid"],
-                "password": data["wifi_password"],
-                "Gpassword": data["vector_password"],
+                "password": wifi_password,
+                "Gpassword": vector_password,
                 "gamename": data["game_config_filename"],
             },
         )

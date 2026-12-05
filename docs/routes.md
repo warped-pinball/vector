@@ -1626,7 +1626,7 @@ No parameters inferred.
 
 - `200` - Mode reported
 
-**Response body:** Flag showing AP mode status
+**Response body:** Flag showing AP mode status. In AP mode it also says whether a WiFi and an admin password are saved (wifi_password_set, vector_password_set)
 
 ```
 {"in_ap_mode": false}
@@ -1635,7 +1635,7 @@ No parameters inferred.
 <a id="api-in_ap_mode"></a>
 ## `/api/in_ap_mode`
 
-- **Handler:** [`app_inAPMode`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2333)
+- **Handler:** [`app_inAPMode`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2342)
 
 
 No description provided.
@@ -1651,7 +1651,7 @@ No structured response documented.
 <a id="api-settings-set_vector_config"></a>
 ## `/api/settings/set_vector_config`
 
-- **Handler:** [`app_setWifi`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2338)
+- **Handler:** [`app_setWifi`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2354)
 
 
 [AP Mode Only] Configure Wi-Fi credentials and default game
@@ -1661,8 +1661,8 @@ No structured response documented.
 #### Body parameters
 
 - `ssid` string required - Wi-Fi network name
-- `wifi_password` string required - Wi-Fi network password
-- `vector_password` string required - Password for authenticated API access
+- `wifi_password` string required - Wi-Fi network password; blank keeps the saved one when the ssid is unchanged
+- `vector_password` string required - Password for authenticated API access; blank keeps the saved one
 - `game_config_filename` string required - Game configuration filename to load
 
 ### Response
@@ -1679,7 +1679,7 @@ No structured response documented.
 <a id="api-available_ssids"></a>
 ## `/api/available_ssids`
 
-- **Handler:** [`app_getAvailableSSIDs`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2406)
+- **Handler:** [`app_getAvailableSSIDs`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2424)
 
 
 [AP Mode Only] Scan for nearby Wi-Fi networks
