@@ -1550,7 +1550,7 @@ def app_getWifiStatus(request):
 def app_restartWifiRadio(request):
     """
     @api
-    summary: Power the Wi-Fi radio off and on and rejoin the network, without restarting the board
+    summary: Power the Wi-Fi radio off and on and rejoin the network, without restarting the board (mostly for testing)
     auth: true
     response:
       status_codes:
@@ -1560,6 +1560,10 @@ def app_restartWifiRadio(request):
         example: "ok"
     @end
     """
+    # Mostly for the bench test, which calls this over USB to prove the radio
+    # restarts without the board restarting. It has little practical use in the
+    # field: when the radio is stuck, a request over Wi-Fi cannot reach this
+    # route, and the firmware restarts the radio by itself (wifi_health.check).
     import wifi_health
 
     # a moment later, so this response gets out first
