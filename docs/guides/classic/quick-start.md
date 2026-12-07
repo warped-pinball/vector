@@ -41,11 +41,9 @@ Installed on a Stern MPU board:<br>
 Clip-to location:<br>
 ![Clip location](../../img/classic/classic_clip_location.png)
 <br><br>
-**Using an Alltek Systems replacement MPU?** Skip the white wire clip — see
-[Alltek Systems replacement MPU board](#alltek-systems-replacement-mpu-board) at the
-end of this guide. **Using a Pinball Electronics (nvram.Weebly) MPU?** See
-[that section](#pinball-electronics-nvramweebly-replacement-mpu-board) — there is
-also a jumper to move on the MPU board.
+**Using an [Alltek](#alltek-systems-replacement-mpu-board) or
+[Weebly](#pinball-electronics-nvramweebly-replacement-mpu-board) replacement board?**
+See the appendices for details.
 
 7. Power on the game and connect a smartphone to the **Warped Pinball** WiFi network.
    When prompted, click **Sign In** to open the configuration page.
@@ -58,8 +56,8 @@ also a jumper to move on the MPU board.
     not work with your game, please contact us at
     [roms@WarpedPinball.com](mailto:roms@WarpedPinball.com) for help.
 10. Set a Pinball Admin password to protect the Admin/Service page
-11. Click **Save**, wait for direction to power off the game.
-12. Power on and wait for the IP address to appear on the display. Enter the IP on any
+11. Click **Save**. The game reboots on its own and setup is complete.
+12. Wait for the IP address to appear on the display. Enter the IP on any
     device on the same WiFi—for example `192.168.1.189`. Note - not all games show the
     IP address on the front displays. If it is not shown on the display, find it in 
     your router's device list or re-enter WiFi setup and read it
