@@ -122,6 +122,20 @@
       }
     </style>
       <style>
+      /* WiFi network dropdown with its Rescan button beside it */
+      .ssid-row {
+        display: flex;
+        gap: 0.5rem;
+        align-items: flex-start;
+      }
+      .ssid-row > details {
+        flex: 1;
+        min-width: 0;
+      }
+      .ssid-row > button {
+        width: auto;
+        white-space: nowrap;
+      }
       /* Save and restart summary: one line per setting, long names cut short */
       .config-changes {
         display: grid;
@@ -214,9 +228,19 @@
             <h2>Configure Your Vector</h2>
           </header>
           <h3>WiFi Settings</h3>
-          <details id="ssid_select_placeholder" class="dropdown">
-            <summary>Scanning for WiFi networks</summary>
-          </details>
+          <div class="ssid-row">
+            <details id="ssid_select_placeholder" class="dropdown">
+              <summary>Scanning for WiFi networks</summary>
+            </details>
+            <button
+              type="button"
+              id="ssid_rescan"
+              class="secondary outline"
+              onclick="window.rescan_ssids()"
+            >
+              Rescan
+            </button>
+          </div>
           <input
             type="text"
             name="hidden_ssid"

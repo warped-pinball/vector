@@ -156,10 +156,17 @@ async function build_ssid_select() {
     }),
   );
 
-  document.getElementById("ssid_select_placeholder").replaceWith(ssid_select);
+  // On a rescan, keep the network that was picked if it is still in the list
+  const old_select = document.getElementById("ssid_select");
+  const picked = old_select ? window.getDropDownValue("ssid_select") : null;
+  (
+    old_select || document.getElementById("ssid_select_placeholder")
+  ).replaceWith(ssid_select);
 
-  // set configured ssid as default
-  if (configured_hidden) {
+  if (picked && picked in ssid_to_name) {
+    window.setDropDownValue("ssid_select", picked, ssid_to_name[picked]);
+  } else if (configured_hidden) {
+    // otherwise the configured ssid is the default
     window.setDropDownValue(
       "ssid_select",
       HIDDEN_NETWORK_OPTION,
@@ -240,10 +247,25 @@ async function populate_configure_modal() {
     console.error("Error scanning for WiFi networks", e);
     set_placeholder_busy(
       "ssid_select_placeholder",
-      "Could not scan for WiFi networks. Reload the page to try again.",
+      "Could not scan for WiFi networks. Press Rescan to try again.",
     );
   }
 }
+
+// The Rescan button: a scan can miss a network, so let the user ask for another
+async function rescan_ssids() {
+  const button = document.getElementById("ssid_rescan");
+  button.disabled = true;
+  button.setAttribute("aria-busy", "true");
+  try {
+    await build_ssid_select();
+  } catch (e) {
+    console.error("Error scanning for WiFi networks", e);
+  }
+  button.disabled = false;
+  button.setAttribute("aria-busy", "false");
+}
+window.rescan_ssids = rescan_ssids;
 
 async function configure_check() {
   let response = await window.smartFetch("/api/in_ap_mode", null, false);

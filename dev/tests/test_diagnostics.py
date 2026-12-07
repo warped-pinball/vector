@@ -107,13 +107,13 @@ def board(monkeypatch, tmp_path):
             "SPI_DataStore",
             read_record=lambda name, i: {"configuration": {"ssid": "Arcade"}, "extras": {"lastIP": "192.168.1.50!2"}}[name],
         ),
-        "micropython": _stub("micropython", mem_info=mem_info),
+        "micropython": _stub("micropython", mem_info=mem_info, const=lambda value: value),
         "os": os_stub,
     }
     for name, module in stubs.items():
         monkeypatch.setitem(sys.modules, name, module)
     monkeypatch.syspath_prepend(str(COMMON))
-    for name in ("logger", "diagnostics"):
+    for name in ("logger", "diagnostics", "wifi_health"):
         monkeypatch.delitem(sys.modules, name, raising=False)
     # CPython's time has no ticks_ms
     import time
@@ -174,7 +174,7 @@ def test_report_has_every_section(board):
     assert "00000000: h=====..TL" in text
     assert "hello from the log" in text
     assert "\x00" not in text
-    assert max(len(c) for c in chunks) <= board.diagnostics.CHUNK_BYTES
+    assert max(len(c) for c in chunks) <= 1024
 
 
 def test_console_is_handed_back_after_the_map(board):
@@ -199,13 +199,12 @@ def test_no_faults_and_a_failing_probe_do_not_break_the_report(board, monkeypatc
     assert "== End ==" in text
 
 
-def test_capture_keeps_what_fits_and_counts_the_rest(board):
-    capture = board.diagnostics._Capture(4)
-    capture.write(bytearray(b"ab"))
-    capture.write(bytearray(b"cde"))
-    capture.write(bytearray(b"f"))
-    assert bytes(capture.buf[: capture.length]) == b"abcd"
-    assert capture.dropped == 2
+def test_console_copy_keeps_what_fits(board):
+    console = board.diagnostics._Console(4)
+    console.write(bytearray(b"ab"))
+    console.write(bytearray(b"cde"))
+    console.write(bytearray(b"f"))
+    assert bytes(console.buf[: console.length]) == b"abcd"
 
 
 def test_file_list_matches_update_file_checksums(board, tmp_path):
@@ -215,7 +214,7 @@ def test_file_list_matches_update_file_checksums(board, tmp_path):
     chunks, text = _report(board)
     section = text.split("== Files ==\n")[1].split("\n== ")[0]
     assert len(section.splitlines()) == 2
-    assert max(len(c) for c in chunks) <= board.diagnostics.CHUNK_BYTES
+    assert max(len(c) for c in chunks) <= 1024
 
     log = tmp_path / "log.txt"
     log.write_text(text)
@@ -240,30 +239,31 @@ def test_file_list_matches_update_file_checksums(board, tmp_path):
     assert cbf.main([str(update), str(log)]) == 1
 
 
-def test_heap_map_skipped_where_capture_could_hang(board, monkeypatch):
-    monkeypatch.setattr(board.diagnostics, "_gc_lock_is_reentrant", lambda: False)
+def test_heap_map_skipped_where_the_copy_could_hang(board, monkeypatch):
+    # MicroPython before 1.25
+    monkeypatch.setattr(sys, "implementation", types.SimpleNamespace(version=(1, 24, 1)))
     _, text = _report(board)
-    assert "map skipped (MicroPython < 1.25)" in text
+    assert "map skipped (needs MicroPython 1.25)" in text
     assert board.console["dupterm"] is None
     assert "== End ==" in text
 
 
-def test_capture_buffer_falls_back_to_the_minimum(board, monkeypatch):
+def test_heap_map_buffer_falls_back_to_the_minimum(board, monkeypatch):
     tried = []
-    real = board.diagnostics._Capture
+    real = board.diagnostics._Console
 
-    def capture(size):
+    def console(size):
         tried.append(size)
-        if size > board.diagnostics._MIN_MAP_BUFFER:
+        if size > 2048:
             raise MemoryError
         return real(size)
 
-    monkeypatch.setattr(board.diagnostics, "_Capture", capture)
-    result = board.diagnostics._capture_buffer(190000)
-    assert tried[-1] == board.diagnostics._MIN_MAP_BUFFER
-    assert len(result.buf) == board.diagnostics._MIN_MAP_BUFFER
+    monkeypatch.setattr(board.diagnostics, "_Console", console)
+    _, text = _report(board)
+    assert tried[-1] == 2048
+    assert "GC: total: 2048" in text
 
-    tried.clear()
-    monkeypatch.setattr(board.diagnostics, "_MIN_MAP_BUFFER", 0)
-    monkeypatch.setattr(board.diagnostics, "_Capture", lambda size: (_ for _ in ()).throw(MemoryError))
-    assert board.diagnostics._capture_buffer(190000) is None
+    monkeypatch.setattr(board.diagnostics, "_Console", lambda size: (_ for _ in ()).throw(MemoryError))
+    _, text = _report(board)
+    assert "map skipped (no memory for buffer)" in text
+    assert "== End ==" in text

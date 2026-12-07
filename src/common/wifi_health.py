@@ -9,16 +9,18 @@
 # was to power the machine off and on.
 import time
 
+from micropython import const
+
 from logger import logger_instance as Log
 
 # errno values that mean the radio driver could not take the packet.
 # A router that is down gives EHOSTUNREACH instead, which the wifi check handles.
 _DRIVER_ERRORS = (-1, 12, 105)  # netif error, ENOMEM, ENOBUFS
 
-_FAILURES_BEFORE_RESTART = 4
-_MIN_FAILING_MS = 45000
-_FIRST_RETRY_MS = 60000
-_MAX_RETRY_MS = 900000
+_FAILURES_BEFORE_RESTART = const(4)
+_MIN_FAILING_MS = const(45000)
+_FIRST_RETRY_MS = const(60000)
+_MAX_RETRY_MS = const(900000)
 
 _failures = 0
 _first_failure = 0
@@ -211,3 +213,42 @@ def check():
     _next_restart = time.ticks_add(now, wait)
     _failures = 0
     restart_radio()
+
+
+# Why the board last failed to join WiFi, shown on the AP mode setup page:
+# 1 the network is there but would not let us join (almost always the password;
+# the Pico W radio often reports a wrong password as a general failure or a
+# timeout), 2 network not found, 3 joined but no IP address, 4 the radio could
+# not be read.
+# Kept as "!<code>" after the previous IP in the extras record's lastIP field
+# (20 bytes, an IP needs at most 15), so it costs no FRAM. A successful join
+# writes the plain IP again, which clears it.
+def save_join_error(status, ssid_seen):
+    import network
+    from SPI_DataStore import read_record, write_record
+
+    if status == network.STAT_WRONG_PASSWORD:
+        code = 1
+    elif status == network.STAT_NO_AP_FOUND or not ssid_seen:
+        code = 2
+    elif status == 2:  # cyw43 "joined, no IP": the router never answered DHCP
+        code = 3
+    elif status is None:
+        code = 4
+    else:
+        code = 1
+
+    record = read_record("extras", 0)
+    value = f"{record['lastIP'].split('!')[0]}!{code}"
+    if record["lastIP"] != value:
+        record["lastIP"] = value
+        write_record("extras", record, 0)
+    return code
+
+
+def last_ip():
+    """The last IP address, and the code of the last join failure or None."""
+    from SPI_DataStore import read_record
+
+    ip, _, code = read_record("extras", 0)["lastIP"].partition("!")
+    return ip, int(code) if code.isdigit() else None

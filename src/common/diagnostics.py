@@ -1,182 +1,188 @@
 """
-What the admin page's Download logs button sends: the
-event log kept in FRAM, first so it gets out whatever happens next, then the
-board's state (faults, WiFi), every file with its CRC16, and last the memory
-summary and heap block map, whose buffer is the one large allocation.
+What the admin page's Download logs button sends, as a stream of text chunks:
+the FRAM event log first, so it gets out whatever happens next, then the
+board, faults and WiFi state, every file with its CRC16, and last the heap map.
 
-Everything is produced as a stream of chunks of up to CHUNK_BYTES, so the web
-server makes a handful of network sends instead of one per byte, and nothing
-but the heap map is ever held in memory whole.
+Each chunk is one network send, so lines are grouped into chunks of about
+_CHUNK bytes instead of being sent one at a time.
 """
 
 import gc
 
-# Bytes per chunk handed to the web server. Each chunk is one write and one
-# drain, so this sets the number of network sends. Kept under one TCP segment
-# (1460 bytes on WiFi) so a chunk never needs more than one packet buffer.
-CHUNK_BYTES = 1024
+from micropython import const
 
-# Where the file list starts: the board's whole filesystem
+# under one TCP segment (1460 bytes on WiFi)
+_CHUNK = const(1024)
+# give the event loop a turn after hashing this many bytes of files
+_HASH_TURN = const(16384)
+# smallest heap map buffer worth having
+_MIN_MAP = const(2048)
+
+# where the file list starts: the board's whole filesystem
 _FILES_ROOT = "/"
 
-# Give the event loop a turn after hashing this many bytes, even if the
-# chunk is not full yet, so a long file list does not hold everything up.
-_HASH_BYTES_PER_TURN = 16384
-
-# Smallest buffer worth trying for the heap map. Below this the map is mostly cut off.
-_MIN_MAP_BUFFER = 2048
 
 def report_stream():
-    """Generator of byte chunks: the FRAM log first, so it gets out even if a
-    later probe fails or the board falls over, then the diagnostic report."""
     yield b"== Log ==\n"
     from logger import logger_instance
 
-    for chunk in logger_instance.get_logs_stream(CHUNK_BYTES):
+    for chunk in logger_instance.get_logs_stream(_CHUNK):
         chunk = chunk.replace(b"\x00", b"")
         if chunk:
             yield chunk
 
-    sections = (
-        ("Board", _board_lines),
-        ("Faults", _fault_lines),
-        ("WiFi", _wifi_lines),
-    )
-    for title, lines in sections:
-        yield _section(title, lines)
+    # a section that fails becomes a line in the report, and the rest still goes out
+    for title, section in (("Board", _board), ("Faults", _faults), ("WiFi", _wifi)):
+        try:
+            text = section()
+        except Exception as e:
+            text = repr(e) + "\n"
+        yield f"\n== {title} ==\n{text}".encode()
 
     yield b"\n== Files ==\n"
-    for chunk in _file_list_chunks():
-        yield chunk
+    yield from _files()
 
     # last: its buffer is the one big allocation, so if that fails nothing else is lost
-    yield _section("Memory", _memory_summary_lines)
-    for chunk in _heap_map_chunks():
-        yield chunk
+    yield f"\n== Memory ==\nbefore collect: used {gc.mem_alloc()} free {gc.mem_free()}\n".encode()
+    yield from _heap_map()
 
     yield b"\n== End ==\n"
 
 
-def _section(title, lines):
-    """One section as a single chunk. Never raises: a failing probe becomes a line in the report."""
-    out = [f"\n== {title} =="]
+def _line(label, read):
+    """One "label: value" line. A value that cannot be read shows its error instead."""
     try:
-        out.extend(lines())
+        return f"{label}: {read()}\n"
     except Exception as e:
-        out.append(repr(e))
-    out.append("")
-    return "\n".join(out).encode("utf-8")
+        return f"{label}: {e!r}\n"
 
 
-def _probe(label, read):
-    try:
-        return f"{label}: {read()}"
-    except Exception as e:
-        return f"{label}: {e!r}"
-
-
-def _board_lines():
-    import machine
-    import SharedState as S
+def _board():
     import time
 
-    def system():
-        import systemConfig
+    import machine
+    import SharedState
+    import systemConfig
 
-        return f"{systemConfig.vectorSystem} {systemConfig.SystemVersion}"
-
-    return [
-        _probe("vector", lambda: S.VectorVersion),
-        _probe("system", system),
-        _probe("localtime", lambda: time.localtime()[:6]),
-        _probe("ticks_ms", time.ticks_ms),
-        _probe("reset_cause", machine.reset_cause),
-        _probe("freq", machine.freq),
-    ]
-
-
-def _fault_lines():
-    import SharedState as S
-
-    return [str(fault) for fault in (S.faults or [])]
+    return (
+        _line("vector", lambda: SharedState.VectorVersion)
+        + _line("system", lambda: f"{systemConfig.vectorSystem} {systemConfig.SystemVersion}")
+        + _line("localtime", lambda: time.localtime()[:6])
+        + _line("ticks_ms", time.ticks_ms)
+        + _line("reset_cause", machine.reset_cause)
+        + _line("freq", machine.freq)
+    )
 
 
-def _wifi_lines():
+def _faults():
+    import SharedState
+
+    return "".join(f"{fault}\n" for fault in SharedState.faults or [])
+
+
+def _wifi():
     import network
+    import wifi_health
     from phew import is_connected_to_wifi
     from SPI_DataStore import read_record
 
     sta = network.WLAN(network.STA_IF)
-    lines = [
-        _probe("active", sta.active),
-        _probe("connected", is_connected_to_wifi),
-        _probe("status", sta.status),
-        _probe("ssid_configured", lambda: read_record("configuration", 0)["ssid"]),
-        _probe("ssid", lambda: sta.config("ssid")),
-        _probe("rssi", lambda: sta.status("rssi")),
-        _probe("channel", lambda: sta.config("channel")),
-        _probe("pm", lambda: hex(sta.config("pm"))),
-        _probe("mac", lambda: sta.config("mac").hex()),
-        _probe("hostname", network.hostname),
-        _probe("ifconfig", sta.ifconfig),
-        # "<ip>!<code>" once a join has failed (#460)
-        _probe("lastIP", lambda: read_record("extras", 0)["lastIP"]),
-        _probe("ap_active", network.WLAN(network.AP_IF).active),
-    ]
-    try:
-        import wifi_health
-    except ImportError:
-        return lines
-    lines.append(_probe("wifi_health", wifi_health.status))
-    return lines
+    return (
+        _line("active", sta.active)
+        + _line("connected", is_connected_to_wifi)
+        + _line("status", sta.status)
+        + _line("ssid_configured", lambda: read_record("configuration", 0)["ssid"])
+        + _line("ssid", lambda: sta.config("ssid"))
+        + _line("rssi", lambda: sta.status("rssi"))
+        + _line("channel", lambda: sta.config("channel"))
+        + _line("pm", lambda: hex(sta.config("pm")))
+        + _line("mac", lambda: sta.config("mac").hex())
+        + _line("hostname", network.hostname)
+        + _line("ifconfig", sta.ifconfig)
+        # "<ip>!<code>" once a join has failed
+        + _line("lastIP", lambda: read_record("extras", 0)["lastIP"])
+        + _line("ap_active", network.WLAN(network.AP_IF).active)
+        + _line("wifi_health", wifi_health.status)
+    )
 
 
-def _memory_summary_lines():
-    free_before = gc.mem_free()
-    alloc_before = gc.mem_alloc()
-    gc.collect()
-    # mem_info(1) below prints the totals after collecting
-    return [
-        f"before collect: used {alloc_before} free {free_before}",
-        _probe("threshold", gc.threshold),
-    ]
+def _files():
+    """One line per file on the board: path, size and CRC16. It is the CRC16
+    each file carries as "checksum" in an update file, so
+    dev/utilities/compare_board_files.py can line the two up."""
+    import os
+
+    # CRC-16/CCITT-FALSE, a byte at a time through a table
+    table = []
+    for i in range(256):
+        crc = i << 8
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x1021) if crc & 0x8000 else (crc << 1)
+        table.append(crc & 0xFFFF)
+
+    buf = bytearray(512)
+    out = ""
+    hashed = 0
+    folders = [_FILES_ROOT.rstrip("/")]
+    while folders:
+        folder = folders.pop()
+        try:
+            entries = sorted(os.ilistdir(folder or "/"))
+        except OSError:
+            continue
+        for entry in entries:
+            path = f"{folder}/{entry[0]}"
+            if entry[1] == 0x4000:
+                folders.append(path)
+                continue
+            # named without the leading slash, like update files name them
+            name = path[len(_FILES_ROOT.rstrip("/")) + 1 :]
+            try:
+                crc = 0xFFFF
+                size = 0
+                with open(path, "rb") as f:
+                    while True:
+                        n = f.readinto(buf)
+                        if not n:
+                            break
+                        size += n
+                        for byte in memoryview(buf)[:n]:
+                            crc = ((crc << 8) & 0xFFFF) ^ table[(crc >> 8) ^ byte]
+                out += f"{name} {size} {crc:04X}\n"
+                hashed += size
+            except Exception as e:
+                out += f"{name} {e!r}\n"
+            if len(out) >= _CHUNK - 100 or hashed >= _HASH_TURN:
+                yield out.encode()
+                out = ""
+                hashed = 0
+    if out:
+        yield out.encode()
 
 
 try:
-    from io import IOBase as _StreamBase
+    from io import IOBase
 except ImportError:
-    _StreamBase = object
+    IOBase = object
 
 
-class _Capture(_StreamBase):
-    """A stream for os.dupterm (which only takes io.IOBase subclasses) that copies the board's console output into a
-    fixed buffer. Never allocates per write, because it runs while the garbage
-    collector is part way through printing its own table."""
+class _Console(IOBase):
+    """Collects what the board prints to its console. os.dupterm only takes an
+    io.IOBase subclass, which is why this is a class.
+
+    write() must not allocate: it runs while the garbage collector is part way
+    through printing its own table, one character per call."""
 
     def __init__(self, size):
         self.buf = bytearray(size)
-        self.mv = memoryview(self.buf)
         self.length = 0
-        self.dropped = 0
 
     def write(self, data):
-        n = len(data)
-        # The block map arrives one character per call, tens of thousands of
-        # them, so the single byte case touches nothing but an int.
-        if n == 1:
+        for byte in data:
             if self.length < len(self.buf):
-                self.buf[self.length] = data[0]
+                self.buf[self.length] = byte
                 self.length += 1
-            else:
-                self.dropped += 1
-            return 1
-        room = len(self.buf) - self.length
-        take = n if n <= room else room
-        if take:
-            self.mv[self.length : self.length + take] = data[:take] if take < n else data
-            self.length += take
-        self.dropped += n - take
-        return n
+        return len(data)
 
     def readinto(self, buf):
         return None
@@ -185,148 +191,46 @@ class _Capture(_StreamBase):
         return 0
 
 
-def _capture_buffer(heap_bytes):
-    """The largest buffer the heap can spare, up to what the whole map needs.
-
-    The map prints one line per 64 blocks (1 KB of heap) of about 76
-    characters, so 80 bytes per KB of heap always fits, before free runs are
-    folded into one line."""
-    size = (heap_bytes // 1024 + 1) * 80 + 1024
-    while True:
-        try:
-            return _Capture(size)
-        except MemoryError:
-            if size <= _MIN_MAP_BUFFER:
-                return None
-            gc.collect()
-            # halve, but make the last try exactly the minimum
-            size = max(size // 2, _MIN_MAP_BUFFER)
-
-
-def _gc_lock_is_reentrant():
-    """MicroPython 1.25 made the GC lock that mem_info(1) holds re-entrant."""
+def _heap_map():
+    """micropython.mem_info(1): the heap's totals, then every 16 byte block as
+    one character. It only prints to the console, so the console is copied into
+    a buffer while it runs."""
+    import os
     import sys
 
-    return tuple(sys.implementation.version[:2]) >= (1, 25)
-
-
-def _heap_map_chunks():
-    """micropython.mem_info(1): the heap's summary, then every 16 byte block as
-    one character. It only prints to the console, so mirror the console into a
-    buffer while it runs, then stream that buffer out."""
     import micropython
-    import os
 
-    if not hasattr(os, "dupterm"):
-        yield b"no os.dupterm\n"
-        return
-
-    if not _gc_lock_is_reentrant():
-        # Before 1.25 the heap dump holds a lock that is not re-entrant, and the
-        # capture runs Python while it is held: any allocation there would wait
-        # on that lock forever and hang the board.
-        yield b"map skipped (MicroPython < 1.25)\n"
+    # Before MicroPython 1.25 the heap dump holds a lock that is not
+    # re-entrant, and the copy runs Python while it is held, which would hang.
+    if not hasattr(os, "dupterm") or tuple(sys.implementation.version[:2]) < (1, 25):
+        yield b"map skipped (needs MicroPython 1.25)\n"
         return
 
     gc.collect()
-    heap_bytes = gc.mem_free() + gc.mem_alloc()
-    capture = _capture_buffer(heap_bytes)
-    if capture is None:
+    # The map prints about 76 characters per KB of heap. Take what the whole
+    # map needs, or failing that enough for the totals and the start of it.
+    console = None
+    for size in ((gc.mem_free() + gc.mem_alloc()) // 1024 * 80 + 1024, _MIN_MAP):
+        try:
+            console = _Console(size)
+            break
+        except MemoryError:
+            gc.collect()
+    if console is None:
         yield b"map skipped (no memory for buffer)\n"
         return
 
-    previous = None
     try:
-        previous = os.dupterm(capture, 0)
+        previous = os.dupterm(console, 0)
         try:
             micropython.mem_info(1)
         finally:
             os.dupterm(previous, 0)
     except Exception as e:
-        yield f"map failed: {e!r}\n".encode("utf-8")
+        yield f"map failed: {e!r}\n".encode()
         return
 
-    length = capture.length
-    mv = capture.mv
-    for start in range(0, length, CHUNK_BYTES):
-        yield bytes(mv[start : min(start + CHUNK_BYTES, length)])
-    if capture.dropped:
-        yield f"\n(truncated {capture.dropped} bytes)\n".encode("utf-8")
-
-    # let the buffer go
-    del mv
-    capture = None
-    gc.collect()
-
-
-def _crc16_table():
-    """CRC-16/CCITT-FALSE one byte at a time, the checksum update files carry per file."""
-    table = []
-    for i in range(256):
-        crc = i << 8
-        for _ in range(8):
-            crc = ((crc << 1) ^ 0x1021) if crc & 0x8000 else (crc << 1)
-        table.append(crc & 0xFFFF)
-    return table
-
-
-def _file_crc16(path, table, buf):
-    mv = memoryview(buf)
-    crc = 0xFFFF
-    size = 0
-    with open(path, "rb") as f:
-        while True:
-            n = f.readinto(buf)
-            if not n:
-                break
-            size += n
-            for byte in buf if n == len(buf) else mv[:n]:
-                crc = ((crc << 8) & 0xFFFF) ^ table[(crc >> 8) ^ byte]
-    return size, crc
-
-
-def _walk(top):
-    """Every file under top, as a path without the leading slash, like update files name them."""
-    import os
-
-    try:
-        entries = list(os.ilistdir(top))
-    except OSError:
-        return
-    for entry in entries:
-        name, kind = entry[0], entry[1]
-        path = top.rstrip("/") + "/" + name
-        if kind == 0x4000:
-            yield from _walk(path)
-        else:
-            yield path
-
-
-def _file_list_chunks():
-    """One line per file on the board: path, size in bytes and CRC16. The CRC16
-    is the same one each file's line in an update file carries as "checksum",
-    so dev/utilities/compare_board_files.py can line the two up."""
-    table = _crc16_table()
-    buf = bytearray(512)
-    out = []
-    out_bytes = 0
-    hashed = 0
-    root = _FILES_ROOT
-    for path in _walk(root):
-        name = path[len(root) :].lstrip("/")
-        try:
-            size, crc = _file_crc16(path, table, buf)
-            line = "{} {} {:04X}\n".format(name, size, crc)
-        except Exception as e:
-            size = 0
-            line = "{} {!r}\n".format(name, e)
-        if out and (out_bytes + len(line) > CHUNK_BYTES or hashed >= _HASH_BYTES_PER_TURN):
-            yield "".join(out).encode("utf-8")
-            out = []
-            out_bytes = 0
-            hashed = 0
-        out.append(line)
-        out_bytes += len(line)
-        hashed += size
-    if out:
-        yield "".join(out).encode("utf-8")
+    for start in range(0, console.length, _CHUNK):
+        yield bytes(console.buf[start : min(start + _CHUNK, console.length)])
+    if console.length == len(console.buf):
+        yield b"\n(map cut off: buffer full)\n"

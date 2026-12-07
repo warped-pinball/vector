@@ -53,6 +53,9 @@ def health(monkeypatch):
     logger = types.ModuleType("logger")
     logger.logger_instance = log
     monkeypatch.setitem(sys.modules, "logger", logger)
+    micropython = types.ModuleType("micropython")
+    micropython.const = lambda value: value
+    monkeypatch.setitem(sys.modules, "micropython", micropython)
     monkeypatch.delitem(sys.modules, "wifi_health", raising=False)
     monkeypatch.syspath_prepend(str(REPO_ROOT / "src" / "common"))
 

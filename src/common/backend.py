@@ -1496,7 +1496,9 @@ def app_getLastIP(request):
         example: {"ip": "192.168.0.10", "wifi_error": null}
     @end
     """
-    ip_address, wifi_error = _split_last_ip(ds_read_record("extras", 0)["lastIP"])
+    import wifi_health
+
+    ip_address, wifi_error = wifi_health.last_ip()
     return {"ip": ip_address, "wifi_error": wifi_error}
 
 
@@ -2040,9 +2042,14 @@ def app_getLogs(request):
         description: Plain text. The FRAM log oldest first, then board and version, raised faults, WiFi state (link status, RSSI, last join failure), every file with its size and CRC16 (the checksum update files carry), and last heap usage with micropython.mem_info(1) and its block by block map
     @end
     """
-    from FileIO import download_log
+    from diagnostics import report_stream
 
-    return download_log()
+    headers = {
+        "Content-Type": "text/plain",
+        "Content-Disposition": "attachment; filename=log.txt",
+        "Connection": "close",
+    }
+    return report_stream(), 200, headers
 
 
 #
@@ -2326,15 +2333,6 @@ def add_app_mode_routes():
 #
 # AP mode routes
 #
-def _passwords_to_save(data, saved):
-    """A blank password keeps the saved one. The WiFi password only carries
-    over for the same network; a blank one for a new network means open."""
-    wifi_password = data["wifi_password"]
-    if not wifi_password and data["ssid"] == saved["ssid"]:
-        wifi_password = saved["password"]
-    return wifi_password, data["vector_password"] or saved["Gpassword"]
-
-
 def add_ap_mode_routes():
     """Routes only available in AP mode"""
 
@@ -2399,14 +2397,19 @@ def add_ap_mode_routes():
         if not data["ssid"]:
             return json_dumps({"error": "Invalid ssid"}), 400
 
-        wifi_password, vector_password = _passwords_to_save(data, ds_read_record("configuration", 0))
+        # A blank password keeps the saved one. The WiFi password only carries
+        # over for the same network; a blank one for a new network means open.
+        saved = ds_read_record("configuration", 0)
+        wifi_password = data["wifi_password"]
+        if not wifi_password and data["ssid"] == saved["ssid"]:
+            wifi_password = saved["password"]
 
         ds_write_record(
             "configuration",
             {
                 "ssid": data["ssid"],
                 "password": wifi_password,
-                "Gpassword": vector_password,
+                "Gpassword": data["vector_password"] or saved["Gpassword"],
                 "gamename": data["game_config_filename"],
             },
         )
@@ -2515,26 +2518,19 @@ def connect_to_wifi():
             Pico_Led.on()
             return True
 
-    # Read why the last attempt failed before the scan changes the radio's state
-    status = _wifi_status()
-
-    # The radio reports a rejected password directly. Trust that without a scan,
-    # because a hidden network never shows up in one and would otherwise be
-    # reported as having no signal.
-    import network as _network
-
-    if status == _network.STAT_WRONG_PASSWORD:
-        _save_wifi_error(1)
-        raise_fault(WIFI01, f"Invalid wifi credentials for ssid: {ssid}")
-        return False
-
-    # If there's signal that means the credentials are wrong
+    # Why it failed, read before the scan changes the radio's state. The setup
+    # page message and the fault come from the same code, so they agree.
+    import network
     import scanwifi
+    import wifi_health
 
-    seen = any(network["ssid"] == ssid for network in scanwifi.scan_wifi2())
-    code = _wifi_error_code(status, seen)
-    _save_wifi_error(code)
-    # the fault and the setup page message come from the same code, so they agree
+    try:
+        status = network.WLAN(network.STA_IF).status()
+    except Exception:
+        status = None
+    # A rejected password needs no scan, and a hidden network never shows in one
+    seen = status == network.STAT_WRONG_PASSWORD or any(found["ssid"] == ssid for found in scanwifi.scan_wifi2())
+    code = wifi_health.save_join_error(status, seen)
     if code == 1:
         raise_fault(WIFI01, f"Invalid wifi credentials for ssid: {ssid}")
     elif code == 2:
@@ -2542,53 +2538,6 @@ def connect_to_wifi():
     else:
         raise_fault(WIFI00, f"Could not join ssid: {ssid} (wifi status {status})")
     return False
-
-
-# Why the board last failed to join WiFi, shown on the AP mode setup page:
-# 1 network is there but would not let us join (almost always the password; the
-# Pico W radio often reports a wrong password as a general failure or a timeout,
-# so this does not wait for a password specific status), 2 network not found,
-# 3 joined but no IP address, 4 the radio could not be read.
-# Stored as "!<code>" after the previous IP in the extras record's lastIP field
-# (20 bytes, an IP needs at most 15), so it costs no FRAM. A successful join
-# writes the plain IP again, which clears it.
-def _wifi_status():
-    try:
-        import network
-
-        return network.WLAN(network.STA_IF).status()
-    except Exception:
-        return None
-
-
-def _wifi_error_code(status, ssid_seen):
-    import network
-
-    if status == network.STAT_WRONG_PASSWORD:
-        return 1
-    if status == network.STAT_NO_AP_FOUND or not ssid_seen:
-        return 2
-    if status == 2:  # cyw43 "joined, no IP": the router never answered DHCP
-        return 3
-    if status is None:
-        return 4
-    return 1
-
-
-def _save_wifi_error(code):
-    record = ds_read_record("extras", 0)
-    value = f"{record['lastIP'].split('!')[0]}!{code}"
-    if record["lastIP"] != value:
-        record["lastIP"] = value
-        ds_write_record("extras", record, 0)
-
-
-def _split_last_ip(value):
-    ip, _, code = value.partition("!")
-    try:
-        return ip, int(code)
-    except ValueError:
-        return ip, None
 
 
 # Load <vectorSystem>_routes (em_routes, wpc_routes, ...) when this system's build has one.

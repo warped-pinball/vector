@@ -6,10 +6,6 @@ import gc
 import json
 
 import SPI_DataStore as DataStore
-from logger import logger_instance
-
-Log = logger_instance
-
 
 # Logic for importing scores supporting any format changes
 def upgrade_score_file_format(data):
@@ -103,18 +99,6 @@ def download_names(request):
                 "body": json.dumps({"error": "An error occurred while generating the download."}),
             }
         )
-
-
-def download_log():
-    """The diagnostic report (faults, WiFi, memory and heap map) and the FRAM log, streamed."""
-    headers = {
-        "Content-Type": "text/plain",
-        "Content-Disposition": "attachment; filename=log.txt",
-        "Connection": "close",
-    }
-    from diagnostics import report_stream
-
-    return report_stream(), 200, headers
 
 
 def crc16_ccitt(data: bytes, crc: int = 0xFFFF) -> int:
