@@ -27,6 +27,7 @@ This manual covers the **newer Warped Pinball board** for System 11 games.
 - [LED codes](#led-codes)
 - [Disclaimer](#disclaimer)
 - [Hardware installation](#hardware-installation)
+- [Victor's System 11 replacement board](#victors-system-11-replacement-board)
 - [Connecting to local WiFi](#connecting-to-local-wifi)
 - [IP addresses](#ip-addresses)
 - [Web interface](#web-interface)
@@ -119,6 +120,16 @@ Completed installation:
 After installation the game operates normally while Vector provides NVRAM service. Additional features require WiFi configuration.
 
 **First power-up:** The Warped Pinball board works like an NVRAM kit, so your game's settings are restored to factory defaults the first time you power up. You may need to hold the **Advance** button on the coin door during that first power-up to initialize the configuration.
+
+---
+
+## Victor's System 11 replacement board
+
+| Installed board | Reset clip location |
+| --- | --- |
+| ![Vector board installed on Victor's System 11 replacement board](../../img/sys11/victor_board_new_installed.png) | ![Reset clip location on Victor's System 11 replacement board](../../img/sys11/victor_board_clip_location.png) |
+
+---
 
 ## Connecting to local WiFi
 
