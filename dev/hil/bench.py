@@ -257,11 +257,24 @@ def stable_port(port):
     return port
 
 
+def is_usb_serial(devs_line):
+    """True when a `mpremote devs` line is a USB serial device.
+
+    `mpremote devs` prints `port serial vid:pid manufacturer product` for every
+    serial port pyserial finds, and on an x86 runner that includes the
+    motherboard's legacy UARTs (/dev/ttyS0..31) with vid:pid 0000:0000. None
+    of those can be a board, and probing all 32 of them turned the first bench
+    run on an x86 host into a failed recover stage.
+    """
+    fields = devs_line.split()
+    return len(fields) >= 3 and fields[2] != "0000:0000"
+
+
 def list_ports():
     result = mpremote("devs", timeout=30)
     if result.returncode != 0:
         raise CheckFailure(f"`mpremote devs` failed: {result.stderr.strip()}")
-    return [stable_port(line.split()[0]) for line in result.stdout.strip().splitlines() if line.strip()]
+    return [stable_port(line.split()[0]) for line in result.stdout.strip().splitlines() if is_usb_serial(line)]
 
 
 # --------------------------------------------------------------------------
