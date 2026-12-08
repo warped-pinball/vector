@@ -750,3 +750,44 @@ window.set_game_name = set_game_name;
 
 // refresh the peer dropdown every minute
 setInterval(set_game_name, 60000);
+
+// Header clock. The board keeps UTC, so read it once, keep the offset from
+// this browser's clock and show it in the viewer's own time zone.
+let clockOffsetMs = null;
+
+async function syncClock() {
+  try {
+    const response = await window.smartFetch("/api/get_date", null, false);
+    const d = (await response.json()).date;
+    // 2020 is the year the board uses before its clock is set
+    clockOffsetMs =
+      d[0] <= 2020
+        ? null
+        : Date.UTC(d[0], d[1] - 1, d[2], d[4], d[5], d[6]) - Date.now();
+  } catch (e) {
+    console.error("Failed to read the clock:", e);
+  }
+  showClock();
+}
+
+function showClock() {
+  const clock = document.getElementById("clock");
+  if (!clock) return;
+  clock.innerText =
+    clockOffsetMs === null
+      ? "Clock not set"
+      : new Date(Date.now() + clockOffsetMs).toLocaleString([], {
+          weekday: "short",
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+        });
+}
+
+window.syncClock = syncClock;
+syncClock();
+setInterval(showClock, 1000);
+// pick up a clock the board sets later (time server or the admin page)
+setInterval(syncClock, 300000);

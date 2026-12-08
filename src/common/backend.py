@@ -1591,6 +1591,11 @@ def app_setDateTime(request):
     # rtc will calculate the day of the week for us
     rtc.datetime((date[0], date[1], date[2], 0, date[3], date[4], date[5], 0))
 
+    # stop the time server retries, which would put the year back to 2020
+    from phew.server import initialize_timedate, unschedule
+
+    unschedule(initialize_timedate)
+
 
 @add_route("/api/get_date")
 def app_getDateTime(request):

@@ -1290,28 +1290,27 @@
 
   window.applyUpdate = applyUpdate;
 
-  // Send the browser's local time to the board. /api/set_date expects
+  // Send this browser's time to the board. The board keeps UTC, like the
+  // time server sets it, and /api/set_date takes
   // [year, month, day, hour, minute, second] with month in 1-12.
   window.setClockFromBrowser = async function () {
     const button = document.getElementById("set-clock-button");
-    if (button) {
-      button.disabled = true;
-    }
+    button.disabled = true;
     const now = new Date();
     const data = {
       date: [
-        now.getFullYear(),
-        now.getMonth() + 1,
-        now.getDate(),
-        now.getHours(),
-        now.getMinutes(),
-        now.getSeconds(),
+        now.getUTCFullYear(),
+        now.getUTCMonth() + 1,
+        now.getUTCDate(),
+        now.getUTCHours(),
+        now.getUTCMinutes(),
+        now.getUTCSeconds(),
       ],
     };
     try {
       const response = await window.smartFetch("/api/set_date", data, true);
       if (response.status === 200) {
-        alert("Clock set to " + now.toLocaleString() + ".");
+        window.syncClock();
       } else if (response.status !== 401) {
         alert("Failed to set clock.");
       }
@@ -1319,9 +1318,7 @@
       console.error("Failed to set clock:", e);
       alert("Failed to set clock.");
     } finally {
-      if (button) {
-        button.disabled = false;
-      }
+      button.disabled = false;
     }
   };
 
