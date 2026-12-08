@@ -759,9 +759,9 @@ async function syncClock() {
   try {
     const response = await window.smartFetch("/api/get_date", null, false);
     const d = (await response.json()).date;
-    // 2020 is the year the board uses before its clock is set
+    // a board whose clock was never set starts in 2021 or earlier
     clockOffsetMs =
-      d[0] <= 2020
+      d[0] < 2025
         ? null
         : Date.UTC(d[0], d[1] - 1, d[2], d[4], d[5], d[6]) - Date.now();
   } catch (e) {

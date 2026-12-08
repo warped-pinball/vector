@@ -1296,16 +1296,24 @@
   window.setClockFromBrowser = async function () {
     const button = document.getElementById("set-clock-button");
     button.disabled = true;
-    const now = new Date();
+    // Read the time when the request is signed, not before the password
+    // prompt, and only once since the body is serialized twice.
+    let date = null;
     const data = {
-      date: [
-        now.getUTCFullYear(),
-        now.getUTCMonth() + 1,
-        now.getUTCDate(),
-        now.getUTCHours(),
-        now.getUTCMinutes(),
-        now.getUTCSeconds(),
-      ],
+      toJSON: () => {
+        if (!date) {
+          const now = new Date();
+          date = [
+            now.getUTCFullYear(),
+            now.getUTCMonth() + 1,
+            now.getUTCDate(),
+            now.getUTCHours(),
+            now.getUTCMinutes(),
+            now.getUTCSeconds(),
+          ];
+        }
+        return { date };
+      },
     };
     try {
       const response = await window.smartFetch("/api/set_date", data, true);

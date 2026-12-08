@@ -284,30 +284,19 @@ def update_time(retry=1):
         try:
             ntptime.settime()  # This updates the RTC based on NTP server time
             print("   Date update ok")
-            return
+            return True
         except Exception as e:
             print("   Failed to update date:", e)
             attempt += 1
             time.sleep(0.2)
     print("   Failed to update date after several attempts.")
+    return False
 
 
 def initialize_timedate():
-    from machine import RTC
-
-    rtc = RTC()
-
-    # Set the year to a known-invalid sentinel so we can reliably detect whether
-    # the NTP update succeeded, even if the clock was only slightly off beforehand.
-    _, month, day, weekday, hour, minute, second, subsecond = rtc.datetime()
-    rtc.datetime((2020, month, day, weekday, hour, minute, second, subsecond))
-
-    update_time(1)
-
-    year, month, day, _, _, _, _, _ = rtc.datetime()
-    print("   Current UTC Date (Y/M/D): ", year, month, day)
-
-    if year == 2020:
+    # A failed sync leaves the clock alone, so a clock set from the admin
+    # page survives boards that cannot reach a time server.
+    if not update_time(1):
         print("   NTP sync failed, will retry.")
         schedule(initialize_timedate, 25000)
 
