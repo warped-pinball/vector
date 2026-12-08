@@ -642,3 +642,24 @@ def test_list_ports_skips_non_usb_serial(monkeypatch):
     )
     monkeypatch.setattr(bench, "stable_port", lambda port: port)
     assert bench.list_ports() == ["/dev/ttyACM0"]
+
+
+def test_inventory_waits_for_a_mapped_board_that_is_re_enumerating(monkeypatch):
+    # The previous stage's reset leaves a board off serial for a moment; a
+    # mapped board must be waited for, not reported missing.
+    listings = iter([
+        [("/dev/ttyACM0", "aaaa")],
+        [("/dev/ttyACM0", "aaaa"), ("/dev/ttyACM1", "bbbb")],
+    ])
+    monkeypatch.setattr(bench, "list_port_serials", lambda: next(listings))
+    monkeypatch.setattr(bench.time, "sleep", lambda _s: None)
+    ports = bench.settled_ports({"aaaa": "wpc", "bbbb": "classic"})
+    assert ports == ["/dev/ttyACM0", "/dev/ttyACM1"]
+
+
+def test_settled_ports_gives_up_on_a_board_that_never_appears(monkeypatch):
+    clock = iter(range(0, 1000, 5))
+    monkeypatch.setattr(bench, "list_port_serials", lambda: [("/dev/ttyACM0", "aaaa")])
+    monkeypatch.setattr(bench.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(bench.time, "monotonic", lambda: next(clock))
+    assert bench.settled_ports({"aaaa": "wpc", "bbbb": "classic"}, timeout=20) == ["/dev/ttyACM0"]

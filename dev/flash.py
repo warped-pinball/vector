@@ -88,8 +88,30 @@ def wipe_pico(pico_port):
     )
     result = run_step(mpremote_cmd() + ["connect", pico_port, "exec", mpython])
     if step_failed(result):
-        print("Error wiping Pico's filesystem.")
-        sys.exit(1)
+        # A flash interrupted mid-write can leave littlefs listing a file that
+        # os.remove() then reports as ENOENT, so the wipe above can never
+        # finish. The bench's Data East board sat in that state for days.
+        # Everything on the filesystem is about to be replaced anyway, so
+        # reformat it instead of giving up.
+        print("Wipe failed; reformatting the Pico's filesystem instead...")
+        result = run_step(mpremote_cmd() + ["connect", pico_port, "exec", REFORMAT_MPYTHON])
+        if step_failed(result):
+            print("Error wiping Pico's filesystem.")
+            sys.exit(1)
+
+
+# Reformat the internal flash filesystem in place. rp2.Flash() is the block
+# device MicroPython mounts at / on both the RP2040 and RP2350 ports.
+REFORMAT_MPYTHON = "\n".join(
+    [
+        "import os, rp2",
+        "bdev = rp2.Flash()",
+        "os.umount('/')",
+        "os.VfsLfs2.mkfs(bdev, progsize=256)",
+        "os.mount(os.VfsLfs2(bdev, progsize=256), '/')",
+        "assert os.listdir('/') == []",
+    ]
+)
 
 
 def copy_files_to_pico(build_dir, pico_port):

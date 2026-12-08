@@ -53,3 +53,17 @@ def test_step_failed_covers_both_a_hang_and_a_non_zero_exit():
 def test_the_copy_gets_a_longer_budget_than_an_exec_step():
     """A full filesystem copy is genuinely slow; an exec is not."""
     assert flash.COPY_TIMEOUT > flash.STEP_TIMEOUT
+
+
+def test_a_wipe_that_fails_falls_back_to_a_reformat(monkeypatch):
+    # A corrupt littlefs entry makes the file-by-file wipe fail with ENOENT;
+    # the flash must reformat rather than stop.
+    calls = []
+
+    def step(argv, **_kwargs):
+        calls.append(argv[-1])
+        return subprocess.CompletedProcess(argv, 1 if len(calls) == 1 else 0)
+
+    monkeypatch.setattr(flash, "run_step", step)
+    flash.wipe_pico("/dev/ttyFAKE")
+    assert calls[1] == flash.REFORMAT_MPYTHON
