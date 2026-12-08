@@ -18,13 +18,13 @@ the LEDs mean, how to get it on your WiFi, and how to recover from RAM corruptio
 - [Disclaimer](#disclaimer)
 - [Boards and supported games](#boards-and-supported-games)
 - [Hardware installation](#hardware-installation)
-- [Alltek Systems replacement MPU](#alltek-systems-replacement-mpu)
-- [Pinball Electronics (nvram.Weebly) replacement MPU](#pinball-electronics-nvramweebly-replacement-mpu)
 - [Connecting to local WiFi](#connecting-to-local-wifi)
 - [IP addresses](#ip-addresses)
 - [Web interface](#web-interface)
 - [RAM corruption problems](#ram-corruption-problems)
 - [Support](#support)
+- [Appendix: Alltek Systems replacement MPU](#appendix-alltek-systems-replacement-mpu)
+- [Appendix: Pinball Electronics (nvram.Weebly) replacement MPU](#appendix-pinball-electronics-nvramweebly-replacement-mpu)
 
 ## How it works
 
@@ -137,32 +137,12 @@ identify your game and choose the right profile during WiFi setup.
 
      ![Reset clip location, identical on all Bally and Stern MPU boards](../../img/classic/classic_clip_location.png)
 
-   - **Alltek Systems replacement MPU:** do not use the white wire clip — see the
-     next section.
+   - **Using an [Alltek](#appendix-alltek-systems-replacement-mpu) or
+     [Weebly](#appendix-pinball-electronics-nvramweebly-replacement-mpu) replacement board?**
+     See the appendices for details.
 
 After installation the game operates normally while Vector provides NVRAM service.
 Configure WiFi to enable leaderboards, tournament mode, and the other features.
-
-## Alltek Systems replacement MPU
-
-If your game uses an **Alltek Systems "Ultimate MPU"** replacement board instead of
-the original Bally or Stern MPU, the reset connection is handled differently:
-
-- **Do not** attach the white wire clip anywhere on the Alltek board.
-- Instead, install the small **jumper** included in your Vector kit onto the jumper
-  header on the Warped Pinball Vector board.
-
-The Alltek board drives the processor reset cleanly on its own, and the jumper tells
-Vector to use that signal directly. Everything else about the installation is the
-same as an original board.
-
-![Vector installed on an Alltek Ultimate MPU with the kit jumper fitted](../../img/classic/classic_allteksystems.png)
-
-## Pinball Electronics (nvram.Weebly) replacement MPU
-
-> **Coming soon:** Vector support for the classic replacement MPU board from
-> **Pinball Electronics (nvram.Weebly)** is on the way. Contact Warped Pinball at
-> [info@warpedpinball.com](mailto:info@warpedpinball.com) for information.
 
 ## Connecting to local WiFi
 
@@ -294,3 +274,48 @@ so the problem should not come back on the next power-up.
 Need help or have feature ideas? Visit [WarpedPinball.com](https://WarpedPinball.com).
 
 This Warped Pinball product is patent pending.
+
+---
+
+## Appendix: Alltek Systems replacement MPU
+
+If your game uses an **Alltek Systems "Ultimate MPU"** replacement board instead of
+the original Bally or Stern MPU, the reset connection is handled differently:
+
+- **Do not** attach the white wire clip anywhere on the Alltek board. Park the clip
+  on the spare test point on the Vector board to keep it out of the way.
+- Instead, install the small **jumper** included in your Vector kit onto the jumper
+  header on the Warped Pinball Vector board.
+
+The Alltek board drives the processor reset cleanly on its own, and the jumper tells
+Vector to use that signal directly. Everything else about the installation is the
+same as an original board.
+
+![Vector installed on an Alltek Ultimate MPU with the kit jumper fitted](../../img/classic/classic_allteksystems.png)
+
+---
+
+## Appendix: Pinball Electronics (nvram.Weebly) replacement MPU
+
+If your game uses a **Pinball Electronics (nvram.Weebly)** replacement MPU board
+instead of the original Bally or Stern MPU, two things change:
+
+> **Note:** The Pinball Electronics (nvram.Weebly) MPU board is supported by Warped
+> Pinball Vector Classic hardware version 3 and up. The hardware version is printed
+> on the lower tab of the Vector board.
+
+1. **Move the processor-type jumper on the MPU board.** Find the small shorting jumper
+   next to the processor socket (red circle in the photo below) and move it from the
+   **6800** position to the **6802** position. Do this before seating the Vector
+   board. This step applies only to the Pinball Electronics board.
+2. **Fit the kit jumper instead of the white wire clip.** As with the Alltek board,
+   **do not** attach the white wire clip to the MPU board. Install the small jumper
+   included in your Vector kit onto the jumper header on the Warped Pinball Vector
+   board (orange circle in the photo below). Park the white wire clip on the spare
+   test point on the Vector board to keep it out of the way, as shown in the photo.
+3. **Check the installation orientation.** Seat the Vector board in the orientation
+   shown in the picture below.
+
+Everything else about the installation is the same as an original board.
+
+![Vector installed on a Pinball Electronics MPU: kit jumper fitted (orange) and MPU jumper moved to 6802 (red)](../../img/classic/classic_nvram_weebly.png)
