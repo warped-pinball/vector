@@ -627,3 +627,18 @@ def test_ports_are_named_by_board_id_so_renumbering_cannot_lose_them(monkeypatch
 def test_a_port_with_no_by_id_link_is_left_alone(monkeypatch, tmp_path):
     monkeypatch.setattr(bench, "SERIAL_BY_ID", tmp_path / "missing")
     assert bench.stable_port("/dev/ttyACM0") == "/dev/ttyACM0"
+
+
+def test_list_ports_skips_non_usb_serial(monkeypatch):
+    # An x86 runner's `mpremote devs` also lists the motherboard UARTs with
+    # vid:pid 0000:0000; they must never be probed as boards.
+    out = (
+        "/dev/ttyACM0 899fab8c90bfeb9a 2e8a:0005 MicroPython Board in FS mode\n"
+        "/dev/ttyS0 None 0000:0000 None None\n"
+        "/dev/ttyS31 None 0000:0000 None None\n"
+    )
+    monkeypatch.setattr(
+        bench, "mpremote", lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=out, stderr="")
+    )
+    monkeypatch.setattr(bench, "stable_port", lambda port: port)
+    assert bench.list_ports() == ["/dev/ttyACM0"]
