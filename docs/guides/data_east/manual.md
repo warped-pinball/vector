@@ -180,7 +180,9 @@ Most Data East games display the IP address in attract mode with spaces separati
 ![Data East admin bottom web page](../../img/data_east/EL_admin_bottom.png)
 
 - Use the WiFi status to determine if you have a strong connection.
-- **Data East does not currently support switch diagnostics** — the admin page will show "Switch diagnostics are not yet supported for this title" instead of the switch grid seen on other platforms.
+- **Switch diagnostics (Data East software 2.0.2 and later):** the end of the admin page shows a grid of colors with one square per switch, the same as on WPC and System 11 games. Green means the switch is good, yellow is a warning, and red means it needs attention. Hover over or tap a square to see the switch name.
+- **This is new for Data East.** As far as we have found, these games never offered switch health anywhere, not even through the coin door menus. Vector reads the switch activity the game already keeps in its memory and turns it into a health check you can see from your phone.
+- Switch diagnostics are available on Batman Forever, Baywatch, Guns N' Roses, Jurassic Park, Last Action Hero, Lethal Weapon 3, Mary Shelley's Frankenstein, Maverick, Rocky and Bullwinkle, Star Trek 25th Anniversary, Star Wars and The Who's Tommy Pinball Wizard. Other Data East titles show "Switch diagnostics are not yet supported for this title" for now.
 
 ![Data East admin end web page](../../img/data_east/DE_admin_end.png)
 
