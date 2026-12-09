@@ -119,78 +119,24 @@ def test_analyze_rule_passes_when_pr_is_higher(monkeypatch) -> None:
     assert outcome.target_version is None
 
 
-def test_write_summary_no_relevant_changes(monkeypatch, tmp_path) -> None:
-    # No files in the PR touch any configured rule scopes, so analyze_rule should
-    # report no required bumps and write_summary should still produce a summary file.
-    changed: list[str] = []
-
-    # Ensure any version lookups are deterministic, even though no rule should match.
-    monkeypatch.setattr(
-        vbg,
-        "version_at_ref",
-        lambda ref, file_path, pattern: "1.0.0",
-    )
-
-    outcomes = [vbg.analyze_rule(rule, changed, "base", "head") for rule in vbg.RULES]
-
-    summary_file = tmp_path / "summary_no_changes.md"
-    vbg.write_summary(str(summary_file), outcomes, applied=False)
-
-    text = summary_file.read_text(encoding="utf-8")
-
-    assert text.strip() != ""
-    # Summary should look like Markdown (start with a heading).
-    assert text.lstrip().startswith("#")
-
-
-def test_write_summary_with_required_bump(monkeypatch, tmp_path) -> None:
-    # Force a rule where the PR version is not higher than base, requiring a bump.
+def test_write_summary_reports_each_outcome(monkeypatch, tmp_path) -> None:
     rule = vbg.RULES[1]
     changed = ["src/em/GameStatus.py"]
+    summary = tmp_path / "summary.md"
+    monkeypatch.setattr(vbg, "version_at_ref", lambda ref, file_path, pattern: "1.5.2")
 
-    monkeypatch.setattr(
-        vbg,
-        "version_at_ref",
-        lambda ref, file_path, pattern: "1.5.2",
-    )
+    vbg.write_summary(str(summary), [vbg.analyze_rule(r, [], "base", "head") for r in vbg.RULES], applied=False)
+    assert "No scoped source changes detected" in summary.read_text(encoding="utf-8")
 
-    outcome = vbg.analyze_rule(rule, changed, "base", "head")
-    assert outcome.requires_bump is True
+    needs_bump = vbg.analyze_rule(rule, changed, "base", "head")
+    vbg.write_summary(str(summary), [needs_bump], applied=False)
+    assert f"| {rule.name} | `{rule.version_file}` | `1.5.2` | `1.5.2` | 1.5.3 (required) |" in summary.read_text(encoding="utf-8")
+    vbg.write_summary(str(summary), [needs_bump], applied=True)
+    assert "1.5.3 (applied)" in summary.read_text(encoding="utf-8")
 
-    summary_file = tmp_path / "summary_required_bump.md"
-    vbg.write_summary(str(summary_file), [outcome], applied=False)
-
-    text = summary_file.read_text(encoding="utf-8")
-
-    assert text.strip() != ""
-    assert text.lstrip().startswith("#")
-    # The summary should mention a bump or similar wording for missing versions.
-    assert "bump" in text.lower()
-
-
-def test_write_summary_with_already_higher_version(monkeypatch, tmp_path) -> None:
-    # Force a rule where the PR version is already higher than base; no bump required.
-    rule = vbg.RULES[1]
-    changed = ["src/em/GameStatus.py"]
-
-    monkeypatch.setattr(
-        vbg,
-        "version_at_ref",
-        lambda ref, file_path, pattern: "1.5.2" if ref == "base" else "1.6.0",
-    )
-
-    outcome = vbg.analyze_rule(rule, changed, "base", "head")
-    assert outcome.requires_bump is False
-
-    summary_file = tmp_path / "summary_already_higher.md"
-    vbg.write_summary(str(summary_file), [outcome], applied=False)
-
-    text = summary_file.read_text(encoding="utf-8")
-
-    assert text.strip() != ""
-    assert text.lstrip().startswith("#")
-    # The summary should not report missing bumps in this case.
-    assert "bump" not in text.lower() or "already" in text.lower()
+    monkeypatch.setattr(vbg, "version_at_ref", lambda ref, file_path, pattern: "1.5.2" if ref == "base" else "1.6.0")
+    vbg.write_summary(str(summary), [vbg.analyze_rule(rule, changed, "base", "head")], applied=False)
+    assert "None (already higher in PR)" in summary.read_text(encoding="utf-8")
 
 
 def test_apply_bumps_updates_version_file(tmp_path) -> None:
