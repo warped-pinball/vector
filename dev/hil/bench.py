@@ -1146,7 +1146,10 @@ def write_bench_config(target, workdir):
 
 def flash(target, port, build_dir, config_path):
     result = subprocess.run(
-        [VENV_PYTHON, "dev/flash.py", str(build_dir), "--port", port, "--write-config", str(config_path)],
+        # --incremental: checksum every file, copy only what differs, verify.
+        # The matrix stage flashes a board the health check flashed minutes
+        # earlier, and that second flash is now a check rather than a copy.
+        [VENV_PYTHON, "dev/flash.py", str(build_dir), "--port", port, "--incremental", "--write-config", str(config_path)],
         cwd=REPO_ROOT,
         capture_output=True,
         text=True,
