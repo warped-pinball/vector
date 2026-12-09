@@ -155,6 +155,10 @@ Throughout the installation pay attention to pin #1 alignment:
 | :---: |
 | ![Rotten Dog WPC-95 Clip](../../img/wpc/manual/WPC_95_RD_clip.jpg)<br>Rotten Dog WPC-95 |
 
+| Victor's WPC Board Clip Location |
+| :---: |
+| ![Victor's WPC Board Clip](../../img/wpc/manual/WPC_Victor_clip.png)<br>Victor's WPC Board |
+
 **Weebly WPC and PinSound Rocket CPU boards:** These replacement boards need a modification before the reset clip can be attached. See [Appendix: Weebly WPC board modifications](#appendix-weebly-wpc-board-modifications) and [Appendix: PinSound Rocket CPU board modification](#appendix-pinsound-rocket-cpu-board-modification).
 
 
@@ -252,7 +256,7 @@ Watch the [features video](https://youtu.be/eGVe5E9X-2I) and send ideas via [War
 
 ## Appendix: Weebly WPC board modifications
 
-WPC-89 replacement CPU boards from [nvram.weebly.com](https://nvram.weebly.com) need a small modification before Vector will work. The board's reset supervisor (`U10`) has to be replaced, a resistor added, and a wire loop added so Vector's reset clip has something to attach to.
+WPC-89 replacement CPU boards from Pinball Electronics (nvram.Weebly) need a small modification before Vector will work. The board's reset supervisor (`U10`) has to be replaced, a resistor added, and a wire loop added so Vector's reset clip has something to attach to.
 
 Soldering surface-mount parts carries risk. If you aren't comfortable with SMD rework, have a qualified technician do it. Warped Pinball cannot be liable for damage to your board or game.
 

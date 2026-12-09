@@ -627,3 +627,39 @@ def test_ports_are_named_by_board_id_so_renumbering_cannot_lose_them(monkeypatch
 def test_a_port_with_no_by_id_link_is_left_alone(monkeypatch, tmp_path):
     monkeypatch.setattr(bench, "SERIAL_BY_ID", tmp_path / "missing")
     assert bench.stable_port("/dev/ttyACM0") == "/dev/ttyACM0"
+
+
+def test_list_ports_skips_non_usb_serial(monkeypatch):
+    # An x86 runner's `mpremote devs` also lists the motherboard UARTs with
+    # vid:pid 0000:0000; they must never be probed as boards.
+    out = (
+        "/dev/ttyACM0 899fab8c90bfeb9a 2e8a:0005 MicroPython Board in FS mode\n"
+        "/dev/ttyS0 None 0000:0000 None None\n"
+        "/dev/ttyS31 None 0000:0000 None None\n"
+    )
+    monkeypatch.setattr(
+        bench, "mpremote", lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=out, stderr="")
+    )
+    monkeypatch.setattr(bench, "stable_port", lambda port: port)
+    assert bench.list_ports() == ["/dev/ttyACM0"]
+
+
+def test_inventory_waits_for_a_mapped_board_that_is_re_enumerating(monkeypatch):
+    # The previous stage's reset leaves a board off serial for a moment; a
+    # mapped board must be waited for, not reported missing.
+    listings = iter([
+        [("/dev/ttyACM0", "aaaa")],
+        [("/dev/ttyACM0", "aaaa"), ("/dev/ttyACM1", "bbbb")],
+    ])
+    monkeypatch.setattr(bench, "list_port_serials", lambda: next(listings))
+    monkeypatch.setattr(bench.time, "sleep", lambda _s: None)
+    ports = bench.settled_ports({"aaaa": "wpc", "bbbb": "classic"})
+    assert ports == ["/dev/ttyACM0", "/dev/ttyACM1"]
+
+
+def test_settled_ports_gives_up_on_a_board_that_never_appears(monkeypatch):
+    clock = iter(range(0, 1000, 5))
+    monkeypatch.setattr(bench, "list_port_serials", lambda: [("/dev/ttyACM0", "aaaa")])
+    monkeypatch.setattr(bench.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(bench.time, "monotonic", lambda: next(clock))
+    assert bench.settled_ports({"aaaa": "wpc", "bbbb": "classic"}, timeout=20) == ["/dev/ttyACM0"]

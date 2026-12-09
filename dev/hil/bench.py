@@ -257,11 +257,65 @@ def stable_port(port):
     return port
 
 
-def list_ports():
+def is_usb_serial(devs_line):
+    """True when a `mpremote devs` line is a USB serial device.
+
+    `mpremote devs` prints `port serial vid:pid manufacturer product` for every
+    serial port pyserial finds, and on an x86 runner that includes the
+    motherboard's legacy UARTs (/dev/ttyS0..31) with vid:pid 0000:0000. None
+    of those can be a board, and probing all 32 of them turned the first bench
+    run on an x86 host into a failed recover stage.
+    """
+    fields = devs_line.split()
+    return len(fields) >= 3 and fields[2] != "0000:0000"
+
+
+def list_port_serials():
+    """[(port, usb serial)] for every USB serial device `mpremote devs` reports.
+
+    A Pico's USB serial number is its chip id, the same id VECTOR_HIL_BOARD_MAP
+    is keyed on, so this says which mapped boards are on serial right now.
+    """
     result = mpremote("devs", timeout=30)
     if result.returncode != 0:
         raise CheckFailure(f"`mpremote devs` failed: {result.stderr.strip()}")
-    return [stable_port(line.split()[0]) for line in result.stdout.strip().splitlines() if line.strip()]
+    ports = []
+    for line in result.stdout.strip().splitlines():
+        if is_usb_serial(line):
+            fields = line.split()
+            ports.append((stable_port(fields[0]), fields[1]))
+    return ports
+
+
+def list_ports():
+    return [port for port, _ in list_port_serials()]
+
+
+# How long inventory waits for a mapped board that is not on serial yet.
+BOARD_SETTLE_TIMEOUT = 20
+
+
+def settled_ports(board_map=None, timeout=BOARD_SETTLE_TIMEOUT):
+    """list_ports(), after giving every mapped board a moment to re-enumerate.
+
+    Each stage ends by resetting its boards, and the next stage starts within a
+    second. On the x86 bench the recover stage reset the classic board at
+    16:35:56 and flash-check listed ports in that same second, before its tty
+    was back, so a board that was plugged in and healthy failed the run as
+    "the bench is missing classic". Waiting for the boards the map names costs
+    nothing on a healthy bench and at most `timeout` seconds on one that really
+    is missing a board.
+    """
+    if not board_map:
+        return list_ports()
+    ports = list_port_serials()
+    deadline = time.monotonic() + timeout
+    while True:
+        missing = set(board_map) - {serial for _, serial in ports}
+        if not missing or time.monotonic() >= deadline:
+            return [port for port, _ in ports]
+        time.sleep(1)
+        ports = list_port_serials()
 
 
 # --------------------------------------------------------------------------
@@ -446,7 +500,7 @@ def inventory(board_map=None, repair=True):
     boards found" is a wrong and expensive answer when three of them are
     sitting there as mass-storage devices.
     """
-    boards = [probe(port) for port in list_ports()]
+    boards = [probe(port) for port in settled_ports(board_map)]
     if repair:
         boards = repair_unresponsive(boards, board_map)
     stranded = bootsel_boards()

@@ -28,6 +28,7 @@ updates as the newer board.  If you have the newer board (on the right below), y
 - [Indicators and controls](#indicators-and-controls)
 - [Disclaimer](#disclaimer)
 - [Hardware installation](#hardware-installation)
+- [Victor's System 11 replacement board](#victors-system-11-replacement-board)
 - [Connecting to local WiFi](#connecting-to-local-wifi)
 - [IP addresses](#ip-addresses)
 - [Web interface](#web-interface)
@@ -77,6 +78,16 @@ Completed installation:
 ![Board installed on a System 11 main board](../../img/sys11/sys11_installed.png)
 
 After installation the game operates normally while SYS11.WiFi provides NVRAM service. Additional features require WiFi configuration.
+
+---
+
+## Victor's System 11 replacement board
+
+| Installed board | Reset clip location |
+| --- | --- |
+| ![SYS11.WiFi board installed on Victor's System 11 replacement board](../../img/sys11/victor_board_installed.png) | ![Reset clip location on Victor's System 11 replacement board](../../img/sys11/victor_board_clip_location.png) |
+
+---
 
 ## Connecting to local WiFi
 
