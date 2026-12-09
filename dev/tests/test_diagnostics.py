@@ -267,3 +267,16 @@ def test_heap_map_buffer_falls_back_to_the_minimum(board, monkeypatch):
     _, text = _report(board)
     assert "map skipped (no memory for buffer)" in text
     assert "== End ==" in text
+
+
+def test_a_large_file_gives_the_event_loop_turns_while_it_is_hashed(board):
+    # the 76 KB file is hashed 4 KB at a time, with an empty chunk between
+    chunks, text = _report(board)
+    files = chunks[chunks.index(b"\n== Files ==\n") + 1 :]
+    turns = 0
+    for chunk in files:
+        if chunk:
+            break
+        turns += 1
+    assert turns >= 76800 // 4096
+    assert "web/js/admin.js.gz 76800 " in text

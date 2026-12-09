@@ -4,7 +4,9 @@ the FRAM event log first, so it gets out whatever happens next, then the
 board, faults and WiFi state, every file with its CRC16, and last the heap map.
 
 Each chunk is one network send, so lines are grouped into chunks of about
-_CHUNK bytes instead of being sent one at a time.
+_CHUNK bytes instead of being sent one at a time. The web server gives the
+event loop a turn after every chunk, so the board keeps running its other
+tasks during a download; an empty chunk is a turn with nothing to send.
 """
 
 import gc
@@ -13,8 +15,9 @@ from micropython import const
 
 # under one TCP segment (1460 bytes on WiFi)
 _CHUNK = const(1024)
-# give the event loop a turn after hashing this many bytes of files
-_HASH_TURN = const(16384)
+# Give the event loop a turn after hashing this many bytes, part way through
+# a file too, so a large file never holds up game polling or anything else.
+_HASH_TURN = const(4096)
 # smallest heap map buffer worth having
 _MIN_MAP = const(2048)
 
@@ -148,14 +151,17 @@ def _files():
                         size += n
                         for byte in memoryview(buf)[:n]:
                             crc = ((crc << 8) & 0xFFFF) ^ table[(crc >> 8) ^ byte]
+                        hashed += n
+                        if hashed >= _HASH_TURN:
+                            # nothing to send yet: an empty chunk only hands the event loop its turn
+                            yield b""
+                            hashed = 0
                 out += f"{name} {size} {crc:04X}\n"
-                hashed += size
             except Exception as e:
                 out += f"{name} {e!r}\n"
-            if len(out) >= _CHUNK - 100 or hashed >= _HASH_TURN:
+            if len(out) >= _CHUNK - 100:
                 yield out.encode()
                 out = ""
-                hashed = 0
     if out:
         yield out.encode()
 

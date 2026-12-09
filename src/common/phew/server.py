@@ -227,7 +227,9 @@ async def _handle_request(reader, writer):
             # generator
             try:
                 for chunk in response.body:
-                    writer.write(chunk)
+                    # an empty chunk sends nothing: the drain still gives other tasks a turn
+                    if chunk:
+                        writer.write(chunk)
                     await uasyncio.wait_for_ms(writer.drain(), _RESPONSE_DRAIN_TIMEOUT_MS)
             except Exception as e:
                 # Connection dropped mid-stream (e.g. WiFi/power blip). Log
