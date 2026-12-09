@@ -48,10 +48,10 @@ from bench import (  # noqa: E402
     EXPECTED_FAULTS,
     HTTP_TIMEOUT,
     REPO_ROOT,
-    BootCrash,
     CheckFailure,
     UsbApiClient,
     _dump_boot_log,
+    boot_and_watch,
     as_block,
     board_map_instructions,
     build,
@@ -66,11 +66,9 @@ from bench import (  # noqa: E402
     log,
     parse_board_map,
     prime_usb,
-    reset_board,
     reset_board_with_drain,
     resolve_targets,
     source_version,
-    wait_for_server,
     wait_out_post_flash_boot,
 )
 
@@ -417,21 +415,14 @@ def main():
             if b.get("flashed_at") is not None:
                 wait_out_post_flash_boot(b["port"], b["flashed_at"])
             reset_board_with_drain(b["port"])
-            # One retry on a crash at boot, the same rule as the config
-            # matrix (Session.start): the Pico 2 W boards sometimes raise
-            # ImportError/ENOENT on files that are there, and one such boot
-            # should not cost the whole run. Two in a row still fail, and a
-            # crash that a retry got past is still reported below.
-            for attempt in range(2):
-                try:
-                    connection, boot_log = wait_for_server(b["port"])
-                    break
-                except BootCrash as crash:
-                    if attempt:
-                        raise
-                    log(f"::warning::{b['port']} crashed on boot; retrying once. {crash}")
-                    recovered_crashes.append(f"{b['target']}: {crash}")
-                    reset_board(b["port"])
+            # A crash at boot gets the same retries as in the config matrix
+            # (bench.boot_and_watch), and one a retry got past is still
+            # reported below.
+            crashes = []
+            try:
+                connection, boot_log = boot_and_watch(b["port"], build_dir=workdir / b["target"], crashes=crashes)
+            finally:
+                recovered_crashes.extend(f"{b['target']}: {crash}" for crash in crashes)
             b["boot_log"] = boot_log
             prime_usb(connection)
             b["client"] = UsbApiClient(connection)

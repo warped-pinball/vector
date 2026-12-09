@@ -1319,6 +1319,192 @@ def wait_for_server(port, timeout=BOOT_TIMEOUT):
     raise CheckFailure(f"{port} never reported its web server within {timeout}s. Last console output:\n      {tail}")
 
 
+# --------------------------------------------------------------------------
+# boot crashes
+# --------------------------------------------------------------------------
+#
+# The Pico 2 W (RP2350) boards have a failure the RP2040 board has never
+# shown: a boot dies with "ImportError: no module named X" or "OSError:
+# ENOENT" on a file that is on the board. It comes in bursts - the same
+# module, two to four boots in a row - and then stops by itself. One retry
+# does not cover a burst, and a burst failed runs for PRs that had not
+# touched the firmware.
+#
+# So a crash with that signature is checked against the board itself: it is
+# sitting at the REPL with the evidence, and CRASH_PROBE asks it whether the
+# files are there. If they are, the crash is the lookup failing rather than
+# the build missing a file, and the boot gets more retries than any other
+# crash does. A build that really lost a module fails the probe's file list
+# and keeps the strict rule. Nothing is hidden either way: every crash is
+# counted and reported with what the probe found.
+
+# Boots allowed for a crash that is a lookup failing on a file that exists,
+# and for any other crash. Bursts seen so far ran to four boots.
+LOOKUP_FLAKE_BOOTS = 6
+OTHER_CRASH_BOOTS = 2
+
+# Seconds to leave a board alone before each retry of a lookup flake, by
+# attempt. The burst is over within seconds; resetting straight back into it
+# is what made four crashes out of one.
+LOOKUP_FLAKE_PAUSES = (2, 5, 10, 20, 20)
+
+_LOOKUP_ERRORS = ("ImportError: no module named", "OSError: [Errno 2] ENOENT")
+
+# Runs at the REPL of a board whose application has just exited. Each line it
+# prints starts with "P " so it can be picked out of whatever else is on the
+# console. It answers, in order:
+#   files   - is the filesystem listing intact, and can every file be opened
+#   again   - does the import that failed work now, with nothing changed
+#   reads   - do repeated stats and reads of the same files agree with each
+#             other while the bus capture (PIO) is still running...
+#   quiet   - ...and after it is stopped
+# The big file read between rounds is there to push the directory blocks out
+# of the RP2350's flash cache, so each round reads the flash again.
+CRASH_PROBE = """
+import os, gc, sys
+def _p(*a):
+    print('P', *a)
+_p('machine', sys.implementation._machine)
+_p('mem_free', gc.mem_free(), 'cwd', os.getcwd(), 'path', sys.path)
+try:
+    _l = sorted(os.listdir())
+    _p('files', len(_l), ' '.join(_l))
+except Exception as e:
+    _l = []
+    _p('listdir_error', repr(e))
+_p('statvfs', os.statvfs('/'))
+_m = %r
+if _m:
+    try:
+        __import__(_m)
+        _p('again', 'ok')
+    except Exception as e:
+        _p('again', repr(e))
+_big = max(_l, key=lambda n: os.stat(n)[6]) if _l else None
+def _round(tag, n=20):
+    bad = 0
+    sums = set()
+    first = ''
+    for _ in range(n):
+        for name in _l:
+            try:
+                os.stat(name)
+            except Exception as e:
+                bad += 1
+                first = first or name + ' ' + repr(e)
+        try:
+            t = 0
+            with open(_big, 'rb') as f:
+                while True:
+                    b = f.read(512)
+                    if not b:
+                        break
+                    t = (t * 31 + sum(b)) & 0xFFFFFFF
+            sums.add(t)
+        except Exception as e:
+            bad += 1
+            first = first or _big + ' ' + repr(e)
+    _p(tag, 'failed', bad, 'of', n * (len(_l) + 1), 'checksums', len(sums), first)
+if _l:
+    _round('reads')
+    try:
+        import rp2
+        for _i in range(12):
+            try:
+                rp2.StateMachine(_i).active(0)
+            except Exception:
+                pass
+        _round('quiet')
+    except Exception as e:
+        _p('quiet_error', repr(e))
+if 'RP2350' in sys.implementation._machine:
+    from machine import mem32, freq
+    _p('qmi', freq(), hex(mem32[0x400D000C]), hex(mem32[0x400D0010]), hex(mem32[0x400D0014]))
+"""
+
+
+def missing_module(text):
+    """The module a crash could not import, or None when it names none."""
+    match = re.search(r"no module named '([\w.]+)'", text)
+    return match.group(1) if match else None
+
+
+def is_lookup_error(text):
+    return any(marker in text for marker in _LOOKUP_ERRORS)
+
+
+def probe_crashed_board(port, crash_text):
+    """Ask a board that crashed at boot what state it is in. Returns the
+    probe's lines, or an empty list when the board would not answer."""
+    try:
+        connection = open_serial(port)
+    except Exception as exc:
+        log(f"    could not open {port} to examine the crash: {exc}")
+        return []
+    try:
+        output = Repl(connection).enter().exec(CRASH_PROBE % (missing_module(crash_text),), timeout=90)
+    except Exception as exc:  # noqa: BLE001 - evidence gathering must never cost the run
+        log(f"    could not examine the crash on {port}: {exc}")
+        return []
+    finally:
+        try:
+            connection.close()
+        except Exception:
+            pass
+    return [line[2:].strip() for line in output.splitlines() if line.startswith("P ")]
+
+
+def files_all_present(probe, build_dir):
+    """Whether the board's root listing holds every file the build put there.
+
+    This is what separates a lookup that failed from a build that is missing
+    the file: only the first leaves the listing complete.
+    """
+    listing = next((line.split()[2:] for line in probe if line.startswith("files ")), None)
+    if listing is None:
+        return False
+    if build_dir is None or not Path(build_dir).is_dir():
+        return True
+    expected = {entry.name for entry in Path(build_dir).iterdir()}
+    return expected <= set(listing)
+
+
+def boot_and_watch(port, timeout=BOOT_TIMEOUT, build_dir=None, crashes=None):
+    """wait_for_server, with the retries a crash at boot has earned.
+
+    The board must already be resetting. Returns (connection, boot log) like
+    wait_for_server. Every crash is appended to `crashes` as text, with what
+    the board said about itself, whether or not a later boot got past it.
+    """
+    crashes = crashes if crashes is not None else []
+    boots = OTHER_CRASH_BOOTS
+    attempt = 0
+    while True:
+        attempt += 1
+        try:
+            return wait_for_server(port, timeout=timeout)
+        except BootCrash as crash:
+            text = str(crash)
+            probe = []
+            flake = False
+            if is_lookup_error(text):
+                probe = probe_crashed_board(port, text)
+                flake = files_all_present(probe, build_dir)
+            if flake:
+                boots = LOOKUP_FLAKE_BOOTS
+            report = text + "".join(f"\n      probe: {line}" for line in probe)
+            if flake:
+                report += "\n      every file is on the board, so this is the lookup failing, not the build"
+            crashes.append(report)
+            if attempt >= boots:
+                crash.args = (report,)
+                raise
+            pause = LOOKUP_FLAKE_PAUSES[min(attempt, len(LOOKUP_FLAKE_PAUSES)) - 1] if flake else 0
+            log(f"::warning::{port} crashed on boot (boot {attempt} of up to {boots}); retrying{f' in {pause}s' if pause else ''}. {report}")
+            time.sleep(pause)
+            reset_board(port)
+
+
 def _server_is_answering(connection):
     """One cheap USB request, to tell 'missed the marker' from 'never booted'."""
     try:

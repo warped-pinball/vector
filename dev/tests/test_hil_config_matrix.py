@@ -388,7 +388,7 @@ def run_board(monkeypatch, fake_repo, session, check=None, **arg_overrides):
         def check(_client, _target, _config, expected):
             return expected["name"]
 
-    monkeypatch.setattr(cm, "Session", lambda port, boot_timeout=None: session)
+    monkeypatch.setattr(cm, "Session", lambda port, boot_timeout=None, build_dir=None: session)
     monkeypatch.setattr(cm, "check_bundle", lambda *a, **k: None)
     monkeypatch.setattr(cm, "check_booted_config", check)
     monkeypatch.setattr(cm, "restore_default", lambda s, _target: setattr(s, "restored", True))
@@ -713,7 +713,7 @@ def test_session_start_resets_then_waits(monkeypatch):
     """start() is a reset plus a wait, in that order."""
     order = []
     monkeypatch.setattr(bench, "reset_board", lambda port: order.append(f"reset {port}"))
-    monkeypatch.setattr(cm, "wait_for_server", lambda port, timeout=None: (order.append("wait"), (types.SimpleNamespace(close=lambda: None), []))[1])
+    monkeypatch.setattr(bench, "wait_for_server", lambda port, timeout=None: (order.append("wait"), (types.SimpleNamespace(close=lambda: None), []))[1])
     monkeypatch.setattr(cm, "prime_usb", lambda _connection: None)
     monkeypatch.setattr(cm, "UsbApiClient", lambda _connection: FakeClient())
 
@@ -833,8 +833,8 @@ def test_wait_for_boot_retries_once_past_a_crash(monkeypatch):
             raise bench.BootCrash("crashed on the way up", CRASHED_BOOT)
         return types.SimpleNamespace(close=lambda: None), HEALTHY_BOOT
 
-    monkeypatch.setattr(cm, "wait_for_server", flaky)
-    monkeypatch.setattr(cm, "reset_board", lambda _port: None)
+    monkeypatch.setattr(bench, "wait_for_server", flaky)
+    monkeypatch.setattr(bench, "reset_board", lambda _port: None)
     monkeypatch.setattr(cm, "prime_usb", lambda _connection: None)
     monkeypatch.setattr(cm, "UsbApiClient", lambda _connection: FakeClient())
 
@@ -850,14 +850,84 @@ def test_wait_for_boot_gives_up_after_a_second_crash(monkeypatch):
     def always_crashes(_port, timeout=None):
         raise bench.BootCrash("crashed on the way up", CRASHED_BOOT)
 
-    monkeypatch.setattr(cm, "wait_for_server", always_crashes)
-    monkeypatch.setattr(cm, "reset_board", lambda _port: None)
+    monkeypatch.setattr(bench, "wait_for_server", always_crashes)
+    monkeypatch.setattr(bench, "reset_board", lambda _port: None)
 
     session = cm.Session("/dev/ttyFAKE")
     with pytest.raises(bench.BootCrash):
         session.wait_for_boot()
 
     assert len(session.crashes) == 2
+
+
+LOOKUP_CRASH = "dropped to the REPL 6.5s into boot\n      ImportError: no module named 'Time'"
+
+
+def lookup_crash_setup(monkeypatch, tmp_path, probe, crashes_before_boot):
+    """A board whose boots die on a missing module until one finally works."""
+    (tmp_path / "Time.mpy").write_text("")
+    (tmp_path / "main.py").write_text("")
+    attempts = []
+
+    def boot(_port, timeout=None):
+        attempts.append(1)
+        if len(attempts) <= crashes_before_boot:
+            raise bench.BootCrash(LOOKUP_CRASH, CRASHED_BOOT)
+        return types.SimpleNamespace(close=lambda: None), HEALTHY_BOOT
+
+    monkeypatch.setattr(bench, "wait_for_server", boot)
+    monkeypatch.setattr(bench, "reset_board", lambda _port: None)
+    monkeypatch.setattr(bench, "probe_crashed_board", lambda _port, _text: probe)
+    monkeypatch.setattr(bench.time, "sleep", lambda _seconds: None)
+    return attempts
+
+
+def test_a_lookup_that_fails_on_a_file_that_is_there_gets_more_boots(monkeypatch, tmp_path):
+    """The Pico 2 W burst: the same import failing several boots in a row."""
+    attempts = lookup_crash_setup(monkeypatch, tmp_path, ["files 2 Time.mpy main.py", "again ok"], crashes_before_boot=4)
+    crashes = []
+
+    bench.boot_and_watch("/dev/ttyFAKE", build_dir=tmp_path, crashes=crashes)
+
+    assert len(attempts) == 5
+    assert len(crashes) == 4
+    assert "this is the lookup failing, not the build" in crashes[0]
+    assert "probe: again ok" in crashes[0]
+
+
+def test_a_lookup_flake_that_never_clears_still_fails(monkeypatch, tmp_path):
+    attempts = lookup_crash_setup(monkeypatch, tmp_path, ["files 2 Time.mpy main.py"], crashes_before_boot=99)
+
+    with pytest.raises(bench.BootCrash):
+        bench.boot_and_watch("/dev/ttyFAKE", build_dir=tmp_path)
+
+    assert len(attempts) == bench.LOOKUP_FLAKE_BOOTS
+
+
+def test_a_module_the_build_really_lost_keeps_the_strict_rule(monkeypatch, tmp_path):
+    """Time.mpy is in the build but not on the board: that is a real failure."""
+    attempts = lookup_crash_setup(monkeypatch, tmp_path, ["files 1 main.py"], crashes_before_boot=99)
+
+    with pytest.raises(bench.BootCrash):
+        bench.boot_and_watch("/dev/ttyFAKE", build_dir=tmp_path)
+
+    assert len(attempts) == bench.OTHER_CRASH_BOOTS
+
+
+def test_a_board_that_will_not_answer_the_probe_keeps_the_strict_rule(monkeypatch, tmp_path):
+    attempts = lookup_crash_setup(monkeypatch, tmp_path, [], crashes_before_boot=99)
+
+    with pytest.raises(bench.BootCrash):
+        bench.boot_and_watch("/dev/ttyFAKE", build_dir=tmp_path)
+
+    assert len(attempts) == bench.OTHER_CRASH_BOOTS
+
+
+def test_the_crash_probe_is_valid_python_and_names_the_module():
+    compile(bench.CRASH_PROBE % ("Time",), "probe", "exec")
+    compile(bench.CRASH_PROBE % (None,), "probe", "exec")
+    assert bench.missing_module(LOOKUP_CRASH) == "Time"
+    assert bench.missing_module("OSError: [Errno 2] ENOENT") is None
 
 
 def test_recovered_crashes_are_reported_not_buried(tmp_path, monkeypatch):
@@ -930,7 +1000,7 @@ def test_start_drains_and_retries_a_board_that_will_not_reset(monkeypatch):
 
     monkeypatch.setattr(bench, "reset_board", reset)
     monkeypatch.setattr(bench, "drain_port", lambda port, **kw: drained.append(port))
-    monkeypatch.setattr(cm, "wait_for_server", lambda port, timeout=None: (types.SimpleNamespace(close=lambda: None), []))
+    monkeypatch.setattr(bench, "wait_for_server", lambda port, timeout=None: (types.SimpleNamespace(close=lambda: None), []))
     monkeypatch.setattr(cm, "prime_usb", lambda _connection: None)
     monkeypatch.setattr(cm, "UsbApiClient", lambda _connection: FakeClient())
 
@@ -1215,7 +1285,7 @@ def test_a_session_whose_boot_failed_is_repaired_before_the_next_config(monkeypa
     session = cm.Session("/dev/ttyFAKE")
     monkeypatch.setattr(cm, "drain_port", lambda port, **kw: drained.append(port))
     monkeypatch.setattr(cm, "reset_board", lambda port: resets.append(port))
-    monkeypatch.setattr(cm, "wait_for_server", lambda port, timeout=None: (types.SimpleNamespace(close=lambda: None), []))
+    monkeypatch.setattr(bench, "wait_for_server", lambda port, timeout=None: (types.SimpleNamespace(close=lambda: None), []))
     monkeypatch.setattr(cm, "prime_usb", lambda _connection: None)
     monkeypatch.setattr(cm, "UsbApiClient", lambda _connection: FakeClient())
 

@@ -67,6 +67,7 @@ from bench import (  # noqa: E402
     CheckFailure,
     UsbApiClient,
     _dump_boot_log,
+    boot_and_watch,
     drain_port,
     endgroup,
     get,
@@ -81,7 +82,6 @@ from bench import (  # noqa: E402
     resolve_targets,
     set_game_config,
     time_limit,
-    wait_for_server,
 )
 
 # Raised by GameDefsLoad when the configured game cannot be loaded (CONF01) or
@@ -162,10 +162,7 @@ def has_switch_diagnostics(switches):
         return False
 
     definitions = switches.get("Names") or switches.get("Sensitivity") or []
-    return any(
-        (isinstance(entry, list) and bool(entry) and bool(entry[0])) or (type(entry) is int and entry != -1)
-        for entry in definitions
-    )
+    return any((isinstance(entry, list) and bool(entry) and bool(entry[0])) or (type(entry) is int and entry != -1) for entry in definitions)
 
 
 def order_configs(names, first):
@@ -254,8 +251,9 @@ class Session:
     is already resetting and has stopped printing.
     """
 
-    def __init__(self, port, boot_timeout=BOOT_TIMEOUT):
+    def __init__(self, port, boot_timeout=BOOT_TIMEOUT, build_dir=None):
         self.port = port
+        self.build_dir = build_dir
         self.boot_timeout = boot_timeout
         self.connection = None
         self.client = None
@@ -298,29 +296,24 @@ class Session:
         return self.wait_for_boot()
 
     def wait_for_boot(self):
-        """Watch one boot, retrying once if the firmware raises on the way up.
+        """Watch one boot, with the retries a crash on the way up has earned.
 
         A crash is not a timing problem and no amount of waiting fixes it - the
         program has exited. But it can be intermittent, and losing a whole
-        board's matrix to one flaky boot buys nothing: the retry is what lets
-        the 63 configs actually get checked.
+        board's matrix to one flaky boot buys nothing. bench.boot_and_watch
+        holds the rule for how many boots a crash gets.
 
         The crash is never swallowed. Every one is counted, logged with its
-        traceback, and reported in the run summary, so a board that only
-        sometimes comes up still shows up as a problem rather than as a clean
-        run that happened to take longer.
+        traceback and what the board said about itself afterwards, and
+        reported in the run summary, so a board that only sometimes comes up
+        still shows up as a problem rather than as a clean run that happened
+        to take longer.
         """
-        for attempt in range(2):
-            try:
-                self.connection, self.boot_log = wait_for_server(self.port, timeout=self.boot_timeout)
-                break
-            except BootCrash as crash:
-                self.crashes.append(str(crash))
-                self.boot_log = crash.transcript
-                if attempt:
-                    raise
-                log(f"::warning::{self.port} crashed on boot; retrying once. {crash}")
-                reset_board(self.port)
+        try:
+            self.connection, self.boot_log = boot_and_watch(self.port, timeout=self.boot_timeout, build_dir=self.build_dir, crashes=self.crashes)
+        except BootCrash as crash:
+            self.boot_log = crash.transcript
+            raise
 
         prime_usb(self.connection)
         self.client = UsbApiClient(self.connection)
@@ -504,7 +497,7 @@ def run_matrix(board, args, just_flashed=False):
     target = board["target"]
     names, configs = select_configs(target, args)
 
-    session = Session(port, boot_timeout=args.boot_timeout)
+    session = Session(port, boot_timeout=args.boot_timeout, build_dir=REPO_ROOT / "build" / target)
     passed = []
     failures = []
     flakes = []
