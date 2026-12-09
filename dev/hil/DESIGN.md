@@ -213,7 +213,8 @@ the loser silently cancelled. One workflow takes one lease and runs:
 |---|---|---|---|
 | recover | `recover.py` — repair any wedged board | ~30s healthy | 15 min |
 | flash + health check | G1/G2, API over USB *and* HTTP | ~3.5 min | 25 min |
-| config matrix | G3, every config on every board | ~45 min | 70 min |
+| security checks | the WarpedPinball-1 fixes, over HTTP | ~1.5 min | 20 min |
+| config matrix | G3, the planned configs on each board | ~3 min lite, ~25 min full | 70 min |
 
 The caps are per step, under a 90-minute cap on the job as a whole, and they
 exist because the bench is a singleton: one wedged job holds up every PR behind
@@ -227,6 +228,54 @@ end: one broken board should not cost the signal from the others. Running
 recovery first is the point of combining them — it costs almost nothing on a
 healthy bench and turns "a board wedged, so the next four runs were useless"
 into a bench that repairs itself.
+
+### How much a run covers
+
+`dev/hil/plan.py` decides, in the workflow's Plan job, from the files the
+change touched. It runs on a GitHub-hosted runner before anyone is asked to
+approve a bench run.
+
+| run | depth | what it boots |
+|---|---|---|
+| pull request | lite | only the boards whose firmware the change reaches; on each, the configs the change touched plus one config of every shape |
+| push to main | full | every config on every board the change reaches |
+| Run workflow | full (or lite) | everything, on any branch |
+
+A pull request that reaches no firmware and no harness (docs, tests, other
+workflows) needs no bench: the Bench job is skipped and nobody has to press
+run. `src/common`, `dev/hil`, `dev/build.py`, `dev/flash.py` and `hil.yml`
+reach every board; `src/<system>` reaches that system's board.
+
+"One config of every shape" is `plan.representative_configs`: the fewest
+configs that between them have every section, key, type switch and
+empty-or-filled list that any of that system's configs has. That is six to
+eight boots a board instead of 28 to 83. What lite gives up is booting every
+config against changed code. What stands in for it: every config's content is
+checked off the board on every pull request (`dev/ci/validate_json_configs.py`),
+configs of one shape take the same path through the firmware, and the full
+run follows on main, before a release is cut from it. A lite run is under ten
+minutes, a full one about half an hour.
+
+The health checks and the security checks run on every board at the same
+time (`bench.each_board_at_once`), as the config matrix always has.
+
+### A boot that crashes
+
+The Pico 2 W boards sometimes die at boot with `ImportError: no module named
+X` or `OSError: ENOENT` on a file that is on the board. It comes in bursts:
+the same module, two to four boots in a row. One retry did not cover a burst,
+and a burst failed runs for pull requests that had not touched the firmware.
+
+`bench.boot_and_watch` is the one place that decides how many boots a crash
+gets. A crash with that signature is checked against the board, which is
+sitting at the REPL with the evidence: `CRASH_PROBE` lists its files, repeats
+the import, and reads the flash repeatedly with the bus capture running and
+then stopped. If every file the build put there is listed, the crash is the
+lookup failing and the boot gets up to six tries with a pause between them.
+A build that really lost a file fails that test and keeps the strict rule of
+two, as does any other exception. Every crash is reported with the probe's
+output, in the log and the job summary, whether or not a later boot got past
+it. `dev/hil/boot_soak.py` reboots one board in a loop to chase it by hand.
 
 ### What "the bench is here" means
 

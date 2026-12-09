@@ -57,6 +57,8 @@ from bench import (  # noqa: E402
     _ask_board,
     _dump_boot_log,
     boot_and_watch,
+    each_board_at_once,
+    selected_targets,
     endgroup,
     ensure_tools_on_path,
     get,
@@ -324,21 +326,25 @@ class PackageServer:
 def check_update_refusals(board, ip, server, version):
     good, digest = update_package()
     corrupt, _ = update_package(corrupt=True)
-    server.packages = {"/refuse.json": good, "/corrupt.json": corrupt}
-    url = server.url_for(ip, "/refuse.json")
+    # Paths carry the board's address: boards are checked at the same time
+    # against one server, and "did this board download it" must not be
+    # answered by another board's request.
+    refuse, broken = f"/{ip}/refuse.json", f"/{ip}/corrupt.json"
+    server.packages.update({refuse: good, broken: corrupt})
+    url = server.url_for(ip, refuse)
 
     cases = [
         ("no checksum", {"url": url}),
         ("wrong checksum (developer build)", {"url": url, "skip_signature_check": True, "sha256": "0" * 64}),
         ("bad signature", {"url": url, "sha256": digest}),
-        ("corrupted body (developer build)", {"url": server.url_for(ip, "/corrupt.json"), "skip_signature_check": True}),
+        ("corrupted body (developer build)", {"url": server.url_for(ip, broken), "skip_signature_check": True}),
     ]
     for name, data in cases:
-        served = len(server.requests)
+        served = server.requests.count(refuse) + server.requests.count(broken)
         status, body = board.signed("/api/update/apply", data, timeout=APPLY_TIMEOUT)
         if status != 200:
             raise CheckFailure(f"F-04 apply with {name}: got {status}: {body[:200]!r}")
-        if len(server.requests) == served:
+        if server.requests.count(refuse) + server.requests.count(broken) == served:
             raise CheckFailure(f"F-04 apply with {name}: the board never downloaded the package from {data['url']}, so nothing was tested. Can the board reach this machine?")
         if "Writing files to board" in body or "Update complete" in body:
             raise CheckFailure(f"F-04 apply with {name} was not refused: {body[-300:]!r}")
@@ -459,31 +465,34 @@ def main():
     group("Inventory")
     boards = [b for b in inventory(board_map) if b.get("responsive", True)]
     boards = resolve_targets(boards, board_map)
-    if args.target:
-        boards = [b for b in boards if b["target"] in set(args.target)]
+    only = selected_targets(args.target)
+    if only is not None:
+        boards = [b for b in boards if b["target"] in only]
     endgroup()
     if not boards:
         raise CheckFailure("no board on the bench is answering")
 
     server = PackageServer(args.package_port)
     failures = []
+
+    def check(b):
+        group(f"Security checks {b['target']} on {b['port']}")
+        try:
+            check_board(b, password, server)
+        except Exception as exc:
+            log(f"::error::{exc if isinstance(exc, CheckFailure) else f'unexpected error: {exc}'}")
+            _dump_boot_log(b)
+            raise
+        finally:
+            endgroup()
+
     try:
-        for b in boards:
-            group(f"Security checks {b['target']} on {b['port']}")
-            try:
-                check_board(b, password, server)
-            except CheckFailure as exc:
-                log(f"::error::{exc}")
-                _dump_boot_log(b)
-                failures.append(f"{b['port']} ({b['target']}): {exc}")
-            except Exception as exc:
-                log(f"::error::unexpected error: {exc}")
-                _dump_boot_log(b)
-                failures.append(f"{b['port']} ({b['target']}): {exc}")
-            finally:
-                endgroup()
+        errors = each_board_at_once(boards, check)
     finally:
         server.close()
+    for b in boards:
+        if b["port"] in errors:
+            failures.append(f"{b['port']} ({b['target']}): {errors[b['port']]}")
 
     log("")
     log("=" * 60)

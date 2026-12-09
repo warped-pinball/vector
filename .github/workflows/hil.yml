@@ -1,14 +1,24 @@
 name: HIL
 
-# Flashes every board on the bench Pi with this PR's firmware and boots it
-# against every game config. Recovery first, then flash + health check, then
-# the config matrix (dev/hil/DESIGN.md §7).
+# Flashes the bench boards with this change's firmware and checks them:
+# recovery first, then flash + health check, the security checks, and booting
+# game configs (dev/hil/DESIGN.md §7).
 #
-# A plain pull_request workflow, so the result is this PR's own "HIL / Bench"
-# check. Nothing touches the Pi until a person presses run: every push to a
-# PR that is ready for review (drafts are skipped) queues a run that waits on
+# How much runs depends on the change (dev/hil/plan.py, the Plan job):
+#   pull request   lite: only the boards whose firmware the change reaches,
+#                  and on each the configs the change touched plus one config
+#                  of every shape. A change that reaches no firmware and no
+#                  harness skips the bench altogether.
+#   push to main   full: every config on every board, so main is known good
+#                  before a release is cut from it.
+#   Run workflow   full by default, on any branch; lite on request.
+#
+# A pull request's result is its own "HIL / Bench" check. Nothing touches the
+# bench until a person presses run: every push to a PR that is ready for
+# review (drafts are skipped) and needs the bench queues a run that waits on
 # the `hardware-lab` environment, and a maintainer starts it with "Review
-# deployments" on the run page. Waiting costs no runner time.
+# deployments" on the run page. Waiting costs no runner time. Pushes to main
+# and manual runs are already a maintainer's doing and do not wait.
 #
 # A pull_request run executes the PR's own copy of this file and dev/hil/**,
 # so read a fork PR's diff, .github/ and dev/hil/ especially, before
@@ -20,8 +30,16 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 
+  push:
+    branches: [main]
+
   workflow_dispatch:
     inputs:
+      depth:
+        description: "full = every config on every board; lite = what a pull request gets"
+        type: choice
+        options: [full, lite]
+        default: full
       stages:
         description: "Which stages to run: all, recover, flash-check, security, config-matrix"
         type: string
@@ -58,13 +76,49 @@ env:
   PICKUP_TIMEOUT_MINUTES: 15
 
 jobs:
+  # Works out what this change needs from the bench, on a GitHub-hosted
+  # runner, before anyone is asked to approve anything.
+  plan:
+    name: Plan
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.plan.outputs.run }}
+      plan: ${{ steps.plan.outputs.plan }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+          DEPTH: ${{ inputs.depth }}
+        run: |
+          case "$EVENT" in
+            pull_request)
+              python3 dev/hil/plan.py --depth lite --base "origin/$BASE_REF" ;;
+            push)
+              # A first push has no "before" commit to diff against.
+              if git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+                python3 dev/hil/plan.py --depth full --base "$BEFORE"
+              else
+                python3 dev/hil/plan.py --depth full
+              fi ;;
+            *)
+              python3 dev/hil/plan.py --depth "${DEPTH:-full}" ;;
+          esac
+
   # The "press run" button. `hardware-lab` has required reviewers (repo
   # Settings > Environments), so this sits as "Waiting" until a maintainer
-  # approves it from the run page. workflow_dispatch is already a person
-  # pressing run, so it skips this.
+  # approves it from the run page. A manual run or a push to main is already
+  # a maintainer's doing, so those skip this.
   approve:
     name: Approve bench run
-    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    needs: plan
+    if: github.event_name == 'pull_request' && needs.plan.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: hardware-lab
@@ -73,15 +127,19 @@ jobs:
 
   bench:
     name: Bench
-    needs: approve
+    needs: [plan, approve]
     if: >-
-      !cancelled() &&
+      !cancelled() && needs.plan.outputs.run == 'true' &&
       (needs.approve.result == 'success' ||
-       (github.event_name == 'workflow_dispatch' && needs.approve.result == 'skipped'))
+       (github.event_name != 'pull_request' && needs.approve.result == 'skipped'))
     runs-on: [self-hosted, vector-hil]
 
-    # A healthy run is about 50 minutes; this only catches a wedged one.
+    # A lite run is under ten minutes and a full one about half an hour; this
+    # only catches a wedged one.
     timeout-minutes: 90
+
+    env:
+      HIL_PLAN: ${{ needs.plan.outputs.plan }}
 
     steps:
       # Shallow: a full-history fetch is the step that hung on the Zero 2 W.
@@ -191,11 +249,11 @@ jobs:
   # run is just waiting its turn.
   pickup-watchdog:
     name: Bench pickup watchdog
-    needs: approve
+    needs: [plan, approve]
     if: >-
-      !cancelled() &&
+      !cancelled() && needs.plan.outputs.run == 'true' &&
       (needs.approve.result == 'success' ||
-       (github.event_name == 'workflow_dispatch' && needs.approve.result == 'skipped'))
+       (github.event_name != 'pull_request' && needs.approve.result == 'skipped'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

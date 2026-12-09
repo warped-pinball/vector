@@ -54,6 +54,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import bench  # noqa: E402
+import plan  # noqa: E402
 import trench_coat  # noqa: E402
 from api_checks import check_switch_diagnostics  # noqa: E402
 from bench import (  # noqa: E402
@@ -171,6 +172,12 @@ def order_configs(names, first):
     return lead + [name for name in names if name not in lead]
 
 
+def planned_configs(target):
+    """The configs the run's plan lists for this target, or None for all."""
+    planned = plan.load_plan()
+    return planned["targets"].get(target) if planned else None
+
+
 def select_configs(target, args):
     configs = source_configs(target)
     names = list(configs)
@@ -181,6 +188,8 @@ def select_configs(target, args):
         if unknown:
             raise CheckFailure(f"unknown config(s) for {target}: {', '.join(unknown)}")
         names = requested
+    elif planned_configs(target) is not None:
+        names = [name for name in planned_configs(target) if name in configs]
     elif args.changed_since:
         names = order_configs(names, changed_configs(target, args.changed_since))
 
@@ -771,14 +780,14 @@ def main():
     # Only when the run is meant to cover the bench: --target says the caller
     # asked for one board on purpose, and failing that for incompleteness
     # would be answering a question nobody asked.
-    missing_targets = [] if args.target else bench.check_bench_complete(boards)
+    missing_targets = [] if args.target else bench.check_bench_complete(boards, bench.selected_targets())
     endgroup()
 
-    if args.target:
-        wanted = set(args.target)
+    wanted = bench.selected_targets(args.target)
+    if wanted is not None:
         boards = [b for b in boards if b["target"] in wanted]
         if not boards:
-            raise CheckFailure(f"no attached board matches --target {', '.join(sorted(wanted))}")
+            raise CheckFailure(f"no attached board matches {', '.join(sorted(wanted))}")
 
     if not args.skip_flash:
         # Building touches no hardware, so it all happens up front. Flashing

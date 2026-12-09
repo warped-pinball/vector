@@ -56,6 +56,8 @@ from bench import (  # noqa: E402
     board_map_instructions,
     build,
     check_bench_complete,
+    each_board_at_once,
+    selected_targets,
     endgroup,
     ensure_tools_on_path,
     flash_boards,
@@ -342,6 +344,7 @@ def write_step_summary(boards, failures, missing):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--target", action="append", help="only flash and check boards for this target (repeatable); default: the run's plan, else every board")
     parser.add_argument("--skip-http", action="store_true", help="USB checks only; do not exercise the network stack")
     parser.add_argument("--skip-flash", action="store_true", help="health-check what is already on the boards")
     parser.add_argument("--inventory-only", action="store_true", help="print each board's chip id and stop - use this to build VECTOR_HIL_BOARD_MAP")
@@ -383,7 +386,11 @@ def main():
     boards = resolve_targets(boards, board_map)
     for b in boards:
         log(f"  {b['port']}  ->  {b['target']}")
-    missing = check_bench_complete(boards)
+    only = selected_targets(args.target)
+    missing = check_bench_complete(boards, only)
+    if only is not None:
+        boards = [b for b in boards if b["target"] in only]
+        log(f"this run is for: {', '.join(sorted(only))}")
     endgroup()
 
     if missing:
@@ -405,9 +412,8 @@ def main():
         endgroup()
 
     recovered_crashes = []
-    for b in boards:
-        if b.get("skip"):
-            continue
+
+    def health_check(b):
         group(f"Health check {b['target']} on {b['port']}")
         try:
             # Set by flash_boards, and absent under --skip-flash: a board we
@@ -437,14 +443,10 @@ def main():
             else:
                 health_check_http(b)
                 log("    HTTP API OK")
-        except CheckFailure as exc:
-            log(f"::error::{exc}")
-            _dump_boot_log(b)
-            failures.append(f"{b['port']} ({b['target']}): {exc}")
         except Exception as exc:
-            log(f"::error::unexpected error: {exc}")
+            log(f"::error::{exc if isinstance(exc, CheckFailure) else f'unexpected error: {exc}'}")
             _dump_boot_log(b)
-            failures.append(f"{b['port']} ({b['target']}): {exc}")
+            raise
         finally:
             client = b.get("client")
             if client:
@@ -453,6 +455,11 @@ def main():
                 except Exception:
                     pass
             endgroup()
+
+    errors = each_board_at_once([b for b in boards if not b.get("skip")], health_check)
+    for b in boards:
+        if b["port"] in errors:
+            failures.append(f"{b['port']} ({b['target']}): {errors[b['port']]}")
 
     if recovered_crashes:
         log("")

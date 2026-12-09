@@ -23,6 +23,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -30,6 +31,9 @@ from types import SimpleNamespace
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "dev"))
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import plan  # noqa: E402
 import serial  # noqa: E402  (ships with mpremote)
 from usb_coms_demo import UsbApiClient  # noqa: E402,F401  (re-exported by this module)
 
@@ -111,8 +115,21 @@ class BootCrash(CheckFailure):
         self.transcript = transcript or []
 
 
+# Output goes through _emit so that work running on several boards at once
+# (each_board_at_once) can keep each board's lines together.
+_output = threading.local()
+
+
+def _emit(text):
+    buffer = getattr(_output, "buffer", None)
+    if buffer is None:
+        print(text, flush=True)
+    else:
+        buffer.append(text)
+
+
 def log(msg):
-    print(msg, flush=True)
+    _emit(msg)
 
 
 def _append_summary(line):
@@ -166,24 +183,64 @@ def as_block(text):
 
 
 _TIMINGS = []
-_group = None
 
 
 def group(title):
-    global _group
-    _group = (title, time.monotonic())
-    print(f"::group::{title}", flush=True)
+    _output.group = (title, time.monotonic())
+    _emit(f"::group::{title}")
 
 
 def endgroup():
-    global _group
-    if _group:
-        title, started = _group
+    current = getattr(_output, "group", None)
+    if current:
+        title, started = current
         elapsed = time.monotonic() - started
         _TIMINGS.append((title, elapsed))
-        print(f"  [{elapsed:.1f}s]", flush=True)
-        _group = None
-    print("::endgroup::", flush=True)
+        _emit(f"  [{elapsed:.1f}s]")
+        _output.group = None
+    _emit("::endgroup::")
+
+
+def each_board_at_once(boards, work):
+    """Run work(board) for every board at the same time, one thread each.
+
+    The boards are independent devices and nearly all of a check is waiting
+    on one of them, so a stage costs what its slowest board costs instead of
+    the sum. Each board's log is held back and printed in one piece when that
+    board finishes. Returns {port: exception} for the boards whose work
+    raised; the caller decides what a failure means.
+
+    Threads, so `work` must not use time_limit (SIGALRM reaches only the main
+    thread). The config matrix needs it and runs a process per board instead.
+    """
+    if len(boards) < 2:
+        errors = {}
+        for board in boards:
+            try:
+                work(board)
+            except Exception as exc:  # noqa: BLE001 - reported per board by the caller
+                errors[board["port"]] = exc
+        return errors
+
+    def run(board):
+        _output.buffer = []
+        try:
+            work(board)
+            return None, _output.buffer
+        except Exception as exc:  # noqa: BLE001 - reported per board by the caller
+            return exc, _output.buffer
+
+    errors = {}
+    log(f"checking {len(boards)} boards at once: {', '.join(b['target'] for b in boards)}. Each board's log follows when it finishes.")
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(boards)) as pool:
+        futures = {pool.submit(run, board): board for board in boards}
+        for future in concurrent.futures.as_completed(futures):
+            error, lines = future.result()
+            if lines:
+                print("\n".join(lines), flush=True)
+            if error is not None:
+                errors[futures[future]["port"]] = error
+    return errors
 
 
 # --------------------------------------------------------------------------
@@ -843,7 +900,7 @@ def resolve_targets(boards, board_map):
 # worse than not running: it is a check that has stopped checking. Overridable
 # for a bench that has genuinely lost a board - deliberately, by whoever runs
 # it, and visibly in the log.
-REQUIRED_TARGETS = ("sys11", "wpc", "data_east", "classic")
+REQUIRED_TARGETS = plan.REQUIRED_TARGETS
 
 
 def required_targets():
@@ -853,17 +910,32 @@ def required_targets():
     return [target.strip() for target in raw.split(",") if target.strip()]
 
 
-def check_bench_complete(boards):
+def selected_targets(cli_targets=None):
+    """The targets this run is for, or None for the whole bench.
+
+    --target on the command line wins; otherwise the plan the workflow made
+    from what the change touched (plan.py); otherwise everything.
+    """
+    if cli_targets:
+        return set(cli_targets)
+    planned = plan.load_plan()
+    return set(planned["targets"]) if planned else None
+
+
+def check_bench_complete(boards, only=None):
     """Which required systems are not on the bench, reported where it shows.
+
+    `only` narrows that to the targets this run is for: a run that is not
+    going to touch a board has no result to lose by its absence.
 
     Returns the missing targets rather than raising: the boards that *are*
     here still have checks worth running, and a run is expensive. The caller
     keeps the result and fails the run at the end - green on three boards out
     of four is the outcome this exists to prevent.
     """
-    wanted = required_targets()
+    wanted = [target for target in required_targets() if only is None or target in only]
     if not wanted:
-        log("no required targets set - running whatever is attached")
+        log("no required targets for this run - running whatever is attached")
         return []
     present = {b.get("target") for b in boards}
     missing = [target for target in wanted if target not in present]

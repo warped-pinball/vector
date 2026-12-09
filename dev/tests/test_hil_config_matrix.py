@@ -1349,3 +1349,38 @@ def test_a_board_process_that_dies_is_reported_not_lost(monkeypatch, tmp_path):
     for _board, passed, failures in results:
         assert passed == []
         assert "exit code 3" in failures[0][1]
+
+
+def test_the_runs_plan_picks_the_configs_and_the_boards(fake_repo, monkeypatch):
+    monkeypatch.setenv("HIL_PLAN", json.dumps({"run": True, "depth": "lite", "reason": "", "targets": {"wpc": ["Taxi_L4", "NotInTheBuild"]}}))
+
+    names, _configs = cm.select_configs("wpc", Namespace(configs=None, changed_since=None, limit=None))
+
+    assert names == ["Taxi_L4"]
+    assert bench.selected_targets() == {"wpc"}
+    assert bench.selected_targets(["sys11"]) == {"sys11"}
+
+
+def test_a_run_for_one_board_does_not_fail_on_another_being_absent(monkeypatch):
+    monkeypatch.delenv("VECTOR_HIL_REQUIRED_TARGETS", raising=False)
+    boards = [{"target": "wpc", "port": "/dev/ttyACM0"}]
+
+    assert bench.check_bench_complete(boards, {"wpc"}) == []
+    assert "sys11" in bench.check_bench_complete(boards, None)
+
+
+def test_boards_checked_at_once_keep_their_logs_apart(capsys):
+    def work(board):
+        bench.group(f"check {board['target']}")
+        bench.log(f"line from {board['target']}")
+        time.sleep(0.05 if board["target"] == "wpc" else 0)
+        bench.endgroup()
+        if board["target"] == "sys11":
+            raise bench.CheckFailure("sys11 is broken")
+
+    boards = [{"target": "wpc", "port": "a"}, {"target": "sys11", "port": "b"}]
+    errors = bench.each_board_at_once(boards, work)
+
+    out = capsys.readouterr().out
+    assert list(errors) == ["b"]
+    assert out.index("::group::check sys11") < out.index("line from sys11") < out.index("::group::check wpc") < out.index("line from wpc")
