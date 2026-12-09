@@ -1,6 +1,7 @@
 """What a HIL run covers, decided from the files a change touched."""
 
 import json
+import types
 import sys
 from pathlib import Path
 
@@ -92,3 +93,19 @@ def test_load_plan_reads_what_the_workflow_handed_over(monkeypatch):
 
     monkeypatch.setenv("HIL_PLAN", json.dumps({"run": False, "depth": "lite", "reason": "", "targets": {}}))
     assert plan.load_plan() is None
+
+
+def test_a_bare_version_bump_is_not_a_change_to_plan_around(monkeypatch):
+    diffs = {
+        "src/common/SharedState.py": '--- a/x\n+++ b/x\n@@ -1 +1 @@\n-VectorVersion = "2.0.8"\n+VectorVersion = "2.0.9"\n',
+        "src/wpc/systemConfig.py": '@@ -3 +3,2 @@\n-SystemVersion = "2.0.6"\n+SystemVersion = "2.0.7"\n+updatesURL = "http://elsewhere"\n',
+    }
+
+    def fake_run(command, **_kwargs):
+        if "--name-only" in command:
+            return types.SimpleNamespace(returncode=0, stdout="src/common/SharedState.py\nsrc/wpc/systemConfig.py\nsrc/wpc/config/AddamsFam_H2.json\n", stderr="")
+        return types.SimpleNamespace(returncode=0, stdout=diffs[command[-1]], stderr="")
+
+    monkeypatch.setattr(plan.subprocess, "run", fake_run)
+
+    assert plan.changed_since("origin/main") == ["src/wpc/systemConfig.py", "src/wpc/config/AddamsFam_H2.json"]

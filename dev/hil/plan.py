@@ -31,6 +31,7 @@ same path through the firmware, and the full run follows on main.
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -149,13 +150,38 @@ def make_plan(changed_files, depth, targets=REQUIRED_TARGETS):
     return {"run": True, "depth": depth, "reason": reason, "targets": plan}
 
 
+# The version guard bumps these on every pull request that touches src/, so
+# a change to nothing but the version line is not a change to plan around:
+# src/common/SharedState.py would otherwise send every pull request to every
+# board.
+VERSION_FILES = ("src/common/SharedState.py",)
+VERSION_LINE = re.compile(r"^[+-]\s*(VectorVersion|SystemVersion)\s*=")
+
+
+def is_version_file(path):
+    return path in VERSION_FILES or (path.startswith("src/") and path.endswith("/systemConfig.py"))
+
+
+def only_version_bumped(base, path):
+    """Whether `path` differs from `base` in nothing but its version line."""
+    result = subprocess.run(["git", "diff", "-U0", f"{base}...HEAD", "--", path], cwd=REPO_ROOT, capture_output=True, text=True)
+    if result.returncode != 0:
+        return False
+    lines = [line for line in result.stdout.splitlines() if line[:1] in "+-" and not line.startswith(("+++", "---"))]
+    return bool(lines) and all(VERSION_LINE.match(line) for line in lines)
+
+
 def changed_since(base):
-    """Files changed between the merge base with `base` and HEAD, or None."""
+    """Files changed between the merge base with `base` and HEAD, or None.
+
+    Files whose only change is a version bump are left out.
+    """
     result = subprocess.run(["git", "diff", "--name-only", f"{base}...HEAD"], cwd=REPO_ROOT, capture_output=True, text=True)
     if result.returncode != 0:
         print(f"::warning::could not diff against {base} ({result.stderr.strip()}); planning as if everything changed", file=sys.stderr)
         return None
-    return [line for line in result.stdout.splitlines() if line]
+    files = [line for line in result.stdout.splitlines() if line]
+    return [f for f in files if not (is_version_file(f) and only_version_bumped(base, f))]
 
 
 def load_plan():
