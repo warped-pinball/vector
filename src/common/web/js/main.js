@@ -751,8 +751,9 @@ window.set_game_name = set_game_name;
 // refresh the peer dropdown every minute
 setInterval(set_game_name, 60000);
 
-// Header clock. The board keeps UTC, so read it once, keep the offset from
-// this browser's clock and show it in the viewer's own time zone.
+// Board clock, in the footer and on the admin page. The board keeps UTC, so
+// read it once, keep the offset from this browser's clock and show it in the
+// viewer's own time zone.
 let clockOffsetMs = null;
 
 async function syncClock() {
@@ -771,19 +772,45 @@ async function syncClock() {
 }
 
 function showClock() {
+  const now = new Date(Date.now() + clockOffsetMs);
+  const unset = clockOffsetMs === null;
   const clock = document.getElementById("clock");
-  if (!clock) return;
-  clock.innerText =
-    clockOffsetMs === null
+  if (clock) {
+    clock.innerText = unset
       ? "Clock not set"
-      : new Date(Date.now() + clockOffsetMs).toLocaleString([], {
-          weekday: "short",
-          month: "short",
-          day: "numeric",
-          year: "numeric",
-          hour: "numeric",
-          minute: "2-digit",
-        });
+      : now
+          .toLocaleString([], {
+            month: "numeric",
+            day: "numeric",
+            year: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+            hourCycle: "h23",
+          })
+          .replace(",", "");
+  }
+  const adminClock = document.getElementById("admin-clock");
+  if (adminClock) {
+    adminClock.innerText = unset
+      ? "Clock not set"
+      : now
+          .toLocaleString([], {
+            weekday: "long",
+            month: "long",
+            day: "numeric",
+            year: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+            hourCycle: "h23",
+            timeZoneName: "short",
+          })
+          .replace(" at ", " ");
+    document.getElementById("admin-clock-utc").innerText = unset
+      ? ""
+      : "The board keeps UTC: " +
+        now.toISOString().slice(0, 19).replace("T", " ");
+  }
 }
 
 window.syncClock = syncClock;
