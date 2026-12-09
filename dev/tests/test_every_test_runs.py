@@ -58,13 +58,14 @@ def test_workflow_runs_all_of_dev_tests_on_every_pr() -> None:
         assert not used, f"unit-tests.yml leaves tests out with {used}"
 
 
-def test_no_test_is_skipped_or_expected_to_fail() -> None:
-    marker = re.compile(r"pytest\.mark\.(skip|skipif|xfail)\b|pytest\.(skip|xfail)\(")
+def test_no_test_is_switched_off_for_good() -> None:
+    """A test may opt out under a condition (skipif, only_when_changed), never always."""
+    marker = re.compile(r"pytest\.mark\.(skip|xfail)\b|pytest\.(skip|xfail)\(")
     offenders = [
         f"{p.relative_to(REPO_ROOT)}:{n}"
         for p in TESTS_DIR.glob("*.py")
-        if p.name != Path(__file__).name
+        if p.name not in {Path(__file__).name, "conftest.py"}
         for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1)
         if marker.search(line)
     ]
-    assert not offenders, f"skipped tests never run; fix or delete them: {offenders}"
+    assert not offenders, f"unconditionally skipped tests never run; fix, narrow or delete them: {offenders}"

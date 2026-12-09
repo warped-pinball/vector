@@ -5,7 +5,8 @@ name: Unit tests
 # (for example what the web server does when a client drops mid update).
 #
 # It runs on every PR, with nothing deselected. dev/tests/test_every_test_runs.py
-# fails if that changes or a test file lands outside dev/tests.
+# fails if that changes or a test file lands outside dev/tests. A test narrows
+# itself with @pytest.mark.only_when_changed or skipif (see dev/tests/conftest.py).
 on:
   pull_request:
 
@@ -20,6 +21,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # only_when_changed (dev/tests/conftest.py) diffs against the base.
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
@@ -32,4 +36,6 @@ jobs:
           pip install -r dev/requirements.txt pytest
 
       - name: Run dev/tests
-        run: python -m pytest dev/tests -q
+        env:
+          VECTOR_TESTS_BASE_REF: origin/${{ github.base_ref }}
+        run: python -m pytest dev/tests -q -rs
