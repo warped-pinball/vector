@@ -216,3 +216,14 @@ def test_without_the_option_a_flash_wipes_and_copies_everything_as_before(tmp_pa
     flash.main()
 
     assert steps == ["wipe", "copy", "restart"]
+
+
+def test_a_board_that_is_mid_reset_is_asked_again_rather_than_wiped(tmp_path, monkeypatch):
+    wanted = build_tree(tmp_path)
+    board = FakeBoard(monkeypatch, wanted)
+    answers = iter([None, None])
+    monkeypatch.setattr(flash, "board_manifest", lambda _port: next(answers, (dict(wanted), set())))
+
+    flash.sync_files_to_pico(tmp_path, "/dev/ttyFAKE")
+
+    assert board.full_copies == 0 and board.copied == []

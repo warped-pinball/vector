@@ -269,7 +269,14 @@ def sync_files_to_pico(build_dir, pico_port):
     file's checksum, copying again whatever does not match.
     """
     wanted = local_manifest(build_dir)
-    on_board = board_manifest(pico_port)
+    # A board that is still coming back from a reset cannot be reached for a
+    # few seconds, and that is not a reason to wipe it: ask again first.
+    for attempt in range(REPL_MAX_RETRIES):
+        on_board = board_manifest(pico_port)
+        if on_board is not None:
+            break
+        print(f"Could not read the board's files. Retrying... ({attempt + 1})")
+        time.sleep(REPL_RETRY_DELAY * 3)
 
     full = on_board is None
     if not full:
