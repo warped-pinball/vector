@@ -490,8 +490,7 @@ def flash_before_matrix(board, workdir):
     group(f"Flash {board['target']} on {board['port']}")
     try:
         config_path = bench.write_bench_config(board["target"], workdir)
-        bench.flash(board["target"], board["port"], workdir / board["target"], config_path)
-        log("flashed")
+        log(bench.flash(board["target"], board["port"], workdir / board["target"], config_path))
     finally:
         endgroup()
 

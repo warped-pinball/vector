@@ -468,7 +468,7 @@ def main():
             log(f"  {crash}")
 
     log("")
-    log("stage timings (build cost on the Zero 2 W is the number to watch):")
+    log("stage timings (boards are checked at the same time, so their rows overlap):")
     for title, elapsed in _TIMINGS:
         log(f"  {elapsed:7.1f}s  {title}")
 

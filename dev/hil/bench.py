@@ -1162,6 +1162,11 @@ def flash(target, port, build_dir, config_path):
         # which board it came from.
         tail = (result.stdout[-2000:] + result.stderr[-2000:]).strip()
         raise CheckFailure(f"flash failed for {target} on {port}:\n      " + "\n      ".join(tail.splitlines()[-20:]))
+    # What the checksum flash did: how many files it copied, any it had to
+    # copy twice, and that the result was verified. Returned, not printed,
+    # for the same reason as above.
+    said = [line.strip() for line in result.stdout.splitlines() if "already match" in line or "do not match the build" in line or line.startswith("Verified:") or "Wipe failed" in line]
+    return "; ".join(said) or "flashed (no checksum report)"
 
 
 def flash_boards(boards, workdir):
@@ -1178,7 +1183,7 @@ def flash_boards(boards, workdir):
     def flash_one(board):
         started = time.monotonic()
         config_path = write_bench_config(board["target"], workdir)
-        flash(board["target"], board["port"], REPO_ROOT / "build" / board["target"], config_path)
+        board["flash_report"] = flash(board["target"], board["port"], REPO_ROOT / "build" / board["target"], config_path)
         # Stamped so a later stage can tell how far into its post-flash boot
         # this board is. dev/flash.py resets at the end, so "flashed" and
         # "busy booting" are the same instant - see wait_out_post_flash_boot.
@@ -1197,7 +1202,7 @@ def flash_boards(boards, workdir):
             except Exception as exc:  # noqa: BLE001 - reported per board, never fatal to the others
                 errors[board["port"]] = f"{type(exc).__name__}: {exc}"
             else:
-                log(f"  ok    {board['port']:16} {board['target']:12} {elapsed:5.1f}s")
+                log(f"  ok    {board['port']:16} {board['target']:12} {elapsed:5.1f}s  {board.get('flash_report', '')}")
 
     for port, error in errors.items():
         log(f"  FAIL  {port}")
