@@ -380,8 +380,43 @@ def reflash(port, target, cache_dir, force=False):
 # --------------------------------------------------------------------------
 
 
+def port_holders(port):
+    """Other processes that have `port` open, as "pid command" strings.
+
+    A board that does not answer because something else is talking to it is
+    busy, not wedged, and the rungs past a drain are not safe on it: a USB
+    reset landing on an RP2350 board in the middle of a boot it was sent by
+    another program hung it so completely that only pulling the plug brought
+    it back. Only processes this user can see into are found, which on the
+    bench is everything that uses the boards.
+    """
+    device = os.path.realpath(port)
+    holders = []
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit() or int(entry.name) == os.getpid():
+            continue
+        try:
+            if any(os.path.realpath(fd) == device for fd in (entry / "fd").iterdir()):
+                command = (entry / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace").strip()
+                holders.append(f"{entry.name} {command[:120]}")
+        except OSError:
+            continue
+    return holders
+
+
 def recover(port, target, args):
     """Escalate until the board answers, or until we run out of ideas."""
+    holders = port_holders(port)
+    if holders:
+        note("")
+        note(f"### {port} is in use by another program" + (f" ({target})" if target else ""))
+        note("")
+        for holder in holders:
+            note(f"- held open by process {holder}")
+        note("- left alone: resetting or power cycling a board that something else is driving can hang it")
+        log(f"::error::{port} is not answering because another program has it open ({'; '.join(holders)}). Nothing was reset. Stop that program and run again.")
+        return None
+
     steps = [("drain the console", lambda: drain(port)), ("reset the USB device", lambda: usb_reset(port))]
     if not args.no_power_cycle:
         steps.append(("power cycle the hub port", lambda: power_cycle(port)))

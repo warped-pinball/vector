@@ -632,14 +632,8 @@ def test_a_port_with_no_by_id_link_is_left_alone(monkeypatch, tmp_path):
 def test_list_ports_skips_non_usb_serial(monkeypatch):
     # An x86 runner's `mpremote devs` also lists the motherboard UARTs with
     # vid:pid 0000:0000; they must never be probed as boards.
-    out = (
-        "/dev/ttyACM0 899fab8c90bfeb9a 2e8a:0005 MicroPython Board in FS mode\n"
-        "/dev/ttyS0 None 0000:0000 None None\n"
-        "/dev/ttyS31 None 0000:0000 None None\n"
-    )
-    monkeypatch.setattr(
-        bench, "mpremote", lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=out, stderr="")
-    )
+    out = "/dev/ttyACM0 899fab8c90bfeb9a 2e8a:0005 MicroPython Board in FS mode\n" "/dev/ttyS0 None 0000:0000 None None\n" "/dev/ttyS31 None 0000:0000 None None\n"
+    monkeypatch.setattr(bench, "mpremote", lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=out, stderr=""))
     monkeypatch.setattr(bench, "stable_port", lambda port: port)
     assert bench.list_ports() == ["/dev/ttyACM0"]
 
@@ -647,10 +641,12 @@ def test_list_ports_skips_non_usb_serial(monkeypatch):
 def test_inventory_waits_for_a_mapped_board_that_is_re_enumerating(monkeypatch):
     # The previous stage's reset leaves a board off serial for a moment; a
     # mapped board must be waited for, not reported missing.
-    listings = iter([
-        [("/dev/ttyACM0", "aaaa")],
-        [("/dev/ttyACM0", "aaaa"), ("/dev/ttyACM1", "bbbb")],
-    ])
+    listings = iter(
+        [
+            [("/dev/ttyACM0", "aaaa")],
+            [("/dev/ttyACM0", "aaaa"), ("/dev/ttyACM1", "bbbb")],
+        ]
+    )
     monkeypatch.setattr(bench, "list_port_serials", lambda: next(listings))
     monkeypatch.setattr(bench.time, "sleep", lambda _s: None)
     ports = bench.settled_ports({"aaaa": "wpc", "bbbb": "classic"})
@@ -663,3 +659,29 @@ def test_settled_ports_gives_up_on_a_board_that_never_appears(monkeypatch):
     monkeypatch.setattr(bench.time, "sleep", lambda _s: None)
     monkeypatch.setattr(bench.time, "monotonic", lambda: next(clock))
     assert bench.settled_ports({"aaaa": "wpc", "bbbb": "classic"}, timeout=20) == ["/dev/ttyACM0"]
+
+
+def test_a_board_another_program_is_using_is_left_alone(monkeypatch, capsys):
+    """Busy is not wedged: no reset, no power cycle, and the log says who."""
+    monkeypatch.setattr(recover, "port_holders", lambda _port: ["4242 python dev/hil/boot_soak.py"])
+    monkeypatch.setattr(recover, "drain", lambda _port: pytest.fail("touched a board that is in use"))
+    monkeypatch.setattr(recover, "usb_reset", lambda _port: pytest.fail("reset a board that is in use"))
+
+    assert recover.recover("/dev/ttyFAKE", "wpc", types.SimpleNamespace(no_power_cycle=False, reflash=True)) is None
+    assert "another program has it open (4242 python dev/hil/boot_soak.py)" in capsys.readouterr().out
+
+
+def test_port_holders_finds_a_process_with_the_port_open(tmp_path):
+    device = tmp_path / "ttyFAKE"
+    device.write_text("")
+    with open(device):
+        # This process is skipped on purpose, so nothing holds it.
+        assert recover.port_holders(str(device)) == []
+    child = subprocess.Popen([sys.executable, "-c", "import sys,time; f=open(sys.argv[1]); print('ready', flush=True); time.sleep(30)", str(device)], stdout=subprocess.PIPE)
+    try:
+        child.stdout.readline()
+        holders = recover.port_holders(str(device))
+    finally:
+        child.kill()
+        child.wait()
+    assert len(holders) == 1 and holders[0].startswith(f"{child.pid} ")
