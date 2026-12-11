@@ -28,8 +28,8 @@ if "usb_coms_demo" not in sys.modules:
 
 sys.path.insert(0, str(REPO_ROOT / "dev" / "hil"))
 
-import bench  # noqa: E402
 import api_checks  # noqa: E402
+import bench  # noqa: E402
 import flash_and_check as fac  # noqa: E402
 
 
