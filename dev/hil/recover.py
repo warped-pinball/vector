@@ -20,14 +20,14 @@ So this escalates, cheapest first, re-testing after each step:
 
   1. drain      - read whatever the board has queued and send Ctrl-C. If it is
                   blocked writing to a full CDC buffer, reading is the remedy.
-  2. usb reset  - ask the kernel to re-enumerate the device (USBDEVFS_RESET).
-                  Resets the host side of the link and TinyUSB's endpoint
-                  state, which can free a write that is stuck on a buffer the
-                  host was not draining.
-  3. power      - cut and restore power to the board's hub port with uhubctl.
+  2. power      - cut and restore power to the board's hub port with uhubctl.
                   The board is USB bus powered (Trench-Coat-Install-Guide.md),
                   so this is a real power cycle, not a signal. Needs a hub that
                   supports per-port power switching.
+  3. usb reset  - ask the kernel to re-enumerate the device (USBDEVFS_RESET).
+                  Only when the power cycle could not be tried: a reset that
+                  landed on an RP2350 board mid boot hung it until somebody
+                  pulled the plug, and a power cycle does everything it does.
   4. reflash    - hand the board to TrenchCoat, the team's own tool for
                   recovering a board without the BOOTSEL button. It resets into
                   the ROM bootloader, wipes the whole flash with nuke.uf2, then
@@ -38,12 +38,20 @@ Only step 4 needs anything from outside the repo: a checkout of
 warped-pinball/trench-coat, pinned by commit. dev/hil/trench_coat.py drives
 it - the sequence is not reimplemented here.
 
-If all four fail, the board needs a person: hold BOOTSEL while replugging it.
+A board can also hang so hard that it drops off USB altogether, and then it
+has no serial port for any of those steps to be aimed at. So every healthy
+board's hub socket is written down (HUB_PORTS_FILE) each time this runs, and a
+mapped board that is not on USB at all gets its remembered socket power cycled
+before anything else.
+
+If all of that fails, the board needs a person: hold BOOTSEL while replugging it.
 """
 
 import argparse
 import fcntl
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -89,6 +97,8 @@ SETTLE_SECONDS = 5
 # and still short of the workflow's own timeout, so the run always gets to
 # print its summary.
 STEP_TIMEOUT = 600
+
+USB_RESET_STEP = "reset the USB device"
 
 
 def responsive(port, timeout=PROBE_TIMEOUT):
@@ -138,6 +148,7 @@ def survey(board_map):
             chip_id = None
         if chip_id in board_map:
             claimed.add(board_map[chip_id])
+            remember_hub_port(chip_id, port)
         note(f"{port:16} {'ok':14} {chip_id or '?'}")
 
         # Probing a board means interrupting it, which leaves it sitting at a
@@ -296,23 +307,62 @@ def hub_location(port):
     return None
 
 
-def power_cycle(port, off_seconds=3):
-    """Cut and restore power to the board's hub port.
+# Where each board was last seen plugged in, as {chip id: [hub, port number]}.
+# Outside the checkout on purpose: actions/checkout cleans the workspace, and
+# this has to outlive the run that wrote it.
+HUB_PORTS_FILE = Path(os.environ.get("VECTOR_HIL_STATE_DIR") or Path.home() / ".cache" / "vector-hil") / "hub_ports.json"
 
-    The board is powered off the USB cable, so this is the real thing - a cold
-    boot, with no dependence on the firmware being alive to cooperate. Needs a
-    hub with per-port power switching; plenty do not have it, which is why this
-    reports rather than fails.
+POWER_OFF_SECONDS = 5
+REVIVE_TIMEOUT = 30
+
+
+def load_hub_ports():
+    try:
+        return json.loads(HUB_PORTS_FILE.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def remember_hub_port(chip_id, port):
+    """Write down which hub socket a healthy board is in.
+
+    A board that has dropped off USB has no tty to find its socket from, which
+    is exactly when the socket is needed. A socket has one board in it, so
+    whoever was remembered there before has moved and is forgotten.
     """
+    location = hub_location(port)
+    if location is None:
+        return
+    known = load_hub_ports()
+    if known.get(chip_id) == list(location):
+        return
+    known = {chip: where for chip, where in known.items() if where != list(location)}
+    known[chip_id] = list(location)
+    try:
+        HUB_PORTS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        HUB_PORTS_FILE.write_text(json.dumps(known, indent=2, sort_keys=True) + "\n")
+    except OSError as exc:
+        log(f"    could not save {HUB_PORTS_FILE}: {exc}")
+
+
+def switchable_hubs():
+    """(hub locations uhubctl can switch per port, what it said when there are none)."""
+    if not shutil.which("uhubctl"):
+        return [], "uhubctl is not installed - `sudo apt install uhubctl`"
+    try:
+        result = subprocess.run(["uhubctl"], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return [], f"uhubctl did not run: {exc}"
+    hubs = re.findall(r"hub (\S+) \[[^\]]*\bppps\b[^\]]*\]", result.stdout)
+    detail = (result.stderr or result.stdout).strip().splitlines()
+    return hubs, detail[0] if detail else "uhubctl listed no hubs"
+
+
+def power_cycle_socket(hub, portnum, off_seconds=POWER_OFF_SECONDS):
+    """Cut and restore power to one hub socket. True when both halves ran."""
     if not shutil.which("uhubctl"):
         log("    uhubctl is not installed - skipping the power cycle (sudo apt install uhubctl)")
         return False
-
-    location = hub_location(port)
-    if location is None:
-        log(f"    could not work out which hub port {port} is on")
-        return False
-    hub, portnum = location
 
     log(f"    power cycling hub {hub} port {portnum}")
     for action in ("off", "on"):
@@ -322,10 +372,77 @@ def power_cycle(port, off_seconds=3):
             log(f"    uhubctl {action} failed: {detail}")
             if "No compatible" in detail or "not support" in detail:
                 log("    this hub cannot switch port power - a smart hub is the only way to make this step work")
+            if "permission" in detail.lower():
+                log("    the runner user may not switch hub ports - see the udev rule in RUNNER_SETUP.md")
             return False
         if action == "off":
             time.sleep(off_seconds)
     return True
+
+
+def power_cycle(port):
+    """Cut and restore power to the board's hub port.
+
+    The board is powered off the USB cable, so this is the real thing - a cold
+    boot, with no dependence on the firmware being alive to cooperate. Needs a
+    hub with per-port power switching; plenty do not have it, which is why this
+    reports rather than fails.
+    """
+    location = hub_location(port)
+    if location is None:
+        log(f"    could not work out which hub port {port} is on")
+        return False
+    if not power_cycle_socket(*location):
+        return False
+    try:
+        bench.wait_for_port(port)
+    except CheckFailure as exc:
+        log(f"    {exc}")
+    return True
+
+
+def revive_missing(board_map):
+    """Power cycle the socket of every mapped board that is not on USB at all.
+
+    Returns ([targets brought back], [targets still missing]). A socket that
+    has something in it is never switched: the board it was remembered for is
+    missing, so whatever is there now is a different one.
+    """
+    present = {serial.lower() for _, serial in bench.list_port_serials()}
+    present |= {(b["chip_id"] or "").lower() for b in bench.bootsel_boards()}
+    missing = {chip: target for chip, target in board_map.items() if chip.lower() not in present}
+    if not missing:
+        return [], []
+
+    known = load_hub_ports()
+    back, gone = [], []
+    for chip, target in sorted(missing.items(), key=lambda item: item[1]):
+        note("")
+        note(f"### {target} ({chip}) is not on USB")
+        note("")
+        if chip not in known:
+            note("- no socket remembered for it, so there is nothing to power cycle")
+            gone.append(target)
+            continue
+        hub, portnum = known[chip]
+        if (bench.USB_DEVICES / f"{hub}.{portnum}").exists():
+            note(f"- its last socket, hub {hub} port {portnum}, has another device in it now - left alone")
+            gone.append(target)
+            continue
+        if not power_cycle_socket(hub, portnum):
+            note(f"- could not power cycle hub {hub} port {portnum}")
+            gone.append(target)
+            continue
+        deadline = time.monotonic() + REVIVE_TIMEOUT
+        while time.monotonic() < deadline and chip.lower() not in {serial.lower() for _, serial in bench.list_port_serials()}:
+            time.sleep(1)
+        if chip.lower() in {serial.lower() for _, serial in bench.list_port_serials()}:
+            note(f"- **{target}: back on USB after power cycling hub {hub} port {portnum}**")
+            back.append(target)
+        else:
+            note(f"- power cycled hub {hub} port {portnum} - still not on USB")
+            gone.append(target)
+    return back, gone
 
 
 # --------------------------------------------------------------------------
@@ -417,9 +534,12 @@ def recover(port, target, args):
         log(f"::error::{port} is not answering because another program has it open ({'; '.join(holders)}). Nothing was reset. Stop that program and run again.")
         return None
 
-    steps = [("drain the console", lambda: drain(port)), ("reset the USB device", lambda: usb_reset(port))]
+    # Power before the USB reset, and the reset only when power could not be
+    # tried: see the module docstring for what the reset did to a busy board.
+    steps = [("drain the console", lambda: drain(port))]
     if not args.no_power_cycle:
         steps.append(("power cycle the hub port", lambda: power_cycle(port)))
+    steps.append((USB_RESET_STEP, lambda: usb_reset(port)))
     if args.reflash:
         if target:
             steps.append(("reflash MicroPython over the ROM bootloader", lambda: reflash(port, target, args.cache_dir, args.force_bootsel)))
@@ -430,7 +550,10 @@ def recover(port, target, args):
     note(f"### Recovering {port}" + (f" ({target})" if target else ""))
     note("")
 
+    power_cycled = False
     for name, step in steps:
+        if name == USB_RESET_STEP and power_cycled:
+            continue
         group(f"{port}: {name}")
         try:
             with time_limit(args.step_timeout, name):
@@ -443,6 +566,7 @@ def recover(port, target, args):
             attempted = False
 
         if attempted:
+            power_cycled = power_cycled or name == "power cycle the hub port"
             time.sleep(SETTLE_SECONDS)
             if responsive(port):
                 note(f"- **{port}: recovered by {name}**")
@@ -485,10 +609,16 @@ def preflight():
     else:
         log(f"  usb reset   no        {node} is not writable - needs a udev rule granting the runner user write access")
 
-    if shutil.which("uhubctl"):
-        log("  power       ok        uhubctl is installed (still needs a hub that switches port power)")
+    hubs, why_not = switchable_hubs()
+    if not hubs:
+        log(f"  power       no        {why_not}")
     else:
-        log("  power       no        uhubctl not installed - `sudo apt install uhubctl`")
+        log(f"  power       ok        uhubctl can switch ports on hub(s) {', '.join(hubs)}")
+        for port in ports:
+            location = hub_location(port)
+            if location is None or location[0] not in hubs:
+                log(f"  {'':11} {'no      '}  {port} is not on one of them, so it cannot be power cycled")
+    log(f"  {'':11} {'':9} {len(load_hub_ports())} board socket(s) remembered in {HUB_PORTS_FILE}")
 
     possible, why = can_complete_a_reflash()
     log(f"  reflash     {'ok      ' if possible else 'no      '}  {why}")
@@ -519,6 +649,18 @@ def main():
     # the one state that is always repairable, because the bootloader is
     # sitting there waiting for a UF2.
     trench_coat.rescue_bootsel(board_map, args.cache_dir)
+
+    if board_map and not args.no_power_cycle and not args.port:
+        group("Boards that are not on USB")
+        back, gone = revive_missing(board_map)
+        if back:
+            # A cold boot needs a moment before the survey interrupts it.
+            time.sleep(SETTLE_SECONDS)
+        if not back and not gone:
+            log("every mapped board is on USB")
+        for target in gone:
+            log(f"::warning::{target} is not on USB and could not be brought back by a power cycle")
+        endgroup()
 
     group("Survey")
     alive, dead, targets = survey(board_map)

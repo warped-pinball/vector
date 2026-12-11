@@ -252,7 +252,7 @@ board then tries to parse its log lines as USB API requests. Use `stty -F /dev/t
 ## Recovering a wedged board
 
 A board can deadlock with its USB device still enumerated and the firmware gone: the port is
-there, `mpremote` opens it, nothing answers. `dev/hil/recover.py` escalates through four
+there, `mpremote` opens it, nothing answers. `dev/hil/recover.py` escalates through its
 rungs and stops as soon as the board replies. Run it from
 the `recover` stage of [`hil.yml`](../../.github/workflows/hil.yml), which runs first on every bench job, or by hand:
 
@@ -261,8 +261,8 @@ cd ~/vector && PATH="$PWD/.venv/bin:$PATH" .venv/bin/python dev/hil/recover.py
 ```
 
 The ladder is also a library, not just a script. Every harness runs the **cheap rungs
-automatically** against a board that stops answering — inventory drains, USB-resets and power
-cycles it, then probes again — so a board that wedges *after* the recover stage no longer costs
+automatically** against a board that stops answering — inventory drains and power cycles it
+(or USB-resets it where power cannot be switched), then probes again — so a board that wedges *after* the recover stage no longer costs
 the rest of the run. The reflash rung is deliberately **not** automatic: it is destructive, and
 it leaves the board running TrenchCoat's bundled firmware rather than the build under test, so a
 matrix that carried on afterwards would be testing the wrong thing and reporting it as if it
@@ -279,15 +279,41 @@ serial device again and the run carries on. A board the map does not cover is le
 its id and the line to add printed to the job summary: there is no way to guess which system's
 firmware it wants, and writing the wrong one is worse than leaving it.
 
+A board can also hang so hard that it drops off USB altogether (the WPC board did on
+2026-12-09, for eleven hours). It then has no serial port for any rung to be aimed at, so
+`recover.py` writes down which hub socket every healthy board is in
+(`~/.cache/vector-hil/hub_ports.json`, or `$VECTOR_HIL_STATE_DIR`), and a mapped board that is
+not on USB at all gets that socket power cycled before the survey. Move a board to another
+socket whenever you like: one healthy run learns the new place. A socket with a different
+device in it is never switched.
+
 It then opens with a report of which rungs this runner can actually use. As measured on the bench
-on 2026-08-28:
+on 2026-12-11:
 
 | rung | state | what it needs |
 |---|---|---|
 | drain the console | works | serial access, which the `dialout` group already gives |
-| reset the USB device | works | write access to `/dev/bus/usb/*` — the udev rule below |
-| power cycle the hub port | **unavailable** | a hub that switches port power; this bench's is `ganged`, so it cannot |
+| power cycle the hub port | works | a hub that switches power per port, and the udev rule below |
+| reset the USB device | fallback only | used when the power cycle could not be tried; write access to `/dev/bus/usb/*` |
 | reflash via TrenchCoat | works | `udisksctl` to mount the drive, or `picotool` when there isn't one |
+
+The boards are USB bus powered, so cutting a hub port is a genuine cold boot. The hub has to
+switch power per port for real: run `uhubctl` and look for `ppps` on the hub's line. The bench
+hub (VIA Labs `2109:2817`, 7 ports) does, and each port was checked by watching a board stop
+answering on WiFi while it was off. Most hubs do not, whatever they report; the ones that do are
+listed at <https://github.com/mvp/uhubctl#compatible-usb-hubs>. This rule lets the runner user
+switch ports without sudo:
+
+```
+# /etc/udev/rules.d/52-usb.rules
+SUBSYSTEM=="usb", DRIVER=="hub|usb", MODE="0664", GROUP="dialout"
+SUBSYSTEM=="usb", DRIVER=="hub|usb", RUN+="/bin/sh -c \"chown -f root:dialout $sys$devpath/*port*/disable || true\"", RUN+="/bin/sh -c \"chmod -f 660 $sys$devpath/*port*/disable || true\""
+```
+
+then `sudo udevadm trigger --attr-match=subsystem=usb`.
+
+The USB reset comes after the power cycle and only when power could not be switched. A reset
+that landed on an RP2350 board in the middle of a boot is what hung the WPC board that night.
 
 `picotool` is the fallback that matters when a board comes back wrong. Copying a UF2 needs the
 board's mass storage to work, and a board power-cycled mid-flash can present a drive nothing
@@ -295,28 +321,6 @@ will mount — one on this bench came back with a DOS partition table where a bo
 should have a bare filesystem. `picotool` speaks the bootrom's own USB protocol and needs no
 drive at all, so `sudo apt install picotool` is worth doing before you need it. It is always
 aimed at a single board by USB bus and address, never at whatever it finds first.
-
-The two unavailable rungs are worth enabling — they are the non-destructive ones, and without
-them a wedged board goes straight from "send it a Ctrl-C" to "wipe its flash". For the USB
-reset, a rule like this grants the runner user write access to the boards' USB nodes:
-
-```
-# /etc/udev/rules.d/60-vector-hil.rules
-SUBSYSTEM=="usb", ATTR{idVendor}=="2e8a", MODE="0660", GROUP="dialout"
-```
-
-then `sudo udevadm control --reload && sudo udevadm trigger`. Note the boards are USB bus
-powered, so a hub with per-port power switching makes the power rung a genuine cold boot —
-the most reliable recovery short of a reflash.
-
-> [!IMPORTANT]
-> As measured, **a badly wedged board cannot be recovered from software on this
-> runner.** The drain reads nothing, the USB reset and power cycle are both
-> unavailable for want of the setup above, and a board too far gone to run one
-> statement cannot be talked into its ROM bootloader either — TrenchCoat's route
-> in goes over the REPL, and the 1200 baud touch fell to `[Errno 110]`. That
-> board needs someone to unplug it and plug it back in. Enabling the two rungs
-> above is what would change that.
 
 The reflash rung hands the board to [TrenchCoat](https://github.com/warped-pinball/trench-coat),
 pinned by commit in `dev/hil/trench_coat.py`, which resets into the ROM bootloader, wipes the
