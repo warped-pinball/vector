@@ -156,9 +156,13 @@ def survey(board_map):
 
 
 def drain(port):
-    """Read whatever is queued until the board goes quiet, then interrupt it."""
-    bench.drain_port(port)
-    return True
+    """Read whatever is queued until the board goes quiet, then interrupt it.
+
+    Returns False for a board that would not take the Ctrl-C: it is deaf, so
+    the ladder moves straight on instead of waiting on it again.
+    """
+    _drained, interrupted = bench.drain_port(port)
+    return interrupted
 
 
 # --------------------------------------------------------------------------
@@ -435,7 +439,7 @@ def recover(port, target, args):
                 return name
             note(f"- {port}: tried {name} - still not answering")
         else:
-            note(f"- {port}: could not attempt {name}")
+            note(f"- {port}: {name} did not get through")
         endgroup()
 
     return None

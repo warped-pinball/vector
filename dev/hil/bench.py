@@ -94,11 +94,18 @@ REPAIR_TIMEOUT = 180
 # flash harness keeps 150s; the matrix runs a tighter one (see
 # config_matrix.MATRIX_BOOT_TIMEOUT) because it pays the timeout per config.
 BOOT_TIMEOUT = 150
+# A reset takes the port away for a second or two. Gone this long, the board
+# has dropped off USB, and waiting out the boot timeout only delays recovery.
+PORT_GONE_SECONDS = 10
 HTTP_TIMEOUT = 10
 
 
 class CheckFailure(Exception):
     pass
+
+
+class BoardGone(CheckFailure):
+    """The board's serial port left USB and stayed away."""
 
 
 class BootCrash(CheckFailure):
@@ -1172,6 +1179,7 @@ def wait_for_server(port, timeout=BOOT_TIMEOUT):
     deadline = started + timeout
     transcript = []
     connection = None
+    gone_since = None
 
     while time.monotonic() < deadline:
         if connection is None:
@@ -1179,7 +1187,14 @@ def wait_for_server(port, timeout=BOOT_TIMEOUT):
                 # The port disappears and re-enumerates across the reset, so a
                 # failure to open here is expected for the first second or two.
                 connection = open_serial(port)
+                gone_since = None
             except Exception:
+                if os.path.exists(port):
+                    gone_since = None
+                elif gone_since is None:
+                    gone_since = time.monotonic()
+                elif time.monotonic() - gone_since > PORT_GONE_SECONDS:
+                    raise BoardGone(f"{port} dropped off USB while it was booting and did not come back in {PORT_GONE_SECONDS}s")
                 time.sleep(1)
                 continue
         try:
@@ -1351,10 +1366,22 @@ def boot_and_watch(port, timeout=BOOT_TIMEOUT, build_dir=None, crashes=None):
     crashes = crashes if crashes is not None else []
     boots = OTHER_CRASH_BOOTS
     attempt = 0
+    revived = False
     while True:
         attempt += 1
         try:
             return wait_for_server(port, timeout=timeout)
+        except BoardGone as gone:
+            if revived:
+                raise
+            revived = True
+            attempt -= 1
+            log(f"::warning::{gone}; running the recovery steps")
+            method = repair_board(port)
+            summary(f"- **{port} dropped off USB mid-run** - " + (f"brought back by: {method}" if method else "recovery did not bring it back"))
+            if not method:
+                raise
+            reset_board(port)
         except BootCrash as crash:
             text = str(crash)
             probe = []
@@ -1691,12 +1718,16 @@ def interrupt_board(connection, port, keys=CTRL_C):
 
 
 def drain_port(port, seconds=DRAIN_SECONDS):
-    """Open a port, read the board's console until it goes quiet, interrupt it."""
+    """Open a port, read the board's console until it goes quiet, interrupt it.
+
+    Returns (bytes drained, whether the board took the Ctrl-C). A board that
+    does not take it is deaf, and only a power cycle helps.
+    """
     try:
         connection = open_serial(port)
     except Exception as exc:
         log(f"    could not reopen {port} to unstick it: {exc}")
-        return 0
+        return 0, False
 
     drained = 0
     interrupted = False
@@ -1716,7 +1747,7 @@ def drain_port(port, seconds=DRAIN_SECONDS):
             pass
 
     log(f"    drained {drained} byte(s) from {port} and {'sent Ctrl-C' if interrupted else 'could not send Ctrl-C'}")
-    return drained
+    return drained, interrupted
 
 
 # --------------------------------------------------------------------------
@@ -1764,6 +1795,14 @@ def prepare_bench(cli_targets=None):
     only = selected_targets(cli_targets)
     missing = check_bench_complete(boards, only)
     if only is not None:
+        # The survey stopped every board's app to ask who it is. The stages
+        # reset the boards they test; the rest are started again here.
+        for b in boards:
+            if b["target"] not in only:
+                try:
+                    _reset(b["port"])
+                except Exception as exc:  # noqa: BLE001 - not this run's board
+                    log(f"::warning::{b['port']} ({b['target']}) is not part of this run and could not be restarted: {exc}")
         boards = [b for b in boards if b["target"] in only]
         log(f"this run is for: {', '.join(sorted(only))}")
     endgroup()

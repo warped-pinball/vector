@@ -828,3 +828,23 @@ def test_a_port_that_vanished_mid_run_is_power_cycled_by_its_remembered_socket(m
 
     assert recover.power_cycle(f"/dev/serial/by-id/usb-MicroPython_Board_in_FS_mode_{WPC}-if00") is True
     assert cycled == [("3-2.3", "4")]
+
+
+def test_a_deaf_board_is_not_probed_again_after_the_drain(monkeypatch, ladder):
+    # A board that will not take Ctrl-C will not answer mpremote either;
+    # asking cost over a minute before the power cycle.
+    asked = []
+    monkeypatch.setattr(recover, "drain", lambda _port: ladder.append("drain") or False)
+    monkeypatch.setattr(recover, "responsive", lambda _port, timeout=None: asked.append(list(ladder)) or True)
+
+    method = recover.recover("/dev/ttyFAKE", "wpc", args())
+
+    assert "power cycle" in method
+    assert asked == [["drain", "power_cycle"]]
+
+
+def test_drain_reports_a_board_that_would_not_take_ctrl_c(monkeypatch):
+    monkeypatch.setattr(bench, "drain_port", lambda _port: (0, False))
+    assert recover.drain("/dev/ttyFAKE") is False
+    monkeypatch.setattr(bench, "drain_port", lambda _port: (12, True))
+    assert recover.drain("/dev/ttyFAKE") is True

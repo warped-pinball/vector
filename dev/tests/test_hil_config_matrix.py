@@ -1211,7 +1211,7 @@ def test_drain_port_interrupts_only_after_it_has_read(monkeypatch):
     monkeypatch.setattr(bench, "open_serial", lambda port, **kw: connection)
     monkeypatch.setattr(bench, "DRAIN_QUIET_SECONDS", 0.05)
 
-    assert bench.drain_port("/dev/ttyFAKE", seconds=5) == len(b"backlog")
+    assert bench.drain_port("/dev/ttyFAKE", seconds=5) == (len(b"backlog"), True)
     assert order[0] == "read"
     assert "write" in order
     assert connection.closed
@@ -1389,3 +1389,69 @@ def test_an_inner_time_limit_hands_the_outer_one_back():
         remaining = signal.alarm(0)
 
     assert 90 <= remaining <= 100
+
+
+def test_a_port_that_left_usb_ends_the_wait_early(monkeypatch):
+    """Not the full boot timeout for a board that lost power."""
+
+    def no_port(_port, **_kw):
+        raise OSError("No such file or directory")
+
+    monkeypatch.setattr(bench, "open_serial", no_port)
+    monkeypatch.setattr(bench, "PORT_GONE_SECONDS", 0.2)
+    real_sleep = time.sleep
+    monkeypatch.setattr(bench.time, "sleep", lambda _s: real_sleep(0.05))
+
+    started = time.monotonic()
+    with pytest.raises(bench.BoardGone, match="dropped off USB"):
+        bench.wait_for_server("/dev/serial/by-id/not-there", timeout=60)
+    assert time.monotonic() - started < 5
+
+
+def test_a_board_that_left_usb_is_recovered_once_and_watched_again(monkeypatch):
+    calls = []
+
+    def boot(_port, timeout=None):
+        calls.append("wait")
+        if calls.count("wait") == 1:
+            raise bench.BoardGone("gone")
+        return "connection", []
+
+    monkeypatch.setattr(bench, "wait_for_server", boot)
+    monkeypatch.setattr(bench, "repair_board", lambda _port: calls.append("repair") or "power cycle the hub port")
+    monkeypatch.setattr(bench, "reset_board", lambda _port: calls.append("reset"))
+    monkeypatch.setattr(bench, "summary", lambda _line: None)
+
+    assert bench.boot_and_watch("/dev/ttyFAKE") == ("connection", [])
+    assert calls == ["wait", "repair", "reset", "wait"]
+
+
+def test_a_board_that_keeps_leaving_usb_fails(monkeypatch):
+    def boot(_port, timeout=None):
+        raise bench.BoardGone("gone")
+
+    monkeypatch.setattr(bench, "wait_for_server", boot)
+    monkeypatch.setattr(bench, "repair_board", lambda _port: "power cycle the hub port")
+    monkeypatch.setattr(bench, "reset_board", lambda _port: None)
+    monkeypatch.setattr(bench, "summary", lambda _line: None)
+
+    with pytest.raises(bench.BoardGone):
+        bench.boot_and_watch("/dev/ttyFAKE")
+
+
+def test_boards_left_out_of_a_run_are_started_again(monkeypatch):
+    """The survey stops every board's app; a --target run must not leave the others stopped."""
+    boards = [{"port": "/dev/a", "chip_id": "aa", "responsive": True}, {"port": "/dev/b", "chip_id": "bb", "responsive": True}]
+    resets = []
+    monkeypatch.setattr(bench, "ensure_tools_on_path", lambda: None)
+    monkeypatch.setitem(sys.modules, "trench_coat", types.SimpleNamespace(rescue_bootsel=lambda *_a: None))
+    monkeypatch.setattr(bench, "inventory", lambda _map: boards)
+    monkeypatch.setattr(bench, "resolve_targets", lambda bs, _map: [dict(b, target=t) for b, t in zip(bs, ("wpc", "sys11"))])
+    monkeypatch.setattr(bench, "check_bench_complete", lambda _boards, _only: [])
+    monkeypatch.setattr(bench, "_reset", resets.append)
+    monkeypatch.delenv("VECTOR_HIL_TARGETS", raising=False)
+
+    chosen, _missing, _map = bench.prepare_bench(["wpc"])
+
+    assert [b["target"] for b in chosen] == ["wpc"]
+    assert resets == ["/dev/b"]

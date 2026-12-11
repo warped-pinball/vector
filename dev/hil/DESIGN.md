@@ -136,10 +136,12 @@ got past it. `boot_soak.py` reboots one board in a loop to chase it by hand.
 ### Recovery
 
 `recover.py` runs first in every job, and the other stages use its drain and
-power cycle whenever a board will not take a reset (`bench.reset_board`). Cheapest first, re-testing after each:
+power cycle whenever a board will not take a reset (`bench.reset_board`) or
+drops off USB while its boot is being watched (`bench.boot_and_watch`). Cheapest first, re-testing after each:
 
 1. **Drain.** Read the board's console and send Ctrl-C. A board blocked on a
-   full USB buffer comes back as soon as somebody reads it.
+   full USB buffer comes back as soon as somebody reads it. A board that will
+   not take the Ctrl-C goes straight to the next step.
 2. **Power cycle** the board's hub socket with `uhubctl`.
 3. **Reflash** MicroPython over the ROM bootloader with TrenchCoat. Only in
    the recover stage, because it leaves the board on TrenchCoat's bundled
