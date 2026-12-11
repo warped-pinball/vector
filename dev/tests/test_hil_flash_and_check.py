@@ -175,3 +175,20 @@ def test_reset_board_never_raises_an_empty_reason(monkeypatch):
 
     with pytest.raises(bench.CheckFailure, match="without saying why"):
         bench.reset_board("/dev/ttyFAKE")
+
+
+def test_an_empty_config_list_is_asked_for_again(monkeypatch):
+    # The Pico 2 W lookup failure, caught while running: the board answers {}
+    # once and the full list the next time.
+    answers = [{}, {"Generic_WPC": {}}]
+    monkeypatch.setattr(bench.time, "sleep", lambda _s: None)
+
+    assert bench.configs_list(lambda: answers.pop(0), "wpc") == {"Generic_WPC": {}}
+
+
+def test_a_config_list_that_stays_empty_is_returned_empty(monkeypatch):
+    calls = []
+    monkeypatch.setattr(bench.time, "sleep", lambda _s: None)
+
+    assert bench.configs_list(lambda: calls.append(1) or {}, "wpc") == {}
+    assert len(calls) == bench.CONFIGS_LIST_TRIES

@@ -1463,6 +1463,30 @@ def get(client, route, expect=200):
     return response.get("body")
 
 
+CONFIGS_LIST_TRIES = 3
+CONFIGS_LIST_PAUSE = 3
+
+
+def configs_list(fetch, where):
+    """The board's config list from `fetch()`, asked again when it comes back empty.
+
+    The firmware answers {} when it cannot open its config bundle, and on the
+    Pico 2 W boards that open sometimes fails with ENOENT on a file that is
+    there - the same lookup failure as the boot crash, caught while running.
+    Returns whatever the last try gave; every empty answer is reported.
+    """
+    configs = None
+    for attempt in range(1, CONFIGS_LIST_TRIES + 1):
+        configs = fetch()
+        if isinstance(configs, dict) and configs:
+            return configs
+        summary(f"- **{where}: /api/game/configs_list came back empty (try {attempt} of {CONFIGS_LIST_TRIES})** - the board could not read its config bundle")
+        log(f"::warning::{where}: /api/game/configs_list came back empty (try {attempt} of {CONFIGS_LIST_TRIES})")
+        if attempt < CONFIGS_LIST_TRIES:
+            time.sleep(CONFIGS_LIST_PAUSE)
+    return configs
+
+
 def _drain_serial(connection, limit=12):
     """Return any pending board chatter, formatted for an error message."""
     try:

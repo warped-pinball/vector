@@ -328,9 +328,9 @@ class Session:
 
 def check_bundle(client, target, configs):
     """Compare the board's config list against the repo, once per board."""
-    on_board = get(client, "/api/game/configs_list")
+    on_board = bench.configs_list(lambda: get(client, "/api/game/configs_list"), target)
     if not isinstance(on_board, dict) or not on_board:
-        raise CheckFailure("/api/game/configs_list is empty - the config bundle is missing from the build")
+        raise CheckFailure("/api/game/configs_list stayed empty - the board cannot read its config bundle (its log at /api/logs says why)")
 
     missing = sorted(set(configs) - set(on_board))
     extra = sorted(set(on_board) - set(configs))

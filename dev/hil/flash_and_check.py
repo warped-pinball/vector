@@ -129,9 +129,9 @@ def health_check_usb(board):
         raise CheckFailure(f"/api/game/status returned {type(status).__name__}, expected an object")
     log(f"    game status keys: {sorted(status)[:6]}")
 
-    configs = get(client, "/api/game/configs_list")
+    configs = bench.configs_list(lambda: get(client, "/api/game/configs_list"), f"{target} over USB")
     if not isinstance(configs, dict) or not configs:
-        raise CheckFailure("/api/game/configs_list is empty - config bundle missing from the build")
+        raise CheckFailure("/api/game/configs_list stayed empty - the board cannot read its config bundle (its log at /api/logs says why)")
     log(f"    configs available: {len(configs)}")
     board["usb_config_count"] = len(configs)
 
@@ -263,6 +263,8 @@ def health_check_http(board):
         raise CheckFailure(f"http version {http_version} disagrees with USB {board['usb_version']}")
 
     http_configs = payloads["/api/game/configs_list"]
+    if len(http_configs) != board["usb_config_count"]:
+        http_configs = bench.configs_list(lambda: json.loads(http_get(f"{base}/api/game/configs_list")[1]), f"{board['target']} over HTTP")
     if len(http_configs) != board["usb_config_count"]:
         raise CheckFailure(f"http lists {len(http_configs)} configs, USB lists {board['usb_config_count']}")
 
@@ -450,7 +452,7 @@ def main():
             log(f"  - {failure}")
         return 1
 
-    log(f"\nall {len(boards)} board(s) flashed and healthy")
+    log(f"\nall {len(boards)} board(s) {'healthy' if args.skip_flash else 'flashed and healthy'}")
     return 0
 
 
