@@ -131,6 +131,8 @@ def supports_switch_diagnostics(rec: ConfigRecord) -> bool:
     switch_type = get_path(rec.data, "Switches.Type")
     if rec.system_family == "SYS11":
         return switch_type == 1 and has_sys11_switch_sensitivity_defs(rec)
+    if rec.system_family == "DATA_EAST":
+        return switch_type == 20 and has_named_switch_defs(rec)
     return switch_type == 10 and has_named_switch_defs(rec)
 
 

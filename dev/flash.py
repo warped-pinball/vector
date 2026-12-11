@@ -1,6 +1,7 @@
 #! /usr/bin/env python3
 
 import argparse
+import hashlib
 import json
 import os
 import shutil
@@ -139,6 +140,175 @@ def copy_files_to_pico(build_dir, pico_port):
     print("Sync complete.")
 
 
+# --------------------------------------------------------------------------
+# checksums: flash only what differs, and prove what landed
+# --------------------------------------------------------------------------
+#
+# The board is asked for a SHA-256 of every file it holds, and that is
+# compared with the build. Two things come out of it. A flash only has to
+# copy the files that differ and remove the ones that should not be there,
+# which for a board already on nearly the same build is a few files instead
+# of a few hundred. And after any copy, the same comparison is the proof that
+# what is on the board is what was built: a file that did not land whole is
+# copied again, and a flash that cannot be made to match fails.
+
+MANIFEST_MPYTHON = "\n".join(
+    [
+        "import os, hashlib, binascii",
+        "def walk(d):",
+        "    for e in os.ilistdir(d):",
+        "        p = d.rstrip('/') + '/' + e[0]",
+        "        if e[1] & 0x4000:",
+        "            print('D', p)",
+        "            walk(p)",
+        "        else:",
+        "            h = hashlib.sha256()",
+        "            with open(p, 'rb') as f:",
+        "                while True:",
+        "                    b = f.read(1024)",
+        "                    if not b:",
+        "                        break",
+        "                    h.update(b)",
+        "            print('F', binascii.hexlify(h.digest()).decode(), p)",
+        "walk('/')",
+        "print('END')",
+    ]
+)
+
+# Past this share of the build needing a copy, wiping and copying the lot is
+# quicker and simpler than picking files.
+INCREMENTAL_LIMIT = 0.5
+VERIFY_ROUNDS = 3
+
+
+def local_manifest(build_dir):
+    """{"/path/on/board": sha256 hex} for every file in the build."""
+    root = Path(build_dir)
+    return {"/" + path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest() for path in sorted(root.rglob("*")) if path.is_file()}
+
+
+def parse_manifest(output):
+    """(files, dirs) from MANIFEST_MPYTHON's output, or None if it is cut short."""
+    files, dirs = {}, set()
+    complete = False
+    for line in output.splitlines():
+        kind, _, rest = line.strip().partition(" ")
+        if kind == "F":
+            digest, _, path = rest.partition(" ")
+            files[path] = digest
+        elif kind == "D":
+            dirs.add(rest)
+        elif kind == "END":
+            complete = True
+    return (files, dirs) if complete else None
+
+
+def board_manifest(pico_port):
+    """What is on the board, or None when it will not say (a corrupt
+    filesystem, a board that stopped answering)."""
+    result = run_step(mpremote_cmd() + ["connect", pico_port, "exec", MANIFEST_MPYTHON], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if step_failed(result):
+        return None
+    return parse_manifest(result.stdout)
+
+
+def plan_sync(wanted, on_board):
+    """(to_copy, to_delete, dirs_to_remove) to turn the board into the build."""
+    files, dirs = on_board
+    to_copy = sorted(path for path, digest in wanted.items() if files.get(path) != digest)
+    to_delete = sorted(path for path in files if path not in wanted)
+    wanted_dirs = {str(parent) for path in wanted for parent in Path(path).parents}
+    # Deepest first, so a directory is empty by the time it is removed.
+    dirs_to_remove = sorted((d for d in dirs if d not in wanted_dirs), key=lambda d: -d.count("/"))
+    return to_copy, to_delete, dirs_to_remove
+
+
+def copy_selected(build_dir, pico_port, paths, deletes=(), rmdirs=()):
+    """Copy just `paths` (board paths) from the build, after removing what
+    should not be on the board. Returns False if a step failed."""
+    wanted_dirs = sorted({str(parent) for path in paths for parent in Path(path).parents if str(parent) != "/"}, key=lambda d: d.count("/"))
+    tidy = "\n".join(
+        [
+            "import os",
+            f"for p in {list(deletes)!r}:",
+            "    os.remove(p)",
+            f"for p in {list(rmdirs)!r}:",
+            "    try:",
+            "        os.rmdir(p)",
+            "    except OSError:",
+            "        pass",
+            f"for p in {wanted_dirs!r}:",
+            "    try:",
+            "        os.mkdir(p)",
+            "    except OSError:",
+            "        pass",
+        ]
+    )
+    if deletes or rmdirs or wanted_dirs:
+        if step_failed(run_step(mpremote_cmd() + ["connect", pico_port, "exec", tidy])):
+            return False
+
+    by_dir = {}
+    for path in paths:
+        by_dir.setdefault(str(Path(path).parent), []).append(path)
+    for directory, members in by_dir.items():
+        # One mpremote per directory: `cp a b c :dir/` is one connection.
+        sources = [str(Path(build_dir) / member.lstrip("/")) for member in members]
+        argv = mpremote_cmd() + ["connect", pico_port, "fs", "cp", *sources, ":" + directory.rstrip("/") + "/"]
+        if step_failed(run_step(argv, timeout=COPY_TIMEOUT)):
+            return False
+    return True
+
+
+def sync_files_to_pico(build_dir, pico_port):
+    """Make the board's filesystem match the build, and prove it (--incremental).
+
+    Copies only what differs when the board is already close to the build.
+    Falls back to the default wipe and full copy when it is not, or when the
+    board cannot list its files. Either way it ends by comparing every
+    file's checksum, copying again whatever does not match.
+    """
+    wanted = local_manifest(build_dir)
+    # A board that is still coming back from a reset cannot be reached for a
+    # few seconds, and that is not a reason to wipe it: ask again first.
+    for attempt in range(REPL_MAX_RETRIES):
+        on_board = board_manifest(pico_port)
+        if on_board is not None:
+            break
+        print(f"Could not read the board's files. Retrying... ({attempt + 1})")
+        time.sleep(REPL_RETRY_DELAY * 3)
+
+    full = on_board is None
+    if not full:
+        to_copy, to_delete, dirs_to_remove = plan_sync(wanted, on_board)
+        full = len(to_copy) > len(wanted) * INCREMENTAL_LIMIT
+    if full:
+        wipe_pico(pico_port)
+        copy_files_to_pico(build_dir, pico_port)
+        copied = len(wanted)
+    else:
+        print(f"{len(wanted) - len(to_copy)} of {len(wanted)} files already match; copying {len(to_copy)}, removing {len(to_delete)}.")
+        if (to_copy or to_delete or dirs_to_remove) and not copy_selected(build_dir, pico_port, to_copy, to_delete, dirs_to_remove):
+            print("Error copying the changed files; they are checked and retried below.")
+        copied = len(to_copy)
+
+    for attempt in range(VERIFY_ROUNDS):
+        on_board = board_manifest(pico_port)
+        if on_board is None:
+            print("Could not read the board's files back to verify them.")
+            time.sleep(REPL_RETRY_DELAY)
+            continue
+        to_copy, to_delete, dirs_to_remove = plan_sync(wanted, on_board)
+        if not to_copy and not to_delete:
+            print(f"Verified: all {len(wanted)} files on the board match the build ({copied} copied).")
+            return
+        print(f"After copying, {len(to_copy)} file(s) do not match the build and {len(to_delete)} should not be there: {', '.join((to_copy + to_delete)[:10])}. Fixing ({attempt + 1})...")
+        copy_selected(build_dir, pico_port, to_copy, to_delete, dirs_to_remove)
+
+    print(f"Error: the board's files still do not match the build after {VERIFY_ROUNDS} attempts.")
+    sys.exit(1)
+
+
 def restart_pico(pico_port):
     # Avoid shell quoting issues across platforms by using argv + shell=False.
     cmd = mpremote_cmd() + ["connect", pico_port, "exec", "--no-follow", "import machine; machine.reset()"]
@@ -260,6 +430,11 @@ def main():
     )
     parser.add_argument("--wipe", action="store_true", help="Wipe Pico filesystem before copying files.")
     parser.add_argument(
+        "--incremental",
+        action="store_true",
+        help="Compare a checksum of every file on the Pico with the build, copy only the files that differ, and verify the result. Without this the Pico is wiped and every file copied, as always.",
+    )
+    parser.add_argument(
         "--write-config",
         nargs="?",
         const="__DEFAULT__",
@@ -280,9 +455,11 @@ def main():
     pico_port = args.port if args.port else autodetect_pico_port()
     print("PICO PORT      ----------------->>> ", pico_port)
 
-    wipe_pico(pico_port)
-
-    copy_files_to_pico(args.build_dir, pico_port)
+    if args.incremental:
+        sync_files_to_pico(args.build_dir, pico_port)
+    else:
+        wipe_pico(pico_port)
+        copy_files_to_pico(args.build_dir, pico_port)
 
     if args.write_config is not None:
         if args.write_config == "__DEFAULT__":
