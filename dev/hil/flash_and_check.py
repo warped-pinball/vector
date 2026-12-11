@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Flash every attached Vector board and health-check its API after boot.
 
-Run from the repo root on the bench Pi:
+Run from the repo root on the bench host:
 
     cd ~/vector && PATH="$PWD/.venv/bin:$PATH" .venv/bin/python dev/hil/flash_and_check.py
 
@@ -39,7 +39,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import trench_coat  # noqa: E402
+import bench  # noqa: E402
 from api_checks import check_switch_diagnostics  # noqa: E402
 from bench import (  # noqa: E402
     _TIMINGS,
@@ -48,14 +48,14 @@ from bench import (  # noqa: E402
     EXPECTED_FAULTS,
     HTTP_TIMEOUT,
     REPO_ROOT,
-    BootCrash,
     CheckFailure,
     UsbApiClient,
     _dump_boot_log,
     as_block,
     board_map_instructions,
+    boot_and_watch,
     build,
-    check_bench_complete,
+    each_board_at_once,
     endgroup,
     ensure_tools_on_path,
     flash_boards,
@@ -66,11 +66,7 @@ from bench import (  # noqa: E402
     log,
     parse_board_map,
     prime_usb,
-    reset_board,
-    reset_board_with_drain,
-    resolve_targets,
     source_version,
-    wait_for_server,
     wait_out_post_flash_boot,
 )
 
@@ -138,9 +134,9 @@ def health_check_usb(board):
         raise CheckFailure(f"/api/game/status returned {type(status).__name__}, expected an object")
     log(f"    game status keys: {sorted(status)[:6]}")
 
-    configs = get(client, "/api/game/configs_list")
+    configs = bench.configs_list(lambda: get(client, "/api/game/configs_list"), f"{target} over USB")
     if not isinstance(configs, dict) or not configs:
-        raise CheckFailure("/api/game/configs_list is empty - config bundle missing from the build")
+        raise CheckFailure("/api/game/configs_list stayed empty - the board cannot read its config bundle (its log at /api/logs says why)")
     log(f"    configs available: {len(configs)}")
     board["usb_config_count"] = len(configs)
 
@@ -178,11 +174,6 @@ def health_check_usb(board):
 def check_usb_streamed_response(board):
     """Prove the USB API renders a streamed (generator) response, and the board
     keeps answering afterwards.
-
-    /api/update/apply is the route that streams str chunks. The url has a
-    scheme mrequests refuses before opening a socket, so the update fails
-    straight away and nothing is downloaded or written. A sha256 is passed so
-    a build that looks up the signed release record skips that network call.
     """
     client = board["client"]
     payload = {"url": "hil://not-a-real-update", "sha256": "0" * 64}
@@ -208,14 +199,7 @@ def check_usb_streamed_response(board):
 
 
 def http_get(url, attempts=3):
-    """GET a URL, decompressing gzip and retrying transient failures.
-
-    The board serves its web assets pre-gzipped with Content-Encoding: gzip
-    (backend.py:183) and urllib does not decompress automatically. Retries
-    exist because phew is a single-threaded server on a microcontroller that
-    is also fielding discovery broadcasts - an occasional dropped body is not
-    a regression worth failing a bench run over.
-    """
+    """GET a URL, decompressing gzip and retrying transient failures."""
     last_error = None
     for attempt in range(attempts):
         try:
@@ -284,6 +268,8 @@ def health_check_http(board):
         raise CheckFailure(f"http version {http_version} disagrees with USB {board['usb_version']}")
 
     http_configs = payloads["/api/game/configs_list"]
+    if len(http_configs) != board["usb_config_count"]:
+        http_configs = bench.configs_list(lambda: json.loads(http_get(f"{base}/api/game/configs_list")[1]), f"{board['target']} over HTTP")
     if len(http_configs) != board["usb_config_count"]:
         raise CheckFailure(f"http lists {len(http_configs)} configs, USB lists {board['usb_config_count']}")
 
@@ -363,14 +349,7 @@ def _summarise(payload):
 
 
 def write_step_summary(boards, failures, missing):
-    """Render the run as a table in the Actions job summary, when there is one.
-
-    Without this, a failing "flash + health check" step showed up in the HIL
-    stages table as a bare `failure` - the actual reason (a board that would
-    not reset, a config bundle that came up empty) only ever reached the raw
-    log and the annotations panel, which is not where a developer chasing a
-    red run starts looking.
-    """
+    """Render the run as a table in the Actions job summary, when there is one."""
     path = os.environ.get("GITHUB_STEP_SUMMARY")
     if not path:
         return
@@ -396,6 +375,7 @@ def write_step_summary(boards, failures, missing):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--target", action="append", help="only flash and check boards for this target (repeatable); default: the run's plan, else every board")
     parser.add_argument("--skip-http", action="store_true", help="USB checks only; do not exercise the network stack")
     parser.add_argument("--skip-flash", action="store_true", help="health-check what is already on the boards")
     parser.add_argument("--inventory-only", action="store_true", help="print each board's chip id and stop - use this to build VECTOR_HIL_BOARD_MAP")
@@ -425,20 +405,7 @@ def main():
     workdir.mkdir(exist_ok=True)
     failures = []
 
-    # A board in BOOTSEL has no serial port, so it is invisible to every stage
-    # below. Put firmware back on it first and it joins the run normally.
-    trench_coat.rescue_bootsel(board_map, REPO_ROOT / "build" / "hil")
-
-    group("Inventory")
-    boards = inventory(board_map)
-    endgroup()
-
-    group("Resolve targets")
-    boards = resolve_targets(boards, board_map)
-    for b in boards:
-        log(f"  {b['port']}  ->  {b['target']}")
-    missing = check_bench_complete(boards)
-    endgroup()
+    boards, missing, board_map = bench.prepare_bench(args.target)
 
     if missing:
         failures.append("the bench is missing " + ", ".join(missing))
@@ -459,31 +426,23 @@ def main():
         endgroup()
 
     recovered_crashes = []
-    for b in boards:
-        if b.get("skip"):
-            continue
+
+    def health_check(b):
         group(f"Health check {b['target']} on {b['port']}")
         try:
             # Set by flash_boards, and absent under --skip-flash: a board we
             # did not just flash is not mid-boot and needs no grace period.
             if b.get("flashed_at") is not None:
                 wait_out_post_flash_boot(b["port"], b["flashed_at"])
-            reset_board_with_drain(b["port"])
-            # One retry on a crash at boot, the same rule as the config
-            # matrix (Session.start): the Pico 2 W boards sometimes raise
-            # ImportError/ENOENT on files that are there, and one such boot
-            # should not cost the whole run. Two in a row still fail, and a
-            # crash that a retry got past is still reported below.
-            for attempt in range(2):
-                try:
-                    connection, boot_log = wait_for_server(b["port"])
-                    break
-                except BootCrash as crash:
-                    if attempt:
-                        raise
-                    log(f"::warning::{b['port']} crashed on boot; retrying once. {crash}")
-                    recovered_crashes.append(f"{b['target']}: {crash}")
-                    reset_board(b["port"])
+            bench.reset_board(b["port"])
+            # A crash at boot gets the same retries as in the config matrix
+            # (bench.boot_and_watch), and one a retry got past is still
+            # reported below.
+            crashes = []
+            try:
+                connection, boot_log = boot_and_watch(b["port"], build_dir=workdir / b["target"], crashes=crashes)
+            finally:
+                recovered_crashes.extend(f"{b['target']}: {crash}" for crash in crashes)
             b["boot_log"] = boot_log
             prime_usb(connection)
             b["client"] = UsbApiClient(connection)
@@ -499,14 +458,10 @@ def main():
                 health_check_http(b)
                 check_radio_restart(b)
                 log("    HTTP API OK")
-        except CheckFailure as exc:
-            log(f"::error::{exc}")
-            _dump_boot_log(b)
-            failures.append(f"{b['port']} ({b['target']}): {exc}")
         except Exception as exc:
-            log(f"::error::unexpected error: {exc}")
+            log(f"::error::{exc if isinstance(exc, CheckFailure) else f'unexpected error: {exc}'}")
             _dump_boot_log(b)
-            failures.append(f"{b['port']} ({b['target']}): {exc}")
+            raise
         finally:
             client = b.get("client")
             if client:
@@ -516,6 +471,11 @@ def main():
                     pass
             endgroup()
 
+    errors = each_board_at_once([b for b in boards if not b.get("skip")], health_check)
+    for b in boards:
+        if b["port"] in errors:
+            failures.append(f"{b['port']} ({b['target']}): {errors[b['port']]}")
+
     if recovered_crashes:
         log("")
         log(f"::warning::{len(recovered_crashes)} boot crash(es) recovered by a retry - the firmware raised on the way up:")
@@ -523,7 +483,7 @@ def main():
             log(f"  {crash}")
 
     log("")
-    log("stage timings (build cost on the Zero 2 W is the number to watch):")
+    log("stage timings (boards are checked at the same time, so their rows overlap):")
     for title, elapsed in _TIMINGS:
         log(f"  {elapsed:7.1f}s  {title}")
 
@@ -544,7 +504,7 @@ def main():
             log(f"  - {failure}")
         return 1
 
-    log(f"\nall {len(boards)} board(s) flashed and healthy")
+    log(f"\nall {len(boards)} board(s) {'healthy' if args.skip_flash else 'flashed and healthy'}")
     return 0
 
 
