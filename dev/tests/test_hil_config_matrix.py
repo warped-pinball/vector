@@ -56,7 +56,7 @@ def fake_repo(tmp_path, monkeypatch):
 
 
 def args(**overrides) -> Namespace:
-    defaults = {"configs": None, "limit": None, "changed_since": None}
+    defaults = {"configs": None, "limit": None}
     defaults.update(overrides)
     return Namespace(**defaults)
 
@@ -131,25 +131,6 @@ def test_select_configs_applies_the_limit(fake_repo):
     names, _ = cm.select_configs("wpc", args(limit=2))
 
     assert names == ["AttackMars_11", "Generic_WPC"]
-
-
-def test_select_configs_runs_changed_configs_first(fake_repo, monkeypatch):
-    monkeypatch.setattr(cm, "changed_configs", lambda target, ref: ["Taxi_L4"])
-
-    names, _ = cm.select_configs("wpc", args(changed_since="origin/main"))
-
-    assert names[0] == "Taxi_L4"
-    assert sorted(names) == ["AttackMars_11", "Generic_WPC", "Taxi_L4"]
-
-
-def test_order_configs_ignores_names_that_are_not_under_test():
-    ordered = cm.order_configs(["a", "b", "c"], ["c", "deleted"])
-
-    assert ordered == ["c", "a", "b"]
-
-
-def test_order_configs_is_a_no_op_without_changes():
-    assert cm.order_configs(["a", "b"], []) == ["a", "b"]
 
 
 def test_gamename_field_width_comes_from_the_firmware_source():
@@ -393,7 +374,7 @@ def run_board(monkeypatch, fake_repo, session, check=None, **arg_overrides):
     monkeypatch.setattr(cm, "check_booted_config", check)
     monkeypatch.setattr(cm, "restore_default", lambda s, _target: setattr(s, "restored", True))
 
-    defaults = {"configs": None, "limit": None, "changed_since": None, "keep_going": True, "boot_timeout": 90, "config_timeout": 60}
+    defaults = {"configs": None, "limit": None, "keep_going": True, "boot_timeout": 90, "config_timeout": 60}
     just_flashed = defaults.pop("just_flashed", False)
     defaults.update(arg_overrides)
     just_flashed = defaults.pop("just_flashed", just_flashed)
@@ -1354,7 +1335,7 @@ def test_a_board_process_that_dies_is_reported_not_lost(monkeypatch, tmp_path):
 def test_the_runs_plan_picks_the_configs_and_the_boards(fake_repo, monkeypatch):
     monkeypatch.setenv("HIL_PLAN", json.dumps({"run": True, "depth": "lite", "reason": "", "targets": {"wpc": ["Taxi_L4", "NotInTheBuild"]}}))
 
-    names, _configs = cm.select_configs("wpc", Namespace(configs=None, changed_since=None, limit=None))
+    names, _configs = cm.select_configs("wpc", Namespace(configs=None, limit=None))
 
     assert names == ["Taxi_L4"]
     assert bench.selected_targets() == {"wpc"}

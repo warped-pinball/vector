@@ -46,7 +46,6 @@ import argparse
 import json
 import multiprocessing
 import os
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -133,24 +132,6 @@ def source_configs(target):
     return configs
 
 
-def changed_configs(target, ref):
-    """Config names under test that git says changed since `ref`.
-
-    Ordering these first means a run that is going to fail because of the diff
-    fails in the first minute rather than the twentieth.
-    """
-    result = subprocess.run(
-        ["git", "diff", "--name-only", f"{ref}...HEAD", "--", f"src/{target}/config"],
-        cwd=REPO_ROOT,
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode != 0:
-        log(f"::warning::could not diff against {ref}: {result.stderr.strip()}")
-        return []
-    return [Path(line).stem for line in result.stdout.split()]
-
-
 def has_switch_diagnostics(switches):
     """Whether a config has supported switch diagnostics with named/defined entries."""
     if not isinstance(switches, dict):
@@ -160,12 +141,6 @@ def has_switch_diagnostics(switches):
 
     definitions = switches.get("Names") or switches.get("Sensitivity") or []
     return any((isinstance(entry, list) and bool(entry) and bool(entry[0])) or (type(entry) is int and entry != -1) for entry in definitions)
-
-
-def order_configs(names, first):
-    """Put `first` at the front, keeping the rest in their existing order."""
-    lead = [name for name in first if name in names]
-    return lead + [name for name in names if name not in lead]
 
 
 def planned_configs(target):
@@ -186,8 +161,6 @@ def select_configs(target, args):
         names = requested
     elif planned_configs(target) is not None:
         names = [name for name in planned_configs(target) if name in configs]
-    elif args.changed_since:
-        names = order_configs(names, changed_configs(target, args.changed_since))
 
     if args.limit:
         names = names[: args.limit]
@@ -730,7 +703,6 @@ def main():
     parser.add_argument("--target", action="append", help="only run boards for this target (repeatable), e.g. --target wpc")
     parser.add_argument("--configs", help="comma-separated config names to run instead of all of them, e.g. AttackMars_11,Taxi_L4")
     parser.add_argument("--limit", type=int, help="stop after this many configs per board - useful for a quick smoke run")
-    parser.add_argument("--changed-since", metavar="REF", help="run configs changed since REF first, so a config-touching PR fails fast")
     parser.add_argument("--skip-flash", action="store_true", help="matrix what is already on the boards instead of building and flashing first")
     parser.add_argument("--one-at-a-time", action="store_true", help="check boards in turn instead of in parallel, with live output")
     parser.add_argument("--stop-on-first-failure", dest="keep_going", action="store_false", help="stop a board's matrix at its first failing config (default: run them all)")

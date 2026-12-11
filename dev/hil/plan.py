@@ -117,11 +117,15 @@ def make_plan(changed_files, depth, targets=REQUIRED_TARGETS):
     Returns {"run", "depth", "reason", "targets": {target: [configs] or None}}
     where None stands for every config of that target.
     """
-    if depth == "full" and changed_files is None:
-        return {"run": True, "depth": depth, "reason": "full run asked for", "targets": {t: None for t in targets}}
+    if changed_files is None:
+        if depth == "full":
+            return {"run": True, "depth": depth, "reason": "full run asked for", "targets": {t: None for t in targets}}
+        # Lite with nothing to diff against is treated as a harness change:
+        # every board, at lite depth.
+        changed_files = ["dev/hil/"]
 
-    changed_files = list(changed_files or [])
-    everything = changed_files is None or any(f.startswith(EVERYTHING_PATHS) for f in changed_files)
+    changed_files = list(changed_files)
+    everything = any(f.startswith(EVERYTHING_PATHS) for f in changed_files)
     plan = {}
     for target in targets:
         prefix = f"src/{target}/"
@@ -210,12 +214,7 @@ def main():
     parser.add_argument("--base", help="git ref to diff against; without it the run covers everything")
     args = parser.parse_args()
 
-    changed = changed_since(args.base) if args.base else None
-    if changed is None and args.depth == "lite":
-        # No diff to go on: treat it as a harness change, which is every
-        # board at lite depth.
-        changed = ["dev/hil/"]
-    plan = make_plan(changed, args.depth)
+    plan = make_plan(changed_since(args.base) if args.base else None, args.depth)
 
     text = "\n".join(describe(plan))
     print(text)
