@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Boot every board against every game config it can be flashed with.
 
-Run from the repo root on the bench Pi:
+Run from the repo root on the bench host:
 
     cd ~/vector && PATH="$PWD/.venv/bin:$PATH" .venv/bin/python dev/hil/config_matrix.py
 
 Inside an Actions job the runner's .env already provides VECTOR_HIL_VENV, so
 plain `python dev/hil/config_matrix.py` is enough there.
 
-This is DESIGN.md's G3: "every available config can be parsed and boot". A
+The goal: every available config can be set and booted. A
 config is a JSON file in src/<target>/config/ that the build packs into the
 firmware's config bundle; the board picks one at boot from the `gamename` field
 of the FRAM `configuration` record. So one iteration is:
@@ -46,7 +46,6 @@ import argparse
 import json
 import multiprocessing
 import os
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -54,7 +53,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import bench  # noqa: E402
-import trench_coat  # noqa: E402
+import plan  # noqa: E402
 from api_checks import check_switch_diagnostics  # noqa: E402
 from bench import (  # noqa: E402
     _TIMINGS,
@@ -67,21 +66,16 @@ from bench import (  # noqa: E402
     CheckFailure,
     UsbApiClient,
     _dump_boot_log,
+    boot_and_watch,
     drain_port,
     endgroup,
     get,
     group,
-    inventory,
     log,
-    parse_board_map,
     prime_usb,
     repl_reset,
-    reset_board,
-    reset_board_with_drain,
-    resolve_targets,
     set_game_config,
     time_limit,
-    wait_for_server,
 )
 
 # Raised by GameDefsLoad when the configured game cannot be loaded (CONF01) or
@@ -106,10 +100,6 @@ def source_configs(target):
     This is the expectation side of every assertion below - the board's answers
     are compared against the source JSON, never against the board's own idea of
     what it has.
-
-    `adjustments` records whether the config declares an Adjustments section,
-    which decides how hard /api/adjustments/status is held to account. See
-    check_config().
     """
     config_dir = REPO_ROOT / "src" / target / "config"
     if not config_dir.is_dir():
@@ -136,24 +126,6 @@ def source_configs(target):
     return configs
 
 
-def changed_configs(target, ref):
-    """Config names under test that git says changed since `ref`.
-
-    Ordering these first means a run that is going to fail because of the diff
-    fails in the first minute rather than the twentieth.
-    """
-    result = subprocess.run(
-        ["git", "diff", "--name-only", f"{ref}...HEAD", "--", f"src/{target}/config"],
-        cwd=REPO_ROOT,
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode != 0:
-        log(f"::warning::could not diff against {ref}: {result.stderr.strip()}")
-        return []
-    return [Path(line).stem for line in result.stdout.split()]
-
-
 def has_switch_diagnostics(switches):
     """Whether a config has supported switch diagnostics with named/defined entries."""
     if not isinstance(switches, dict):
@@ -162,16 +134,13 @@ def has_switch_diagnostics(switches):
         return False
 
     definitions = switches.get("Names") or switches.get("Sensitivity") or []
-    return any(
-        (isinstance(entry, list) and bool(entry) and bool(entry[0])) or (type(entry) is int and entry != -1)
-        for entry in definitions
-    )
+    return any((isinstance(entry, list) and bool(entry) and bool(entry[0])) or (type(entry) is int and entry != -1) for entry in definitions)
 
 
-def order_configs(names, first):
-    """Put `first` at the front, keeping the rest in their existing order."""
-    lead = [name for name in first if name in names]
-    return lead + [name for name in names if name not in lead]
+def planned_configs(target):
+    """The configs the run's plan lists for this target, or None for all."""
+    planned = plan.load_plan()
+    return planned["targets"].get(target) if planned else None
 
 
 def select_configs(target, args):
@@ -184,8 +153,8 @@ def select_configs(target, args):
         if unknown:
             raise CheckFailure(f"unknown config(s) for {target}: {', '.join(unknown)}")
         names = requested
-    elif args.changed_since:
-        names = order_configs(names, changed_configs(target, args.changed_since))
+    elif planned_configs(target) is not None:
+        names = [name for name in planned_configs(target) if name in configs]
 
     if args.limit:
         names = names[: args.limit]
@@ -248,14 +217,11 @@ class Session:
     board to be left printing into an endpoint nothing is draining. The first
     bench run wedged the WPC board on exactly that, one config in, and then
     spent 63 minutes timing out against a board that was never coming back.
-
-    So: open once per boot, hold it through the assertions AND through setting
-    the next config, and close it only in `reboot()` - by which point the board
-    is already resetting and has stopped printing.
     """
 
-    def __init__(self, port, boot_timeout=BOOT_TIMEOUT):
+    def __init__(self, port, boot_timeout=BOOT_TIMEOUT, build_dir=None):
         self.port = port
+        self.build_dir = build_dir
         self.boot_timeout = boot_timeout
         self.connection = None
         self.client = None
@@ -282,45 +248,27 @@ class Session:
         that window, flashed successfully and then refusing a reset seconds
         later, and it is the same shape as the ENOENT-on-a-file-that-exists
         crashes the WPC board raises at boot. One reset per boot.
-
-        mpremote is safe here, unlike mid-matrix: no connection of ours is
-        open yet, so there is no handoff to lose.
-
-        A board that will not take the reset gets one drain and one retry. A
-        board whose stdout is blocked on an undrained USB endpoint comes back
-        the moment somebody reads it, and reading costs three seconds - much
-        less than writing off a board's whole matrix.
         """
         if reset:
-            reset_board_with_drain(self.port)
+            bench.reset_board(self.port)
         else:
             log("    already booting from the flash; watching that boot rather than forcing another")
         return self.wait_for_boot()
 
     def wait_for_boot(self):
-        """Watch one boot, retrying once if the firmware raises on the way up.
-
-        A crash is not a timing problem and no amount of waiting fixes it - the
-        program has exited. But it can be intermittent, and losing a whole
-        board's matrix to one flaky boot buys nothing: the retry is what lets
-        the 63 configs actually get checked.
+        """Watch one boot, with the retries a crash on the way up has earned.
 
         The crash is never swallowed. Every one is counted, logged with its
-        traceback, and reported in the run summary, so a board that only
-        sometimes comes up still shows up as a problem rather than as a clean
-        run that happened to take longer.
+        traceback and what the board said about itself afterwards, and
+        reported in the run summary, so a board that only sometimes comes up
+        still shows up as a problem rather than as a clean run that happened
+        to take longer.
         """
-        for attempt in range(2):
-            try:
-                self.connection, self.boot_log = wait_for_server(self.port, timeout=self.boot_timeout)
-                break
-            except BootCrash as crash:
-                self.crashes.append(str(crash))
-                self.boot_log = crash.transcript
-                if attempt:
-                    raise
-                log(f"::warning::{self.port} crashed on boot; retrying once. {crash}")
-                reset_board(self.port)
+        try:
+            self.connection, self.boot_log = boot_and_watch(self.port, timeout=self.boot_timeout, build_dir=self.build_dir, crashes=self.crashes)
+        except BootCrash as crash:
+            self.boot_log = crash.transcript
+            raise
 
         prime_usb(self.connection)
         self.client = UsbApiClient(self.connection)
@@ -337,18 +285,12 @@ class Session:
         retry failed in no time at all and the next config failed in 0.0s,
         two configs blamed on a board that came back on its own moments later
         and served the restore step happily.
-
-        So a lost connection is a thing to repair, not a verdict. Drain first,
-        because the commonest reason a board stops talking is that nothing has
-        read what it printed, then reset and watch it come up. If it will not,
-        the caller's consecutive-failure counter still ends the board's matrix
-        - this only stops that happening while the board is still recoverable.
         """
         if self.connection is not None:
             return self.client
         log(f"    {self.port} has no live connection; draining and rebooting it before this config")
         drain_port(self.port)
-        reset_board(self.port)
+        bench.reset_board(self.port)
         return self.wait_for_boot()
 
     def _require_connection(self, what):
@@ -383,15 +325,10 @@ class Session:
 
 
 def check_bundle(client, target, configs):
-    """Compare the board's config list against the repo, once per board.
-
-    Cheap, and it localises a whole class of failure before the matrix starts:
-    if the build dropped or mangled a config, this says so in one boot instead
-    of once per affected iteration.
-    """
-    on_board = get(client, "/api/game/configs_list")
+    """Compare the board's config list against the repo, once per board."""
+    on_board = bench.configs_list(lambda: get(client, "/api/game/configs_list"), target)
     if not isinstance(on_board, dict) or not on_board:
-        raise CheckFailure("/api/game/configs_list is empty - the config bundle is missing from the build")
+        raise CheckFailure("/api/game/configs_list stayed empty - the board cannot read its config bundle (its log at /api/logs says why)")
 
     missing = sorted(set(configs) - set(on_board))
     extra = sorted(set(on_board) - set(configs))
@@ -467,44 +404,22 @@ MAX_CONSECUTIVE_SETUP_FAILURES = 2
 
 
 def flash_before_matrix(board, workdir):
-    """Flash one board immediately before its own matrix, not all up front.
-
-    The ordering is the point, and it is what the bench taught us. Flashing
-    every board first leaves the ones further down the queue running the
-    application for as long as the boards ahead of them take - half an hour or
-    more - printing to a USB CDC console that nothing is draining. TrenchCoat
-    documents where that ends (src/ray.py, send_command): "if nothing ever
-    drains the board's output, the USB CDC buffers fill up, MicroPython blocks
-    writing to stdout, and the board deadlocks mid-script".
-
-    That is not a hypothetical. It is what killed data_east 36 minutes into a
-    run, and it is the most likely explanation for the WPC board that went
-    silent for an hour on the very first bench run.
-
-    Flashed here, a board starts running seconds before we start talking to it.
-    Boards waiting their turn sit at the REPL, where inventory's probe left
-    them, producing no output at all.
-    """
+    """Flash one board immediately before its own matrix, not all up front."""
     group(f"Flash {board['target']} on {board['port']}")
     try:
         config_path = bench.write_bench_config(board["target"], workdir)
-        bench.flash(board["target"], board["port"], workdir / board["target"], config_path)
-        log("flashed")
+        log(bench.flash(board["target"], board["port"], workdir / board["target"], config_path))
     finally:
         endgroup()
 
 
 def run_matrix(board, args, just_flashed=False):
-    """Walk one board through its configs. Returns (passed, failures).
-
-    One connection per boot, held across the assertions and across setting the
-    next config, closed only while the board is resetting. See Session.
-    """
+    """Walk one board through its configs. Returns (passed, failures)."""
     port = board["port"]
     target = board["target"]
     names, configs = select_configs(target, args)
 
-    session = Session(port, boot_timeout=args.boot_timeout)
+    session = Session(port, boot_timeout=args.boot_timeout, build_dir=REPO_ROOT / "build" / target)
     passed = []
     failures = []
     flakes = []
@@ -620,12 +535,7 @@ def check_board(b, args, workdir):
 
 
 def _board_process(b, args, workdir, log_path, result_path):
-    """One board's matrix in a child process, its output going to log_path.
-
-    A process rather than a thread because time_limit is SIGALRM, which only
-    the main thread of a process gets. dup2 rather than swapping sys.stdout so
-    that mpremote and anything else this shells out to land in the same file.
-    """
+    """One board's matrix in a child process, its output going to log_path."""
     with open(log_path, "w") as out:
         os.dup2(out.fileno(), 1)
         os.dup2(out.fileno(), 2)
@@ -642,15 +552,7 @@ HEARTBEAT_SECONDS = 300
 
 
 def check_boards_in_parallel(boards, args, workdir):
-    """Every board's matrix at once, one process each.
-
-    The boards are independent devices on their own ports, and a config cycle
-    is almost all waiting on the board, so this costs about what the longest
-    board costs instead of the sum. Nothing in the matrix touches another
-    board: recovery inside it is a console drain on its own port, and the
-    power-cycling rungs only run in inventory, before this starts. Each board
-    is still flashed immediately before its own matrix (flash_before_matrix).
-    """
+    """Every board's matrix at once, one process each."""
     workdir_hil = workdir / "hil"
     workdir_hil.mkdir(parents=True, exist_ok=True)
     context = multiprocessing.get_context("fork")
@@ -733,7 +635,6 @@ def main():
     parser.add_argument("--target", action="append", help="only run boards for this target (repeatable), e.g. --target wpc")
     parser.add_argument("--configs", help="comma-separated config names to run instead of all of them, e.g. AttackMars_11,Taxi_L4")
     parser.add_argument("--limit", type=int, help="stop after this many configs per board - useful for a quick smoke run")
-    parser.add_argument("--changed-since", metavar="REF", help="run configs changed since REF first, so a config-touching PR fails fast")
     parser.add_argument("--skip-flash", action="store_true", help="matrix what is already on the boards instead of building and flashing first")
     parser.add_argument("--one-at-a-time", action="store_true", help="check boards in turn instead of in parallel, with live output")
     parser.add_argument("--stop-on-first-failure", dest="keep_going", action="store_false", help="stop a board's matrix at its first failing config (default: run them all)")
@@ -748,44 +649,9 @@ def main():
     workdir = REPO_ROOT / "build"
     workdir.mkdir(exist_ok=True)
 
-    board_map = parse_board_map(os.environ.get("VECTOR_HIL_BOARD_MAP"))
-    trench_coat.rescue_bootsel(board_map, REPO_ROOT / "build" / "hil")
-
-    group("Inventory")
-    boards = inventory(board_map)
-    endgroup()
-
-    # A board that will not answer is one board's problem. It cannot be
-    # identified and so cannot be safely flashed, but the boards that do work
-    # still have configs worth checking - and aborting the whole run before
-    # anything is tested is how a single board left wedged by an earlier run
-    # took out the next one entirely.
-    #
-    # Inventory has already run the cheap recovery rungs against these, so
-    # anything still here needs the destructive one, which is a decision for a
-    # person rather than for the middle of a matrix.
-    unresponsive = [b for b in boards if not b.get("responsive", True)]
-    boards = [b for b in boards if b.get("responsive", True)]
-    for b in unresponsive:
-        log(f"::error::{b['port']} is not answering, and draining, resetting and power cycling it did not help - skipping it")
+    boards, missing_targets, _board_map = bench.prepare_bench(args.target)
     if not boards:
-        raise CheckFailure("no board on the bench is answering, and the cheap recovery rungs did not bring any back.\nRun dev/hil/recover.py by hand to also reflash them over the ROM bootloader.")
-
-    group("Resolve targets")
-    boards = resolve_targets(boards, board_map)
-    for b in boards:
-        log(f"  {b['port']}  ->  {b['target']}")
-    # Only when the run is meant to cover the bench: --target says the caller
-    # asked for one board on purpose, and failing that for incompleteness
-    # would be answering a question nobody asked.
-    missing_targets = [] if args.target else bench.check_bench_complete(boards)
-    endgroup()
-
-    if args.target:
-        wanted = set(args.target)
-        boards = [b for b in boards if b["target"] in wanted]
-        if not boards:
-            raise CheckFailure(f"no attached board matches --target {', '.join(sorted(wanted))}")
+        raise CheckFailure("none of the boards this run is for is on the bench")
 
     if not args.skip_flash:
         # Building touches no hardware, so it all happens up front. Flashing
@@ -796,10 +662,7 @@ def main():
             log(f"built {target} at version {bench.source_version(target)}")
             endgroup()
 
-    results = [
-        ({"port": b["port"], "target": "(unknown)", "crashes": [], "flakes": []}, [], [("(board setup)", "board is not answering, and the cheap recovery rungs did not bring it back")])
-        for b in unresponsive
-    ]
+    results = []
     if args.one_at_a_time or len(boards) < 2:
         for b in boards:
             passed, failures, crashes, flakes = check_board(b, args, workdir)
