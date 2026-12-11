@@ -268,9 +268,18 @@ def power_cycle_socket(hub, portnum, off_seconds=POWER_OFF_SECONDS):
     return switch("on") or switch("on")
 
 
+def remembered_socket(port):
+    """The socket last seen for the board a by-id port names, when that board
+    is off USB now. Returns (hub, port number) or None."""
+    for chip, (hub, portnum) in load_hub_ports().items():
+        if chip.lower() in str(port).lower() and not (bench.USB_DEVICES / f"{hub}.{portnum}").exists():
+            return hub, portnum
+    return None
+
+
 def power_cycle(port):
     """Cut and restore power to the board's hub port."""
-    location = hub_location(port)
+    location = hub_location(port) or remembered_socket(port)
     if location is None:
         log(f"    could not work out which hub port {port} is on")
         return False

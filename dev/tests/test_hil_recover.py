@@ -817,3 +817,14 @@ def test_every_stage_brings_back_a_board_that_dropped_off_usb(monkeypatch):
         bench.inventory({WPC: "wpc"})
 
     assert revived == [{WPC: "wpc"}]
+
+
+def test_a_port_that_vanished_mid_run_is_power_cycled_by_its_remembered_socket(monkeypatch, sockets):
+    cycled, _on_usb, _tmp = sockets
+    recover.HUB_PORTS_FILE.parent.mkdir()
+    recover.HUB_PORTS_FILE.write_text('{"%s": ["3-2.3", "4"]}' % WPC)
+    monkeypatch.setattr(recover, "hub_location", lambda _port: None)
+    monkeypatch.setattr(recover.bench, "wait_for_port", lambda _port: None)
+
+    assert recover.power_cycle(f"/dev/serial/by-id/usb-MicroPython_Board_in_FS_mode_{WPC}-if00") is True
+    assert cycled == [("3-2.3", "4")]
