@@ -30,7 +30,7 @@ them is ever installed: every one is meant to be refused before a file is
 written.
 
 F-07 (AP setup) is not covered: the bench cannot put a board in AP mode
-(DESIGN.md, non-goals).
+(DESIGN.md, "What it covers").
 """
 
 import argparse
@@ -49,26 +49,21 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import trench_coat  # noqa: E402
+import bench  # noqa: E402
 from bench import (  # noqa: E402
     REPO_ROOT,
-    BootCrash,
     CheckFailure,
     UsbApiClient,
     _ask_board,
     _dump_boot_log,
+    boot_and_watch,
+    each_board_at_once,
     endgroup,
-    ensure_tools_on_path,
     get,
     group,
-    inventory,
     log,
-    parse_board_map,
     prime_usb,
     reset_board,
-    reset_board_with_drain,
-    resolve_targets,
-    wait_for_server,
 )
 
 # Must match what flash_and_check.py wrote to the boards (bench.write_bench_config).
@@ -94,12 +89,7 @@ TASK_ERROR = "Error running scheduled task"
 
 
 class SerialTap:
-    """Keep reading the board's console while the HTTP checks run.
-
-    Two reasons. The board's prints go out over the same USB endpoint, and a
-    board writing into an endpoint nobody drains can stall. And the console is
-    the only place a scheduled task's failure shows up at all.
-    """
+    """Keep reading the board's console while the HTTP checks run."""
 
     def __init__(self, connection):
         self.connection = connection
@@ -266,12 +256,7 @@ def check_update_check(board):
 
 
 def update_package(corrupt=False):
-    """A minimal update file: content, then {"sha256","signature"} on the last line.
-
-    The embedded sha256 is right, so the board gets past its own hash check
-    and the refusal comes from the gate under test. The signature is junk:
-    nothing here holds the signing key, and nothing should need it.
-    """
+    """A minimal update file: content, then {"sha256","signature"} on the last line."""
     content = b'{"version":"hil-refuse-me"}\nhil-security-check.txt{"execute":false}aGls\n'
     digest = hashlib.sha256(content.rstrip(b"\n")).hexdigest()
     if corrupt:
@@ -325,21 +310,25 @@ class PackageServer:
 def check_update_refusals(board, ip, server, version):
     good, digest = update_package()
     corrupt, _ = update_package(corrupt=True)
-    server.packages = {"/refuse.json": good, "/corrupt.json": corrupt}
-    url = server.url_for(ip, "/refuse.json")
+    # Paths carry the board's address: boards are checked at the same time
+    # against one server, and "did this board download it" must not be
+    # answered by another board's request.
+    refuse, broken = f"/{ip}/refuse.json", f"/{ip}/corrupt.json"
+    server.packages.update({refuse: good, broken: corrupt})
+    url = server.url_for(ip, refuse)
 
     cases = [
         ("no checksum", {"url": url}),
         ("wrong checksum (developer build)", {"url": url, "skip_signature_check": True, "sha256": "0" * 64}),
         ("bad signature", {"url": url, "sha256": digest}),
-        ("corrupted body (developer build)", {"url": server.url_for(ip, "/corrupt.json"), "skip_signature_check": True}),
+        ("corrupted body (developer build)", {"url": server.url_for(ip, broken), "skip_signature_check": True}),
     ]
     for name, data in cases:
-        served = len(server.requests)
+        served = server.requests.count(refuse) + server.requests.count(broken)
         status, body = board.signed("/api/update/apply", data, timeout=APPLY_TIMEOUT)
         if status != 200:
             raise CheckFailure(f"F-04 apply with {name}: got {status}: {body[:200]!r}")
-        if len(server.requests) == served:
+        if server.requests.count(refuse) + server.requests.count(broken) == served:
             raise CheckFailure(f"F-04 apply with {name}: the board never downloaded the package from {data['url']}, so nothing was tested. Can the board reach this machine?")
         if "Writing files to board" in body or "Update complete" in body:
             raise CheckFailure(f"F-04 apply with {name} was not refused: {body[-300:]!r}")
@@ -373,15 +362,7 @@ def file_hashes_snippet(names):
 
 
 def check_running_build(b):
-    """Refuse to test a board that is not running the build under test.
-
-    Every release on this branch reports the same version, so /api/version
-    cannot tell this run's firmware from the last one's. When flash-check
-    stopped before flashing (an unmapped board on the bench did exactly that),
-    this stage went on to test stale firmware and reported its old bugs as
-    regressions. dev/build.py clears build/<target> and checkout cleans the
-    workspace, so a build there is this run's.
-    """
+    """Refuse to test a board that is not running the build under test."""
     build_dir = REPO_ROOT / "build" / b["target"]
     if not build_dir.is_dir():
         raise CheckFailure(f"no {b['target']} build from this run in {build_dir} - flash-check did not build or flash this board, so there is nothing current to check")
@@ -401,16 +382,8 @@ def check_running_build(b):
 def check_board(b, password, server):
     port = b["port"]
     check_running_build(b)
-    reset_board_with_drain(port)
-    for attempt in range(2):
-        try:
-            connection, boot_log = wait_for_server(port)
-            break
-        except BootCrash as crash:
-            if attempt:
-                raise
-            log(f"::warning::{port} crashed on boot; retrying once. {crash}")
-            reset_board(port)
+    reset_board(port)
+    connection, boot_log = boot_and_watch(port, build_dir=REPO_ROOT / "build" / b["target"])
     b["boot_log"] = boot_log
     prime_usb(connection)
     client = UsbApiClient(connection)
@@ -460,39 +433,34 @@ def main():
     parser.add_argument("--package-port", type=int, default=int(os.environ.get("VECTOR_HIL_PACKAGE_PORT", "0")), help="port to serve the update packages on (default: any free port)")
     args = parser.parse_args()
 
-    ensure_tools_on_path()
     password = os.environ.get("VECTOR_HIL_GAME_PASSWORD", DEFAULT_GAME_PASSWORD)
-    board_map = parse_board_map(os.environ.get("VECTOR_HIL_BOARD_MAP"))
-    trench_coat.rescue_bootsel(board_map, Path(__file__).resolve().parents[2] / "build" / "hil")
-
-    group("Inventory")
-    boards = [b for b in inventory(board_map) if b.get("responsive", True)]
-    boards = resolve_targets(boards, board_map)
-    if args.target:
-        boards = [b for b in boards if b["target"] in set(args.target)]
-    endgroup()
+    # A missing board fails the run in the flash stage; here the boards that
+    # are present still get checked.
+    boards, _missing, _board_map = bench.prepare_bench(args.target)
     if not boards:
-        raise CheckFailure("no board on the bench is answering")
+        raise CheckFailure("none of the boards this run is for is on the bench")
 
     server = PackageServer(args.package_port)
     failures = []
+
+    def check(b):
+        group(f"Security checks {b['target']} on {b['port']}")
+        try:
+            check_board(b, password, server)
+        except Exception as exc:
+            log(f"::error::{exc if isinstance(exc, CheckFailure) else f'unexpected error: {exc}'}")
+            _dump_boot_log(b)
+            raise
+        finally:
+            endgroup()
+
     try:
-        for b in boards:
-            group(f"Security checks {b['target']} on {b['port']}")
-            try:
-                check_board(b, password, server)
-            except CheckFailure as exc:
-                log(f"::error::{exc}")
-                _dump_boot_log(b)
-                failures.append(f"{b['port']} ({b['target']}): {exc}")
-            except Exception as exc:
-                log(f"::error::unexpected error: {exc}")
-                _dump_boot_log(b)
-                failures.append(f"{b['port']} ({b['target']}): {exc}")
-            finally:
-                endgroup()
+        errors = each_board_at_once(boards, check)
     finally:
         server.close()
+    for b in boards:
+        if b["port"] in errors:
+            failures.append(f"{b['port']} ({b['target']}): {errors[b['port']]}")
 
     log("")
     log("=" * 60)

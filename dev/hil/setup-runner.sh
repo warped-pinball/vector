@@ -2,7 +2,7 @@
 #
 # Vector HIL bench — GitHub Actions runner setup.
 #
-# Run on the bench Pi as your normal login user (not root — the Actions
+# Run on the bench host as your normal login user (not root — the Actions
 # runner refuses to be configured as root). Uses sudo for the parts that
 # need it.
 #
@@ -26,7 +26,11 @@ REPO_URL="${REPO_URL:-https://github.com/warped-pinball/vector}"
 REPO_BRANCH="${REPO_BRANCH:-main}"
 RUNNER_LABELS="${RUNNER_LABELS:-vector-hil}"
 RUNNER_VERSION="${RUNNER_VERSION:-2.336.0}"
-RUNNER_ARCH="${RUNNER_ARCH:-arm64}"
+case "$(uname -m)" in
+    x86_64) DEFAULT_ARCH=x64 ;;
+    *) DEFAULT_ARCH=arm64 ;;
+esac
+RUNNER_ARCH="${RUNNER_ARCH:-$DEFAULT_ARCH}"
 
 REPO_DIR="$HOME/vector"
 RUNNER_DIR="$HOME/actions-runner"
@@ -73,18 +77,6 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git python3-venv curl
 if ! id -nG | grep -qw dialout; then
     log "adding $(whoami) to dialout"
     sudo usermod -aG dialout "$(whoami)"
-fi
-
-# The Zero 2 W's USB controller (dwc_otg) times out talking to several
-# full-speed Picos behind chained hubs ("Timed out waiting for FSM NP
-# transfer" in dmesg), and boards silently drop off the bus. Forcing the port
-# to full speed avoids that; the Picos are full speed anyway. Takes effect on
-# the next reboot. Only touches a cmdline.txt that does not set it yet.
-CMDLINE=/boot/firmware/cmdline.txt
-[ -f "$CMDLINE" ] || CMDLINE=/boot/cmdline.txt
-if [ -f "$CMDLINE" ] && ! grep -q 'dwc_otg.speed=' "$CMDLINE"; then
-    log "forcing USB to full speed in $CMDLINE (reboot to apply)"
-    sudo sed -i '1 s/$/ dwc_otg.speed=1/' "$CMDLINE"
 fi
 
 # --- repo and dev pipeline ------------------------------------------------

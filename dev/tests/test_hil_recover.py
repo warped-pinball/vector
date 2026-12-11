@@ -51,7 +51,6 @@ def ladder(monkeypatch):
         return run
 
     monkeypatch.setattr(recover, "drain", step("drain"))
-    monkeypatch.setattr(recover, "usb_reset", step("usb_reset"))
     monkeypatch.setattr(recover, "power_cycle", step("power_cycle"))
     monkeypatch.setattr(recover, "reflash", step("reflash"))
     monkeypatch.setattr(recover, "SETTLE_SECONDS", 0)
@@ -73,20 +72,30 @@ def test_the_cheapest_step_that_works_ends_the_ladder(monkeypatch, ladder):
 
 
 def test_it_escalates_only_as_far_as_it_has_to(monkeypatch, ladder):
+    recovers_after(monkeypatch, ladder, 2)
+
+    method = recover.recover("/dev/ttyFAKE", "wpc", args())
+
+    assert ladder == ["drain", "power_cycle"]
+    assert "power cycle" in method
+
+
+def test_there_is_no_usb_reset_step(monkeypatch, ladder):
+    # The reset hung a busy RP2350 board until somebody pulled the plug.
+    monkeypatch.setattr(recover, "responsive", lambda _port, timeout=None: False)
+
+    recover.recover("/dev/ttyFAKE", "wpc", args())
+
+    assert ladder == ["drain", "power_cycle", "reflash"]
+    assert not hasattr(recover, "usb_reset")
+
+
+def test_reflashing_is_the_last_resort_and_not_before(monkeypatch, ladder):
     recovers_after(monkeypatch, ladder, 3)
 
     method = recover.recover("/dev/ttyFAKE", "wpc", args())
 
-    assert ladder == ["drain", "usb_reset", "power_cycle"]
-    assert "power cycle" in method
-
-
-def test_reflashing_is_the_last_resort_and_not_before(monkeypatch, ladder):
-    recovers_after(monkeypatch, ladder, 4)
-
-    method = recover.recover("/dev/ttyFAKE", "wpc", args())
-
-    assert ladder == ["drain", "usb_reset", "power_cycle", "reflash"]
+    assert ladder == ["drain", "power_cycle", "reflash"]
     assert "reflash" in method
 
 
@@ -94,7 +103,7 @@ def test_a_board_that_never_answers_reports_defeat(monkeypatch, ladder):
     monkeypatch.setattr(recover, "responsive", lambda _port, timeout=None: False)
 
     assert recover.recover("/dev/ttyFAKE", "wpc", args()) is None
-    assert ladder == ["drain", "usb_reset", "power_cycle", "reflash"]
+    assert ladder == ["drain", "power_cycle", "reflash"]
 
 
 def test_no_reflash_leaves_the_firmware_alone(monkeypatch, ladder):
@@ -117,15 +126,15 @@ def test_reflash_is_skipped_when_the_target_is_unknown(monkeypatch, ladder, caps
 
 def test_a_failing_step_does_not_stop_the_ladder(monkeypatch, ladder):
     def explode(*_args, **_kwargs):
-        ladder.append("usb_reset")
-        raise OSError("ioctl went wrong")
+        ladder.append("power_cycle")
+        raise OSError("uhubctl went wrong")
 
-    monkeypatch.setattr(recover, "usb_reset", explode)
+    monkeypatch.setattr(recover, "power_cycle", explode)
     recovers_after(monkeypatch, ladder, 3)
 
     method = recover.recover("/dev/ttyFAKE", "wpc", args())
 
-    assert ladder == ["drain", "usb_reset", "power_cycle"]
+    assert ladder == ["drain", "power_cycle", "reflash"]
     assert method is not None
 
 
@@ -286,22 +295,6 @@ def test_load_refuses_the_wrong_src_package(tmp_path, monkeypatch):
 # --------------------------------------------------------------------------
 # sysfs plumbing
 # --------------------------------------------------------------------------
-
-
-def test_usb_device_path_walks_up_to_the_device(tmp_path, monkeypatch):
-    device = tmp_path / "sys" / "devices" / "usb1" / "1-1.4"
-    interface = device / "1-1.4:1.0" / "tty" / "ttyACM1"
-    interface.mkdir(parents=True)
-    (device / "busnum").write_text("1\n")
-    (device / "devnum").write_text("7\n")
-
-    link = tmp_path / "sys" / "class" / "tty" / "ttyACM1" / "device"
-    link.parent.mkdir(parents=True)
-    link.symlink_to(device / "1-1.4:1.0")
-
-    monkeypatch.setattr(recover, "Path", lambda p: link if str(p).endswith("/device") else Path(p))
-
-    assert recover.usb_device_path("/dev/ttyACM1") == Path("/dev/bus/usb/001/007")
 
 
 @pytest.mark.parametrize(
@@ -632,14 +625,8 @@ def test_a_port_with_no_by_id_link_is_left_alone(monkeypatch, tmp_path):
 def test_list_ports_skips_non_usb_serial(monkeypatch):
     # An x86 runner's `mpremote devs` also lists the motherboard UARTs with
     # vid:pid 0000:0000; they must never be probed as boards.
-    out = (
-        "/dev/ttyACM0 899fab8c90bfeb9a 2e8a:0005 MicroPython Board in FS mode\n"
-        "/dev/ttyS0 None 0000:0000 None None\n"
-        "/dev/ttyS31 None 0000:0000 None None\n"
-    )
-    monkeypatch.setattr(
-        bench, "mpremote", lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=out, stderr="")
-    )
+    out = "/dev/ttyACM0 899fab8c90bfeb9a 2e8a:0005 MicroPython Board in FS mode\n" "/dev/ttyS0 None 0000:0000 None None\n" "/dev/ttyS31 None 0000:0000 None None\n"
+    monkeypatch.setattr(bench, "mpremote", lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=out, stderr=""))
     monkeypatch.setattr(bench, "stable_port", lambda port: port)
     assert bench.list_ports() == ["/dev/ttyACM0"]
 
@@ -647,10 +634,12 @@ def test_list_ports_skips_non_usb_serial(monkeypatch):
 def test_inventory_waits_for_a_mapped_board_that_is_re_enumerating(monkeypatch):
     # The previous stage's reset leaves a board off serial for a moment; a
     # mapped board must be waited for, not reported missing.
-    listings = iter([
-        [("/dev/ttyACM0", "aaaa")],
-        [("/dev/ttyACM0", "aaaa"), ("/dev/ttyACM1", "bbbb")],
-    ])
+    listings = iter(
+        [
+            [("/dev/ttyACM0", "aaaa")],
+            [("/dev/ttyACM0", "aaaa"), ("/dev/ttyACM1", "bbbb")],
+        ]
+    )
     monkeypatch.setattr(bench, "list_port_serials", lambda: next(listings))
     monkeypatch.setattr(bench.time, "sleep", lambda _s: None)
     ports = bench.settled_ports({"aaaa": "wpc", "bbbb": "classic"})
@@ -663,3 +652,199 @@ def test_settled_ports_gives_up_on_a_board_that_never_appears(monkeypatch):
     monkeypatch.setattr(bench.time, "sleep", lambda _s: None)
     monkeypatch.setattr(bench.time, "monotonic", lambda: next(clock))
     assert bench.settled_ports({"aaaa": "wpc", "bbbb": "classic"}, timeout=20) == ["/dev/ttyACM0"]
+
+
+def test_a_board_another_program_is_using_is_left_alone(monkeypatch, capsys):
+    """Busy is not wedged: no reset, no power cycle, and the log says who."""
+    monkeypatch.setattr(recover, "port_holders", lambda _port: ["4242 python dev/hil/boot_soak.py"])
+    monkeypatch.setattr(recover, "drain", lambda _port: pytest.fail("touched a board that is in use"))
+    monkeypatch.setattr(recover, "power_cycle", lambda _port: pytest.fail("power cycled a board that is in use"))
+
+    assert recover.recover("/dev/ttyFAKE", "wpc", types.SimpleNamespace(no_power_cycle=False, reflash=True)) is None
+    assert "another program has it open (4242 python dev/hil/boot_soak.py)" in capsys.readouterr().out
+
+
+def test_port_holders_finds_a_process_with_the_port_open(tmp_path):
+    device = tmp_path / "ttyFAKE"
+    device.write_text("")
+    with open(device):
+        # This process is skipped on purpose, so nothing holds it.
+        assert recover.port_holders(str(device)) == []
+    child = subprocess.Popen([sys.executable, "-c", "import sys,time; f=open(sys.argv[1]); print('ready', flush=True); time.sleep(30)", str(device)], stdout=subprocess.PIPE)
+    try:
+        child.stdout.readline()
+        holders = recover.port_holders(str(device))
+    finally:
+        child.kill()
+        child.wait()
+    assert len(holders) == 1 and holders[0].startswith(f"{child.pid} ")
+
+
+# --------------------------------------------------------------------------
+# a board that has dropped off USB
+# --------------------------------------------------------------------------
+
+WPC, DE = "8cc9a89a5b25a802", "899fab8c90bfeb9a"
+
+
+@pytest.fixture()
+def sockets(monkeypatch, tmp_path):
+    """A bench with a socket file, a USB tree and a recording uhubctl."""
+    cycled = []
+    on_usb = {DE}
+    monkeypatch.setattr(recover, "HUB_PORTS_FILE", tmp_path / "state" / "hub_ports.json")
+    monkeypatch.setattr(recover.bench, "USB_DEVICES", tmp_path / "usb")
+    (tmp_path / "usb").mkdir()
+    monkeypatch.setattr(recover.bench, "bootsel_boards", lambda: [])
+    monkeypatch.setattr(recover.bench, "list_port_serials", lambda: [(f"/dev/serial/by-id/{chip}", chip) for chip in sorted(on_usb)])
+    monkeypatch.setattr(recover.time, "sleep", lambda _s: None)
+
+    def cycle(hub, portnum, off_seconds=0):
+        cycled.append((hub, portnum))
+        on_usb.add(WPC)
+        return True
+
+    monkeypatch.setattr(recover, "power_cycle_socket", cycle)
+    return cycled, on_usb, tmp_path
+
+
+def test_a_healthy_boards_socket_is_remembered(monkeypatch, sockets):
+    monkeypatch.setattr(recover, "hub_location", lambda _port: ("3-2.3", "4"))
+
+    recover.remember_hub_port(WPC, "/dev/ttyFAKE")
+
+    assert recover.load_hub_ports() == {WPC: ["3-2.3", "4"]}
+
+
+def test_a_socket_belongs_to_the_last_board_seen_in_it(monkeypatch, sockets):
+    monkeypatch.setattr(recover, "hub_location", lambda _port: ("3-2.3", "4"))
+    recover.remember_hub_port(WPC, "/dev/ttyFAKE")
+
+    recover.remember_hub_port(DE, "/dev/ttyFAKE")
+
+    assert recover.load_hub_ports() == {DE: ["3-2.3", "4"]}
+
+
+def test_a_board_that_dropped_off_usb_gets_its_socket_power_cycled(sockets):
+    cycled, _on_usb, _tmp = sockets
+    recover.HUB_PORTS_FILE.parent.mkdir()
+    recover.HUB_PORTS_FILE.write_text('{"%s": ["3-2.3", "4"]}' % WPC)
+
+    back, gone = recover.revive_missing({WPC: "wpc", DE: "data_east"})
+
+    assert cycled == [("3-2.3", "4")]
+    assert (back, gone) == (["wpc"], [])
+
+
+def test_a_socket_with_another_device_in_it_is_never_switched(sockets):
+    cycled, _on_usb, tmp_path = sockets
+    recover.HUB_PORTS_FILE.parent.mkdir()
+    recover.HUB_PORTS_FILE.write_text('{"%s": ["3-2.3", "4"]}' % WPC)
+    (tmp_path / "usb" / "3-2.3.4").mkdir()
+
+    back, gone = recover.revive_missing({WPC: "wpc", DE: "data_east"})
+
+    assert cycled == []
+    assert (back, gone) == ([], ["wpc"])
+
+
+def test_a_missing_board_nobody_remembers_is_reported_not_guessed(sockets):
+    cycled, _on_usb, _tmp = sockets
+
+    back, gone = recover.revive_missing({WPC: "wpc", DE: "data_east"})
+
+    assert cycled == []
+    assert gone == ["wpc"]
+
+
+def test_nothing_is_switched_when_every_board_is_on_usb(sockets):
+    cycled, on_usb, _tmp = sockets
+    on_usb.add(WPC)
+
+    assert recover.revive_missing({WPC: "wpc", DE: "data_east"}) == ([], [])
+    assert cycled == []
+
+
+UHUBCTL_OUTPUT = """Current status for hub 3-2.3 [2109:2817 VIA Labs, Inc. USB2.0 Hub, USB 2.10, 4 ports, ppps]
+  Port 1: 0103 power enable connect [2e8a:0005 MicroPython Board in FS mode e661a4d4179a5b2f]
+Current status for hub 3-2 [2109:2817 VIA Labs, Inc. USB2.0 Hub, USB 2.10, 4 ports, ppps]
+  Port 4: 0103 power enable connect [2e8a:0005 MicroPython Board in FS mode 405206b1f713a3c8]
+Current status for hub 1 [1d6b:0002 Linux xHCI-hcd, USB 2.00, 2 ports, nops]
+"""
+
+
+def test_the_startup_check_only_counts_hubs_that_switch_each_port(monkeypatch):
+    monkeypatch.setattr(recover.shutil, "which", lambda _name: "/usr/sbin/uhubctl")
+    monkeypatch.setattr(recover.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, UHUBCTL_OUTPUT, ""))
+
+    hubs, _why = recover.switchable_hubs()
+
+    assert hubs == ["3-2.3", "3-2"]
+
+
+def test_the_startup_check_says_why_when_no_hub_can_switch(monkeypatch):
+    monkeypatch.setattr(recover.shutil, "which", lambda _name: "/usr/sbin/uhubctl")
+    monkeypatch.setattr(recover.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 1, "", "No compatible devices detected!\n"))
+
+    assert recover.switchable_hubs() == ([], "No compatible devices detected!")
+
+
+def test_a_socket_is_never_left_switched_off(monkeypatch):
+    # "off" worked and the first "on" did not: the board is unreachable until
+    # the socket is powered again, so "on" is tried once more.
+    actions = []
+
+    def uhubctl(command, **_kwargs):
+        actions.append(command[-1])
+        failed = actions == ["off", "on"]
+        return subprocess.CompletedProcess(command, 1 if failed else 0, "", "blip" if failed else "")
+
+    monkeypatch.setattr(recover.shutil, "which", lambda _name: "/usr/sbin/uhubctl")
+    monkeypatch.setattr(recover.subprocess, "run", uhubctl)
+    monkeypatch.setattr(recover.time, "sleep", lambda _s: None)
+
+    assert recover.power_cycle_socket("3-2.3", "4") is True
+    assert actions == ["off", "on", "on"]
+
+
+def test_every_stage_brings_back_a_board_that_dropped_off_usb(monkeypatch):
+    revived = []
+    monkeypatch.setattr(bench, "settled_ports", lambda board_map=None: [])
+    monkeypatch.setattr(bench, "bootsel_boards", lambda: [])
+    monkeypatch.setattr(recover, "revive_missing", lambda board_map: (revived.append(board_map) or ["wpc"], []))
+
+    with pytest.raises(bench.CheckFailure):
+        bench.inventory({WPC: "wpc"})
+
+    assert revived == [{WPC: "wpc"}]
+
+
+def test_a_port_that_vanished_mid_run_is_power_cycled_by_its_remembered_socket(monkeypatch, sockets):
+    cycled, _on_usb, _tmp = sockets
+    recover.HUB_PORTS_FILE.parent.mkdir()
+    recover.HUB_PORTS_FILE.write_text('{"%s": ["3-2.3", "4"]}' % WPC)
+    monkeypatch.setattr(recover, "hub_location", lambda _port: None)
+    monkeypatch.setattr(recover.bench, "wait_for_port", lambda _port: None)
+
+    assert recover.power_cycle(f"/dev/serial/by-id/usb-MicroPython_Board_in_FS_mode_{WPC}-if00") is True
+    assert cycled == [("3-2.3", "4")]
+
+
+def test_a_deaf_board_is_not_probed_again_after_the_drain(monkeypatch, ladder):
+    # A board that will not take Ctrl-C will not answer mpremote either;
+    # asking cost over a minute before the power cycle.
+    asked = []
+    monkeypatch.setattr(recover, "drain", lambda _port: ladder.append("drain") or False)
+    monkeypatch.setattr(recover, "responsive", lambda _port, timeout=None: asked.append(list(ladder)) or True)
+
+    method = recover.recover("/dev/ttyFAKE", "wpc", args())
+
+    assert "power cycle" in method
+    assert asked == [["drain", "power_cycle"]]
+
+
+def test_drain_reports_a_board_that_would_not_take_ctrl_c(monkeypatch):
+    monkeypatch.setattr(bench, "drain_port", lambda _port: (0, False))
+    assert recover.drain("/dev/ttyFAKE") is False
+    monkeypatch.setattr(bench, "drain_port", lambda _port: (12, True))
+    assert recover.drain("/dev/ttyFAKE") is True
