@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Flash every attached Vector board and health-check its API after boot.
 
-Run from the repo root on the bench Pi:
+Run from the repo root on the bench host:
 
     cd ~/vector && PATH="$PWD/.venv/bin:$PATH" .venv/bin/python dev/hil/flash_and_check.py
 

@@ -43,8 +43,7 @@ EXPECTED_FAULTS = {"HDWR02"}
 
 # Floating data lines can trip the >250-transition check in main.py and send
 # the board down the safe_mode path, where the game config is never loaded.
-# Warned about rather than failed, but it invalidates the config assertions -
-# see DESIGN.md §8 (G1).
+# Warned about rather than failed, but it invalidates the config assertions.
 BENCH_WARN_FAULTS = {"HDWR01"}
 
 # Config key is the config filename without .json (dev/build.py:253).
@@ -862,8 +861,7 @@ def check_bench_complete(boards, only=None):
 # --------------------------------------------------------------------------
 
 
-# The repo's own list of what it builds - the same file the bench manifest in
-# DESIGN.md §6 says a board's target must match. Read rather than restated,
+# The repo's own list of what it builds. Read rather than restated,
 # because a hardcoded copy is a list that goes stale silently.
 TARGETS_JSON = REPO_ROOT / "dev" / "ci" / "targets.json"
 

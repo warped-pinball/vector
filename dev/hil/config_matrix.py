@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Boot every board against every game config it can be flashed with.
 
-Run from the repo root on the bench Pi:
+Run from the repo root on the bench host:
 
     cd ~/vector && PATH="$PWD/.venv/bin:$PATH" .venv/bin/python dev/hil/config_matrix.py
 
 Inside an Actions job the runner's .env already provides VECTOR_HIL_VENV, so
 plain `python dev/hil/config_matrix.py` is enough there.
 
-This is DESIGN.md's G3: "every available config can be parsed and boot". A
+The goal: every available config can be set and booted. A
 config is a JSON file in src/<target>/config/ that the build packs into the
 firmware's config bundle; the board picks one at boot from the `gamename` field
 of the FRAM `configuration` record. So one iteration is:

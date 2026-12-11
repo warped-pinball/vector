@@ -2,7 +2,7 @@ name: HIL
 
 # Flashes the bench boards with this change's firmware and checks them:
 # recovery first, then flash + health check, the security checks, and booting
-# game configs (dev/hil/DESIGN.md §7).
+# game configs (dev/hil/DESIGN.md).
 #
 # How much runs depends on the change (dev/hil/plan.py, the Plan job):
 #   pull request   lite: only the boards whose firmware the change reaches,
@@ -151,8 +151,8 @@ jobs:
           test -x "$VECTOR_HIL_VENV/bin/python" || { echo "bench venv missing"; exit 1; }
           echo "$VECTOR_HIL_VENV/bin" >> "$GITHUB_PATH"
 
-      # DESIGN.md's G1-G3. Self-healing recovery, then a USB+HTTP health
-      # check, then every game config on every board.
+      # Recovery, then a USB+HTTP health check, the security checks, and
+      # the planned game configs on every board.
       - name: Recover any wedged board
         timeout-minutes: 15
         id: recover

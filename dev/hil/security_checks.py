@@ -30,7 +30,7 @@ them is ever installed: every one is meant to be refused before a file is
 written.
 
 F-07 (AP setup) is not covered: the bench cannot put a board in AP mode
-(DESIGN.md, non-goals).
+(DESIGN.md, "What it covers").
 """
 
 import argparse
