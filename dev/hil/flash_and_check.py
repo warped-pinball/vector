@@ -66,7 +66,6 @@ from bench import (  # noqa: E402
     log,
     parse_board_map,
     prime_usb,
-    reset_board_with_drain,
     source_version,
     wait_out_post_flash_boot,
 )
@@ -383,7 +382,7 @@ def main():
             # did not just flash is not mid-boot and needs no grace period.
             if b.get("flashed_at") is not None:
                 wait_out_post_flash_boot(b["port"], b["flashed_at"])
-            reset_board_with_drain(b["port"])
+            bench.reset_board(b["port"])
             # A crash at boot gets the same retries as in the config matrix
             # (bench.boot_and_watch), and one a retry got past is still
             # reported below.

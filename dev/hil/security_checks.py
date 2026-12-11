@@ -64,7 +64,6 @@ from bench import (  # noqa: E402
     log,
     prime_usb,
     reset_board,
-    reset_board_with_drain,
 )
 
 # Must match what flash_and_check.py wrote to the boards (bench.write_bench_config).
@@ -383,7 +382,7 @@ def check_running_build(b):
 def check_board(b, password, server):
     port = b["port"]
     check_running_build(b)
-    reset_board_with_drain(port)
+    reset_board(port)
     connection, boot_log = boot_and_watch(port, build_dir=REPO_ROOT / "build" / b["target"])
     b["boot_log"] = boot_log
     prime_usb(connection)

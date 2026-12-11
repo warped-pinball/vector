@@ -49,7 +49,7 @@ def main():
             record = {"boot": boot, "config": config, "at": time.strftime("%H:%M:%S")}
             try:
                 if connection is None:
-                    bench.reset_board_with_drain(port)
+                    bench.reset_board(port)
                 else:
                     if config:
                         bench.set_game_config(connection, config)

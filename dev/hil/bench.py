@@ -1126,33 +1126,34 @@ def wait_out_post_flash_boot(port, flashed_at, grace=POST_FLASH_BOOT_GRACE):
     wait_for_port(port)
 
 
-def reset_board(port):
-    """Reset the board so we own the boot we are about to watch."""
-    result = mpremote(
-        "connect",
-        port,
-        "exec",
-        "--no-follow",
-        "import machine; machine.reset()",
-        timeout=30,
-    )
+def _reset(port):
+    result = mpremote("connect", port, "exec", "--no-follow", "import machine; machine.reset()", timeout=30)
     if result.returncode != 0:
-        # mpremote puts connection errors on stdout, not stderr, so reading
-        # only stderr produced "could not reset /dev/ttyACM0 before the health
-        # check:" with nothing after the colon - the least useful form this
-        # failure could take.
+        # mpremote puts connection errors on stdout, not stderr.
         detail = result.stderr.strip() or result.stdout.strip() or f"mpremote exited {result.returncode} without saying why"
-        raise CheckFailure(f"could not reset {port} before the health check: {detail}")
+        raise CheckFailure(f"could not reset {port}: {detail}")
 
 
-def reset_board_with_drain(port):
-    """reset_board, with the one drain-and-retry a sulking board earns."""
+def reset_board(port):
+    """Reset the board so we own the boot we are about to watch.
+
+    A board that will not take the reset gets the recovery steps (drain, then
+    a power cycle of its hub socket) and one more try. Raises CheckFailure
+    when it still will not.
+    """
     try:
-        reset_board(port)
+        _reset(port)
+        return
     except Exception as exc:  # noqa: BLE001 - a timeout deserves the retry as much as a refusal
-        log(f"::warning::{port} did not take a reset ({exc}); draining its console and retrying once")
-        drain_port(port)
-        reset_board(port)
+        log(f"::warning::{port} did not take a reset ({exc}); running the recovery steps and trying once more")
+    method = repair_board(port)
+    summary(f"- **{port} stopped answering mid-run** - " + (f"brought back by: {method}" if method else "recovery did not bring it back"))
+    if not method:
+        raise CheckFailure(f"{port} stopped answering and neither a drain nor a power cycle brought it back")
+    try:
+        _reset(port)
+    except subprocess.TimeoutExpired as exc:
+        raise CheckFailure(f"could not reset {port} even after recovery: {exc}")
 
 
 def wait_for_server(port, timeout=BOOT_TIMEOUT):
@@ -1295,46 +1296,6 @@ if _m:
         _p('again', 'ok')
     except Exception as e:
         _p('again', repr(e))
-_big = max(_l, key=lambda n: os.stat(n)[6]) if _l else None
-def _round(tag, n=20):
-    bad = 0
-    sums = set()
-    first = ''
-    for _ in range(n):
-        for name in _l:
-            try:
-                os.stat(name)
-            except Exception as e:
-                bad += 1
-                first = first or name + ' ' + repr(e)
-        try:
-            t = 0
-            with open(_big, 'rb') as f:
-                while True:
-                    b = f.read(512)
-                    if not b:
-                        break
-                    t = (t * 31 + sum(b)) & 0xFFFFFFF
-            sums.add(t)
-        except Exception as e:
-            bad += 1
-            first = first or _big + ' ' + repr(e)
-    _p(tag, 'failed', bad, 'of', n * (len(_l) + 1), 'checksums', len(sums), first)
-if _l:
-    _round('reads')
-    try:
-        import rp2
-        for _i in range(12):
-            try:
-                rp2.StateMachine(_i).active(0)
-            except Exception:
-                pass
-        _round('quiet')
-    except Exception as e:
-        _p('quiet_error', repr(e))
-if 'RP2350' in sys.implementation._machine:
-    from machine import mem32, freq
-    _p('qmi', freq(), hex(mem32[0x400D000C]), hex(mem32[0x400D0010]), hex(mem32[0x400D0014]))
 """
 
 
@@ -1357,7 +1318,7 @@ def probe_crashed_board(port, crash_text):
         log(f"    could not open {port} to examine the crash: {exc}")
         return []
     try:
-        output = Repl(connection).enter().exec(CRASH_PROBE % (missing_module(crash_text),), timeout=90)
+        output = Repl(connection).enter().exec(CRASH_PROBE % (missing_module(crash_text),), timeout=30)
     except Exception as exc:  # noqa: BLE001 - evidence gathering must never cost the run
         log(f"    could not examine the crash on {port}: {exc}")
         return []
@@ -1571,13 +1532,22 @@ class time_limit:
         raise CheckFailure(f"{self.what} did not finish within {self.seconds}s and was interrupted")
 
     def __enter__(self):
-        self.previous = signal.signal(signal.SIGALRM, self._expired)
-        signal.alarm(self.seconds)
+        # SIGALRM only reaches the main thread. Off it (the stages that check
+        # every board at once) the calls' own timeouts are the only bound.
+        self.active = threading.current_thread() is threading.main_thread()
+        if self.active:
+            self.previous = signal.signal(signal.SIGALRM, self._expired)
+            self.started = time.monotonic()
+            # A limit set inside another one must hand the outer one back.
+            self.outer = signal.alarm(self.seconds)
         return self
 
     def __exit__(self, *_exc):
-        signal.alarm(0)
-        signal.signal(signal.SIGALRM, self.previous)
+        if self.active:
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, self.previous)
+            if self.outer:
+                signal.alarm(max(1, self.outer - int(time.monotonic() - self.started)))
         return False
 
 

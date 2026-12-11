@@ -74,8 +74,6 @@ from bench import (  # noqa: E402
     log,
     prime_usb,
     repl_reset,
-    reset_board,
-    reset_board_with_drain,
     set_game_config,
     time_limit,
 )
@@ -252,7 +250,7 @@ class Session:
         crashes the WPC board raises at boot. One reset per boot.
         """
         if reset:
-            reset_board_with_drain(self.port)
+            bench.reset_board(self.port)
         else:
             log("    already booting from the flash; watching that boot rather than forcing another")
         return self.wait_for_boot()
@@ -292,7 +290,7 @@ class Session:
             return self.client
         log(f"    {self.port} has no live connection; draining and rebooting it before this config")
         drain_port(self.port)
-        reset_board(self.port)
+        bench.reset_board(self.port)
         return self.wait_for_boot()
 
     def _require_connection(self, what):

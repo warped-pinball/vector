@@ -124,9 +124,10 @@ filesystem is intact when it happens, and the RP2040 board never does it.
 
 `bench.boot_and_watch` is the one place that decides how many boots a crash
 gets. A crash with that signature is checked against the board, which is
-sitting at the REPL with the evidence: `CRASH_PROBE` lists its files, repeats
-the import and reads the flash repeatedly. If every file the build put there
-is listed, the crash is the lookup failing and the boot gets up to six tries
+sitting at the REPL with the evidence: `CRASH_PROBE` lists its files and repeats
+the import. It does nothing heavier than that: a longer probe once kept a
+board busy past its time limit and cost the run. If every file the build put
+there is listed, the crash is the lookup failing and the boot gets up to six tries
 with a pause between them. A build that really lost a file fails that test and
 gets two boots, as does any other exception. Every crash is reported with the
 probe's output, in the log and the job summary, whether or not a later boot
@@ -134,8 +135,8 @@ got past it. `boot_soak.py` reboots one board in a loop to chase it by hand.
 
 ### Recovery
 
-`recover.py` runs first in every job and its steps are also used by the other
-stages when a board stops answering. Cheapest first, re-testing after each:
+`recover.py` runs first in every job, and the other stages use its drain and
+power cycle whenever a board will not take a reset (`bench.reset_board`). Cheapest first, re-testing after each:
 
 1. **Drain.** Read the board's console and send Ctrl-C. A board blocked on a
    full USB buffer comes back as soon as somebody reads it.

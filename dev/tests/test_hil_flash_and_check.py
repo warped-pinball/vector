@@ -167,14 +167,14 @@ def test_reset_board_reports_a_reason_mpremote_put_on_stdout(monkeypatch):
     )
 
     with pytest.raises(bench.CheckFailure, match="failed to access /dev/ttyFAKE"):
-        bench.reset_board("/dev/ttyFAKE")
+        bench._reset("/dev/ttyFAKE")
 
 
 def test_reset_board_never_raises_an_empty_reason(monkeypatch):
     monkeypatch.setattr(bench, "mpremote", lambda *a, **kw: types.SimpleNamespace(returncode=2, stdout="", stderr=""))
 
     with pytest.raises(bench.CheckFailure, match="without saying why"):
-        bench.reset_board("/dev/ttyFAKE")
+        bench._reset("/dev/ttyFAKE")
 
 
 def test_an_empty_config_list_is_asked_for_again(monkeypatch):

@@ -965,41 +965,33 @@ def test_server_is_answering_is_false_when_the_board_is_silent(monkeypatch):
     assert bench._server_is_answering(object()) is False
 
 
-def test_start_drains_and_retries_a_board_that_will_not_reset(monkeypatch):
-    """A board wedged on its own undrained output comes back when read.
-
-    This is what took out data_east 36 minutes into a run: reading the console
-    is the remedy, and it costs seconds against a whole board's matrix.
-    """
+def test_a_board_that_will_not_reset_gets_the_recovery_steps_and_one_more_try(monkeypatch):
     attempts = []
-    drained = []
+    repaired = []
 
     def reset(port):
         attempts.append(port)
         if len(attempts) == 1:
             raise subprocess.TimeoutExpired(cmd="mpremote", timeout=30)
 
-    monkeypatch.setattr(bench, "reset_board", reset)
-    monkeypatch.setattr(bench, "drain_port", lambda port, **kw: drained.append(port))
-    monkeypatch.setattr(bench, "wait_for_server", lambda port, timeout=None: (types.SimpleNamespace(close=lambda: None), []))
-    monkeypatch.setattr(cm, "prime_usb", lambda _connection: None)
-    monkeypatch.setattr(cm, "UsbApiClient", lambda _connection: FakeClient())
+    monkeypatch.setattr(bench, "_reset", reset)
+    monkeypatch.setattr(bench, "repair_board", lambda port: repaired.append(port) or "power cycle the hub port")
 
-    cm.Session("/dev/ttyFAKE").start()
+    bench.reset_board("/dev/ttyFAKE")
 
     assert len(attempts) == 2
-    assert drained == ["/dev/ttyFAKE"]
+    assert repaired == ["/dev/ttyFAKE"]
 
 
-def test_start_gives_up_if_the_retry_also_fails(monkeypatch):
+def test_a_reset_gives_up_when_recovery_does_not_bring_the_board_back(monkeypatch):
     def always_times_out(_port):
         raise subprocess.TimeoutExpired(cmd="mpremote", timeout=30)
 
-    monkeypatch.setattr(bench, "reset_board", always_times_out)
-    monkeypatch.setattr(bench, "drain_port", lambda port, **kw: None)
+    monkeypatch.setattr(bench, "_reset", always_times_out)
+    monkeypatch.setattr(bench, "repair_board", lambda port: None)
 
-    with pytest.raises(subprocess.TimeoutExpired):
-        cm.Session("/dev/ttyFAKE").start()
+    with pytest.raises(bench.CheckFailure, match="stopped answering"):
+        bench.reset_board("/dev/ttyFAKE")
 
 
 def test_each_board_is_flashed_immediately_before_its_own_matrix(monkeypatch, fake_repo, tmp_path):
@@ -1265,7 +1257,7 @@ def test_a_session_whose_boot_failed_is_repaired_before_the_next_config(monkeypa
 
     session = cm.Session("/dev/ttyFAKE")
     monkeypatch.setattr(cm, "drain_port", lambda port, **kw: drained.append(port))
-    monkeypatch.setattr(cm, "reset_board", lambda port: resets.append(port))
+    monkeypatch.setattr(bench, "reset_board", lambda port: resets.append(port))
     monkeypatch.setattr(bench, "wait_for_server", lambda port, timeout=None: (types.SimpleNamespace(close=lambda: None), []))
     monkeypatch.setattr(cm, "prime_usb", lambda _connection: None)
     monkeypatch.setattr(cm, "UsbApiClient", lambda _connection: FakeClient())
@@ -1289,7 +1281,7 @@ def test_ensure_connected_leaves_a_live_session_alone(monkeypatch):
         raise AssertionError("a connected session must not be reset")
 
     monkeypatch.setattr(cm, "drain_port", fail)
-    monkeypatch.setattr(cm, "reset_board", fail)
+    monkeypatch.setattr(bench, "reset_board", fail)
 
     assert session.ensure_connected() is session.client
 
@@ -1365,3 +1357,35 @@ def test_boards_checked_at_once_keep_their_logs_apart(capsys):
     out = capsys.readouterr().out
     assert list(errors) == ["b"]
     assert out.index("::group::check sys11") < out.index("line from sys11") < out.index("::group::check wpc") < out.index("line from wpc")
+
+
+def test_time_limit_does_nothing_off_the_main_thread():
+    # Recovery uses it, and recovery now also runs from the stages that check
+    # every board at once, each in its own thread.
+    import threading
+
+    errors = []
+
+    def work():
+        try:
+            with bench.time_limit(5, "a step"):
+                pass
+        except Exception as exc:  # noqa: BLE001
+            errors.append(exc)
+
+    thread = threading.Thread(target=work)
+    thread.start()
+    thread.join()
+
+    assert errors == []
+
+
+def test_an_inner_time_limit_hands_the_outer_one_back():
+    import signal
+
+    with bench.time_limit(100, "outer"):
+        with bench.time_limit(5, "inner"):
+            pass
+        remaining = signal.alarm(0)
+
+    assert 90 <= remaining <= 100
