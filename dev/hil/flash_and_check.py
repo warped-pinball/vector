@@ -169,11 +169,6 @@ def health_check_usb(board):
 def check_usb_streamed_response(board):
     """Prove the USB API renders a streamed (generator) response, and the board
     keeps answering afterwards.
-
-    /api/update/apply is the route that streams str chunks. The url has a
-    scheme mrequests refuses before opening a socket, so the update fails
-    straight away and nothing is downloaded or written. A sha256 is passed so
-    a build that looks up the signed release record skips that network call.
     """
     client = board["client"]
     payload = {"url": "hil://not-a-real-update", "sha256": "0" * 64}
@@ -199,14 +194,7 @@ def check_usb_streamed_response(board):
 
 
 def http_get(url, attempts=3):
-    """GET a URL, decompressing gzip and retrying transient failures.
-
-    The board serves its web assets pre-gzipped with Content-Encoding: gzip
-    (backend.py:183) and urllib does not decompress automatically. Retries
-    exist because phew is a single-threaded server on a microcontroller that
-    is also fielding discovery broadcasts - an occasional dropped body is not
-    a regression worth failing a bench run over.
-    """
+    """GET a URL, decompressing gzip and retrying transient failures."""
     last_error = None
     for attempt in range(attempts):
         try:
@@ -308,14 +296,7 @@ def _summarise(payload):
 
 
 def write_step_summary(boards, failures, missing):
-    """Render the run as a table in the Actions job summary, when there is one.
-
-    Without this, a failing "flash + health check" step showed up in the HIL
-    stages table as a bare `failure` - the actual reason (a board that would
-    not reset, a config bundle that came up empty) only ever reached the raw
-    log and the annotations panel, which is not where a developer chasing a
-    red run starts looking.
-    """
+    """Render the run as a table in the Actions job summary, when there is one."""
     path = os.environ.get("GITHUB_STEP_SUMMARY")
     if not path:
         return

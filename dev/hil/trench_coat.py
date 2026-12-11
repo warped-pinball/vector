@@ -88,11 +88,7 @@ def clone(root, commit=TRENCH_COAT_COMMIT):
 
 
 def load(root):
-    """Import TrenchCoat's modules from `root` and return (core, ray).
-
-    Guarded because both repositories have a top-level `src` package, and
-    importing the wrong one would be a confusing way to fail.
-    """
+    """Import TrenchCoat's modules from `root` and return (core, ray)."""
     root = str(Path(root).resolve())
     if root in sys.path:
         sys.path.remove(root)
@@ -110,19 +106,7 @@ def load(root):
 
 
 def bound_serial_writes(ray):
-    """Give TrenchCoat's serial connections a write timeout.
-
-    `Ray.open` uses `serial.Serial(port, 115200, timeout=0.1)`, which is the
-    READ timeout only - the same trap this harness had. On a desktop talking to
-    a healthy board that is fine, which is the case TrenchCoat is written for.
-    Here the board is wedged by definition, so the Ctrl-C that `open()` writes
-    blocks with nothing to time it out: one recovery run spent its entire 600s
-    step budget inside enter_bootloader_mode before the SIGALRM backstop cut it
-    short.
-
-    Injected rather than patched upstream: it is their code, and this is our
-    unusual way of using it.
-    """
+    """Give TrenchCoat's serial connections a write timeout."""
     original = ray.serial.Serial
 
     def bounded(*args, **kwargs):
@@ -193,15 +177,7 @@ def mount_rpi_rp2():
 
 
 def bootsel_touch(port):
-    """Open the port at 1200 baud, which asks the RP2040 to reset to its ROM.
-
-    TrenchCoat's own route into the bootloader is `machine.bootloader()` over
-    the REPL, fire-and-forget. That is the right first try - it is what the
-    team uses and it needs no privileges - but it does need the firmware alive
-    enough to run one statement. The 1200 baud touch is a CDC line-coding
-    change handled in USB interrupt context, so it can still land when the
-    Python VM cannot run anything at all.
-    """
+    """Open the port at 1200 baud, which asks the RP2040 to reset to its ROM."""
     try:
         connection = open_serial(port, baudrate=1200)
         connection.dtr = False
@@ -213,12 +189,7 @@ def bootsel_touch(port):
 
 
 def wait_for_drive(core, timeout=45):
-    """Wait for a bootloader drive, mounting it ourselves if nothing else does.
-
-    Uses our bounded search rather than TrenchCoat's os.walk of /media and
-    /Volumes - same answer on a normal machine, without the risk of walking
-    into something large.
-    """
+    """Wait for a bootloader drive, mounting it ourselves if nothing else does."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         drives = find_bootloader_drives()
@@ -324,13 +295,7 @@ def serial_ports():
 
 
 def block_device(usb_device):
-    """The /dev node behind a bootloader's mass-storage interface.
-
-    Walked from the USB device's own sysfs directory rather than looked up in
-    /dev/disk/by-id, because that is exact: with three boards in BOOTSEL the
-    by-id names differ only by a serial string whose format is the bootrom's
-    business, while this path belongs to the one device we are holding.
-    """
+    """The /dev node behind a bootloader's mass-storage interface."""
     for block in sorted(Path(usb_device).glob("*/host*/target*/*/block/*")):
         # A filesystem lives on a partition when the drive has a partition
         # table, and udisks rightly refuses to mount the whole disk in that
@@ -384,14 +349,7 @@ def mount(device):
 
 
 def describe_block_device(device):
-    """What the kernel thinks of a drive udisks would not mount.
-
-    "not a mountable filesystem" is where a bench recovery actually stopped,
-    and on its own it does not say whether the board is presenting a broken
-    filesystem or no drive at all. The size settles it: a bootloader offering
-    zero sectors is a board-side fault that no amount of retrying fixes, and
-    it needs picotool or a person rather than this code.
-    """
+    """What the kernel thinks of a drive udisks would not mount."""
     name = Path(device).name
     lines = []
     try:
@@ -419,13 +377,7 @@ def unmount(device):
 
 
 def bootsel_drive(chip_id, timeout=DRIVE_TIMEOUT):
-    """Wait for one board's bootloader drive, by chip id, and mount it.
-
-    Looked up afresh every time rather than remembered: writing a UF2 reboots
-    the board, so the device node, the sysfs path and the mount point are all
-    different on the other side of a copy. The chip id is the only handle that
-    survives.
-    """
+    """Wait for one board's bootloader drive, by chip id, and mount it."""
     deadline = time.monotonic() + timeout
     while True:
         for board in bench.bootsel_boards():
@@ -444,12 +396,7 @@ def bootsel_drive(chip_id, timeout=DRIVE_TIMEOUT):
 
 
 def wait_for_bootsel(chip_id, present, timeout=DRIVE_TIMEOUT, poll=0.25):
-    """Wait until the board is (or is no longer) enumerated as a bootloader.
-
-    Polled quickly, because one of the two things it watches for is a gap:
-    the board vanishes when it starts running a UF2 and is back moments later,
-    and a slow poll can step straight over that.
-    """
+    """Wait until the board is (or is no longer) enumerated as a bootloader."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         here = any(board["chip_id"] == chip_id for board in bench.bootsel_boards())
@@ -460,13 +407,7 @@ def wait_for_bootsel(chip_id, present, timeout=DRIVE_TIMEOUT, poll=0.25):
 
 
 def copy_uf2(uf2, device, drive):
-    """Write a UF2 to a mounted bootloader drive.
-
-    An I/O error at the end of the copy is not reported as a failure: the
-    board reboots the moment the last block lands, which is exactly what a
-    successful flash looks like from this side - the device goes away
-    mid-write. Whether it worked is decided by what comes back, below.
-    """
+    """Write a UF2 to a mounted bootloader drive."""
     log(f"    writing {uf2.name} to {drive}")
     try:
         shutil.copy(str(uf2), drive)
@@ -484,14 +425,7 @@ def picotool_available():
 
 
 def usb_address(chip_id):
-    """(bus, address) for one board in BOOTSEL, so picotool can be aimed.
-
-    This is the whole safety story for the fallback. picotool with no device
-    selection acts on whatever RP2 device it finds first, which on this bench
-    could be a healthy board someone is mid-flash on. Reading bus and address
-    out of the sysfs directory we already matched by chip id means the command
-    can only ever reach the board we identified.
-    """
+    """(bus, address) for one board in BOOTSEL, so picotool can be aimed."""
     for board in bench.bootsel_boards():
         if board["chip_id"] != chip_id:
             continue
@@ -518,19 +452,7 @@ def _picotool_output(result, lines=10):
 
 
 def flash_over_picotool(chip_id, uf2):
-    """Write a UF2 without a drive, by talking to the ROM bootloader itself.
-
-    The drive-copy route needs the board's mass storage to work. A bench board
-    came back from a power cycle mid-flash with a drive udisks would not touch
-    - `blkid` saw a DOS partition table where a bootloader drive should have a
-    bare filesystem - and no retry was ever going to fix that. picotool speaks
-    the bootrom's own USB protocol (PICOBOOT) and needs no filesystem at all;
-    on that same board `picotool info` answered while the drive was unusable.
-
-    The erase keeps the property that makes this a recovery rather than an
-    upgrade - nothing of the old filesystem survives - and is best effort,
-    because a board that will not erase may still accept the firmware.
-    """
+    """Write a UF2 without a drive, by talking to the ROM bootloader itself."""
     if not picotool_available():
         log("    picotool is not installed, so there is no way past an unusable drive here")
         log("    (`sudo apt install picotool` gives the bench a route that needs no filesystem)")
@@ -621,12 +543,6 @@ def flash_bootsel(chip_id, target, root):
 
 def rescue_bootsel(board_map, cache_dir):
     """Flash every board found in BOOTSEL back to a serial device.
-
-    Runs before anything else on the bench, because a board in this state is
-    invisible to every other stage: no serial port, no chip id over the REPL,
-    nothing to flash or health-check. Boards the map does not cover are
-    reported and left alone - there is no way to guess which UF2 they need,
-    and writing the wrong system's firmware is worse than leaving them.
 
     Returns the number of boards put back.
     """

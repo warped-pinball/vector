@@ -89,12 +89,7 @@ STEP_TIMEOUT = 600
 
 
 def responsive(port, timeout=PROBE_TIMEOUT):
-    """Can we still get a REPL out of this board?
-
-    Deliberately the cheapest question that distinguishes "wedged" from
-    "busy": a board running the Vector application answers this, because
-    mpremote interrupts it to do so.
-    """
+    """Can we still get a REPL out of this board?"""
     try:
         result = mpremote("connect", port, "exec", "print('alive')", timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -103,13 +98,7 @@ def responsive(port, timeout=PROBE_TIMEOUT):
 
 
 def survey(board_map):
-    """Report which ports answer, and work out what each dead one should be.
-
-    A wedged board cannot tell us its chip id, so it cannot be looked up in
-    VECTOR_HIL_BOARD_MAP directly. What it can be is deduced: ask every board
-    that does answer who it is, and whatever targets the map still expects are
-    the dead ones. With one board down and the rest alive, that is exact.
-    """
+    """Report which ports answer, and work out what each dead one should be."""
     ports = list_ports()
     if not ports:
         raise CheckFailure(bench.no_boards_message())
@@ -167,11 +156,7 @@ def survey(board_map):
 
 
 def drain(port):
-    """Read whatever is queued until the board goes quiet, then interrupt it.
-
-    A board blocked writing to a full USB buffer comes back the moment
-    somebody reads it, which is why this is worth trying before anything else.
-    """
+    """Read whatever is queued until the board goes quiet, then interrupt it."""
     bench.drain_port(port)
     return True
 
@@ -183,9 +168,6 @@ def drain(port):
 
 def hub_location(port):
     """Return (hub, port number) for uhubctl, from the device's sysfs path.
-
-    A USB path looks like 1-1.4:1.0 - bus 1, hub at 1-1, port 4. uhubctl wants
-    the hub and the port separately.
 
     Returns None for a device sitting directly on a root hub (1-1:1.0). That is
     not a case worth handling: cutting power there takes down the whole bus and
@@ -227,12 +209,7 @@ def load_hub_ports():
 
 
 def remember_hub_port(chip_id, port):
-    """Write down which hub socket a healthy board is in.
-
-    A board that has dropped off USB has no tty to find its socket from, which
-    is exactly when the socket is needed. A socket has one board in it, so
-    whoever was remembered there before has moved and is forgotten.
-    """
+    """Write down which hub socket a healthy board is in."""
     location = hub_location(port)
     if location is None:
         return
@@ -292,13 +269,7 @@ def power_cycle_socket(hub, portnum, off_seconds=POWER_OFF_SECONDS):
 
 
 def power_cycle(port):
-    """Cut and restore power to the board's hub port.
-
-    The board is powered off the USB cable, so this is the real thing - a cold
-    boot, with no dependence on the firmware being alive to cooperate. Needs a
-    hub with per-port power switching; plenty do not have it, which is why this
-    reports rather than fails.
-    """
+    """Cut and restore power to the board's hub port."""
     location = hub_location(port)
     if location is None:
         log(f"    could not work out which hub port {port} is on")
@@ -362,14 +333,7 @@ def revive_missing(board_map):
 
 
 def can_complete_a_reflash():
-    """Is there any way this runner could write a UF2 once the board is in BOOTSEL?
-
-    Asked *before* anything touches the board into its bootloader, because that
-    is a one-way door: it takes a board that is at least enumerated as a serial
-    device and turns it into a mass-storage device that only a UF2 (or a
-    replug) gets it out of. Doing that with no way to finish the job makes the
-    board harder to recover, not easier.
-    """
+    """Is there any way this runner could write a UF2 once the board is in BOOTSEL?"""
     # picotool first: it is the only route that does not depend on the board
     # presenting a usable drive, which is exactly the case that stranded a
     # bench board here (enumerated, in BOOTSEL, no mountable filesystem).
@@ -385,15 +349,7 @@ def can_complete_a_reflash():
 
 
 def reflash(port, target, cache_dir, force=False):
-    """Hand the board to TrenchCoat, which is the tool for exactly this job.
-
-    Not reimplemented here on purpose. TrenchCoat is what the team uses to
-    recover a board without the BOOTSEL button, and its sequence includes the
-    step a naive UF2 copy misses: a nuke.uf2 wipe of the whole flash before the
-    real firmware, so nothing from the old filesystem survives. See
-    dev/hil/trench_coat.py for how it is pointed at one board instead of all of
-    them.
-    """
+    """Hand the board to TrenchCoat, which is the tool for exactly this job."""
     possible, why = can_complete_a_reflash()
     log(f"    {'can' if possible else 'cannot'} finish a reflash here: {why}")
     if not possible and not force:
@@ -409,15 +365,7 @@ def reflash(port, target, cache_dir, force=False):
 
 
 def port_holders(port):
-    """Other processes that have `port` open, as "pid command" strings.
-
-    A board that does not answer because something else is talking to it is
-    busy, not wedged, and the rungs past a drain are not safe on it: a USB
-    reset landing on an RP2350 board in the middle of a boot it was sent by
-    another program hung it so completely that only pulling the plug brought
-    it back. Only processes this user can see into are found, which on the
-    bench is everything that uses the boards.
-    """
+    """Other processes that have `port` open, as "pid command" strings."""
     device = os.path.realpath(port)
     holders = []
     for entry in Path("/proc").iterdir():
@@ -485,14 +433,7 @@ def recover(port, target, args):
 
 
 def preflight():
-    """Report which recovery steps are actually available here.
-
-    Logged only, not put in the job summary: it is the same on every run
-    regardless of outcome, so it is noise on a healthy bench and clutter on a
-    failing one - what a failure needs is why *that* board did not come back,
-    which the per-board recovery notes below already say. Anyone chasing a
-    "recovery step not available" hint reads this from the raw log instead.
-    """
+    """Report which recovery steps are actually available here."""
     ports = []
     try:
         ports = list_ports()

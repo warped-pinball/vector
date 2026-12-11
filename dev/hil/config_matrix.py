@@ -102,10 +102,6 @@ def source_configs(target):
     This is the expectation side of every assertion below - the board's answers
     are compared against the source JSON, never against the board's own idea of
     what it has.
-
-    `adjustments` records whether the config declares an Adjustments section,
-    which decides how hard /api/adjustments/status is held to account. See
-    check_config().
     """
     config_dir = REPO_ROOT / "src" / target / "config"
     if not config_dir.is_dir():
@@ -223,10 +219,6 @@ class Session:
     board to be left printing into an endpoint nothing is draining. The first
     bench run wedged the WPC board on exactly that, one config in, and then
     spent 63 minutes timing out against a board that was never coming back.
-
-    So: open once per boot, hold it through the assertions AND through setting
-    the next config, and close it only in `reboot()` - by which point the board
-    is already resetting and has stopped printing.
     """
 
     def __init__(self, port, boot_timeout=BOOT_TIMEOUT, build_dir=None):
@@ -258,14 +250,6 @@ class Session:
         that window, flashed successfully and then refusing a reset seconds
         later, and it is the same shape as the ENOENT-on-a-file-that-exists
         crashes the WPC board raises at boot. One reset per boot.
-
-        mpremote is safe here, unlike mid-matrix: no connection of ours is
-        open yet, so there is no handoff to lose.
-
-        A board that will not take the reset gets one drain and one retry. A
-        board whose stdout is blocked on an undrained USB endpoint comes back
-        the moment somebody reads it, and reading costs three seconds - much
-        less than writing off a board's whole matrix.
         """
         if reset:
             reset_board_with_drain(self.port)
@@ -275,11 +259,6 @@ class Session:
 
     def wait_for_boot(self):
         """Watch one boot, with the retries a crash on the way up has earned.
-
-        A crash is not a timing problem and no amount of waiting fixes it - the
-        program has exited. But it can be intermittent, and losing a whole
-        board's matrix to one flaky boot buys nothing. bench.boot_and_watch
-        holds the rule for how many boots a crash gets.
 
         The crash is never swallowed. Every one is counted, logged with its
         traceback and what the board said about itself afterwards, and
@@ -308,12 +287,6 @@ class Session:
         retry failed in no time at all and the next config failed in 0.0s,
         two configs blamed on a board that came back on its own moments later
         and served the restore step happily.
-
-        So a lost connection is a thing to repair, not a verdict. Drain first,
-        because the commonest reason a board stops talking is that nothing has
-        read what it printed, then reset and watch it come up. If it will not,
-        the caller's consecutive-failure counter still ends the board's matrix
-        - this only stops that happening while the board is still recoverable.
         """
         if self.connection is not None:
             return self.client
@@ -354,12 +327,7 @@ class Session:
 
 
 def check_bundle(client, target, configs):
-    """Compare the board's config list against the repo, once per board.
-
-    Cheap, and it localises a whole class of failure before the matrix starts:
-    if the build dropped or mangled a config, this says so in one boot instead
-    of once per affected iteration.
-    """
+    """Compare the board's config list against the repo, once per board."""
     on_board = get(client, "/api/game/configs_list")
     if not isinstance(on_board, dict) or not on_board:
         raise CheckFailure("/api/game/configs_list is empty - the config bundle is missing from the build")
@@ -438,24 +406,7 @@ MAX_CONSECUTIVE_SETUP_FAILURES = 2
 
 
 def flash_before_matrix(board, workdir):
-    """Flash one board immediately before its own matrix, not all up front.
-
-    The ordering is the point, and it is what the bench taught us. Flashing
-    every board first leaves the ones further down the queue running the
-    application for as long as the boards ahead of them take - half an hour or
-    more - printing to a USB CDC console that nothing is draining. TrenchCoat
-    documents where that ends (src/ray.py, send_command): "if nothing ever
-    drains the board's output, the USB CDC buffers fill up, MicroPython blocks
-    writing to stdout, and the board deadlocks mid-script".
-
-    That is not a hypothetical. It is what killed data_east 36 minutes into a
-    run, and it is the most likely explanation for the WPC board that went
-    silent for an hour on the very first bench run.
-
-    Flashed here, a board starts running seconds before we start talking to it.
-    Boards waiting their turn sit at the REPL, where inventory's probe left
-    them, producing no output at all.
-    """
+    """Flash one board immediately before its own matrix, not all up front."""
     group(f"Flash {board['target']} on {board['port']}")
     try:
         config_path = bench.write_bench_config(board["target"], workdir)
@@ -465,11 +416,7 @@ def flash_before_matrix(board, workdir):
 
 
 def run_matrix(board, args, just_flashed=False):
-    """Walk one board through its configs. Returns (passed, failures).
-
-    One connection per boot, held across the assertions and across setting the
-    next config, closed only while the board is resetting. See Session.
-    """
+    """Walk one board through its configs. Returns (passed, failures)."""
     port = board["port"]
     target = board["target"]
     names, configs = select_configs(target, args)
@@ -590,12 +537,7 @@ def check_board(b, args, workdir):
 
 
 def _board_process(b, args, workdir, log_path, result_path):
-    """One board's matrix in a child process, its output going to log_path.
-
-    A process rather than a thread because time_limit is SIGALRM, which only
-    the main thread of a process gets. dup2 rather than swapping sys.stdout so
-    that mpremote and anything else this shells out to land in the same file.
-    """
+    """One board's matrix in a child process, its output going to log_path."""
     with open(log_path, "w") as out:
         os.dup2(out.fileno(), 1)
         os.dup2(out.fileno(), 2)
@@ -612,15 +554,7 @@ HEARTBEAT_SECONDS = 300
 
 
 def check_boards_in_parallel(boards, args, workdir):
-    """Every board's matrix at once, one process each.
-
-    The boards are independent devices on their own ports, and a config cycle
-    is almost all waiting on the board, so this costs about what the longest
-    board costs instead of the sum. Nothing in the matrix touches another
-    board: recovery inside it is a console drain on its own port, and the
-    power-cycling rungs only run in inventory, before this starts. Each board
-    is still flashed immediately before its own matrix (flash_before_matrix).
-    """
+    """Every board's matrix at once, one process each."""
     workdir_hil = workdir / "hil"
     workdir_hil.mkdir(parents=True, exist_ok=True)
     context = multiprocessing.get_context("fork")

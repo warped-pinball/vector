@@ -56,13 +56,7 @@ EVERYTHING_PATHS = (
 
 
 def config_shape(data):
-    """The structural features of one game config, as a set of strings.
-
-    Two configs with the same shape send the firmware down the same code: the
-    same sections, the same keys in each, the same type switches, the same
-    lists empty or not. Names, addresses and scores differ, and those are
-    what the off-board validator checks in every config.
-    """
+    """The structural features of one game config, as a set of strings."""
     features = set()
     if not isinstance(data, dict):
         return features
@@ -96,10 +90,7 @@ def target_configs(target):
 
 
 def representative_configs(target):
-    """The fewest configs that between them show every feature any has.
-
-    Greedy set cover, in name order so the answer is the same every time.
-    """
+    """The fewest configs that between them show every feature any has."""
     shapes = {name: config_shape(data) for name, data in target_configs(target).items()}
     wanted = set().union(*shapes.values()) if shapes else set()
     chosen = []
@@ -176,10 +167,7 @@ def only_version_bumped(base, path):
 
 
 def changed_since(base):
-    """Files changed between the merge base with `base` and HEAD, or None.
-
-    Files whose only change is a version bump are left out.
-    """
+    """Files changed between the merge base with `base` and HEAD, or None."""
     result = subprocess.run(["git", "diff", "--name-only", f"{base}...HEAD"], cwd=REPO_ROOT, capture_output=True, text=True)
     if result.returncode != 0:
         print(f"::warning::could not diff against {base} ({result.stderr.strip()}); planning as if everything changed", file=sys.stderr)

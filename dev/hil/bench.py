@@ -103,12 +103,7 @@ class CheckFailure(Exception):
 
 
 class BootCrash(CheckFailure):
-    """The firmware raised on the way up and dropped to the REPL.
-
-    Distinct from a timeout because it is actionable in a way a timeout is
-    not: the console holds the traceback, and a retry is worth one attempt
-    where waiting longer is worth nothing.
-    """
+    """The firmware raised on the way up and dropped to the REPL."""
 
     def __init__(self, message, transcript=None):
         super().__init__(message)
@@ -156,14 +151,7 @@ def summary(line):
 
 
 def summary_once(marker, lines):
-    """Log `lines`, and add them to the summary unless `marker` is there already.
-
-    Three stages share one summary page and reach the same conclusion about
-    the bench - "this board is not in the map", "this system is missing" - so
-    without this the reader gets the same block three times, which reads like
-    three problems. The log still says it every time, where repetition is
-    exactly what you want: each step's failure explains itself.
-    """
+    """Log `lines`, and add them to the summary unless `marker` is there already."""
     for line in lines:
         log(line)
     path = os.environ.get("GITHUB_STEP_SUMMARY")
@@ -255,11 +243,6 @@ def ensure_tools_on_path():
     """Put the bench venv's bin dir on PATH and pick the interpreter to use.
 
     Sets VENV_PYTHON, which build() and flash() shell out to, and returns it.
-
-    The harness gets run three ways - from an Actions job, from a login shell,
-    and by hand - and only the first has the runner's .env applied. dev/build.py
-    shells out to a bare `mpy-cross` and dev/flash.py to a bare `mpremote`, so
-    PATH has to be right for subprocesses too, not just for our own calls.
     """
     candidates = []
     if os.environ.get("VECTOR_HIL_VENV"):
@@ -295,15 +278,7 @@ SERIAL_BY_ID = Path("/dev/serial/by-id")
 
 
 def stable_port(port):
-    """The board's /dev/serial/by-id path, or `port` if it has none.
-
-    /dev/ttyACMn is handed out on every (re)enumeration, and a board that
-    reconnects while something still holds its old node open comes back under
-    the next free number. The bench lost a sys11 and a wpc board mid-run that
-    way: both reconnected within a second, as /dev/ttyACM4 and /dev/ttyACM2,
-    while the harness kept talking to /dev/ttyACM2 and /dev/ttyACM3. The by-id
-    link carries the board's unique id and follows it across renumbering.
-    """
+    """The board's /dev/serial/by-id path, or `port` if it has none."""
     try:
         target = os.path.realpath(port)
         for link in SERIAL_BY_ID.iterdir():
@@ -315,24 +290,13 @@ def stable_port(port):
 
 
 def is_usb_serial(devs_line):
-    """True when a `mpremote devs` line is a USB serial device.
-
-    `mpremote devs` prints `port serial vid:pid manufacturer product` for every
-    serial port pyserial finds, and on an x86 runner that includes the
-    motherboard's legacy UARTs (/dev/ttyS0..31) with vid:pid 0000:0000. None
-    of those can be a board, and probing all 32 of them turned the first bench
-    run on an x86 host into a failed recover stage.
-    """
+    """True when a `mpremote devs` line is a USB serial device."""
     fields = devs_line.split()
     return len(fields) >= 3 and fields[2] != "0000:0000"
 
 
 def list_port_serials():
-    """[(port, usb serial)] for every USB serial device `mpremote devs` reports.
-
-    A Pico's USB serial number is its chip id, the same id VECTOR_HIL_BOARD_MAP
-    is keyed on, so this says which mapped boards are on serial right now.
-    """
+    """[(port, usb serial)] for every USB serial device `mpremote devs` reports."""
     result = mpremote("devs", timeout=30)
     if result.returncode != 0:
         raise CheckFailure(f"`mpremote devs` failed: {result.stderr.strip()}")
@@ -353,16 +317,7 @@ BOARD_SETTLE_TIMEOUT = 20
 
 
 def settled_ports(board_map=None, timeout=BOARD_SETTLE_TIMEOUT):
-    """list_ports(), after giving every mapped board a moment to re-enumerate.
-
-    Each stage ends by resetting its boards, and the next stage starts within a
-    second. On the x86 bench the recover stage reset the classic board at
-    16:35:56 and flash-check listed ports in that same second, before its tty
-    was back, so a board that was plugged in and healthy failed the run as
-    "the bench is missing classic". Waiting for the boards the map names costs
-    nothing on a healthy bench and at most `timeout` seconds on one that really
-    is missing a board.
-    """
+    """list_ports(), after giving every mapped board a moment to re-enumerate."""
     if not board_map:
         return list_ports()
     ports = list_port_serials()
@@ -400,12 +355,7 @@ USB_DEVICES = Path("/sys/bus/usb/devices")
 
 
 def bootsel_boards():
-    """Boards sitting in the ROM bootloader, from sysfs.
-
-    Read straight out of sysfs rather than by shelling out to lsusb: it needs
-    no privileges, no package, and it hands us the device directory, which is
-    what finds the board's mass-storage drive later.
-    """
+    """Boards sitting in the ROM bootloader, from sysfs."""
     boards = []
     for device in sorted(USB_DEVICES.glob("*")):
         try:
@@ -439,17 +389,7 @@ CHIP_ID_SNIPPET = "from machine import unique_id;from binascii import hexlify;pr
 
 
 def _ask_board(port, snippet, timeout=30):
-    """Run a snippet on a board, treating a hung board as an answer of its own.
-
-    A wedged board makes mpremote hang until its timeout rather than fail, and
-    letting that propagate means one bad board aborts the whole run before
-    anything has been tested. It did exactly that: a board left deadlocked by
-    an earlier run took out the next run in `inventory`, before a single config
-    was checked.
-
-    One drain and one retry, because a board blocked writing to an undrained
-    USB endpoint comes back the moment somebody reads it.
-    """
+    """Run a snippet on a board, treating a hung board as an answer of its own."""
     try:
         return mpremote("connect", port, "exec", snippet, timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -501,26 +441,7 @@ def _recover_module():
 
 
 def repair_board(port, target=None, allow_reflash=False, step_timeout=REPAIR_TIMEOUT):
-    """Run the recovery ladder against one board, in-process.
-
-    `recover.py` is a harness, not just a script, so a board that stops
-    answering mid-run is repaired by calling it rather than by printing "run
-    dev/hil/recover.py" at somebody who is not there. The bench is meant to
-    run unattended, and the recover *stage* only runs once at the start of the
-    job - a board that wedges after it used to cost the rest of the run.
-
-    Reflashing is off by default, and that is the load-bearing part: it is the
-    one destructive rung, and it leaves the board running TrenchCoat's bundled
-    firmware rather than the build under test. Harmless in the recover stage,
-    where flash_and_check re-flashes everything straight afterwards; wrong in
-    the middle of a matrix, where the run would silently continue against
-    firmware that is not the one being tested.
-
-    Imported here rather than at the top because recover imports this module,
-    and its directory is added to sys.path here rather than assumed: every
-    harness happens to add it today, so relying on that would leave a trap for
-    the first caller that does not.
-    """
+    """Run the recovery ladder against one board, in-process."""
     recover = _recover_module()
 
     options = SimpleNamespace(
@@ -555,14 +476,7 @@ def repair_unresponsive(boards, board_map=None):
 
 
 def inventory(board_map=None, repair=True):
-    """Survey the bench: every board on serial, plus any stuck in BOOTSEL.
-
-    Only the serial boards are returned - a board in the bootloader cannot be
-    flashed by the normal route and has to be rescued first (see
-    trench_coat.rescue_bootsel) - but they are always listed, because "no
-    boards found" is a wrong and expensive answer when three of them are
-    sitting there as mass-storage devices.
-    """
+    """Survey the bench: every board on serial, plus any stuck in BOOTSEL."""
     ports = settled_ports(board_map)
     if repair and board_map:
         # A board can drop off USB between stages, not only before the first.
@@ -591,13 +505,7 @@ def inventory(board_map=None, repair=True):
 
 
 def usb_devices():
-    """Every USB device sysfs knows about - the harness's own `lsusb`.
-
-    Written out whenever the bench looks empty, because "no boards found" and
-    "lsusb shows all three" is a contradiction the log has to be able to
-    settle: it says whether the boards are absent from the bus, present under
-    an id this harness does not know, or present with no driver bound.
-    """
+    """Every USB device sysfs knows about - the harness's own `lsusb`."""
     devices = []
     for device in sorted(USB_DEVICES.glob("*")):
         try:
@@ -707,12 +615,7 @@ for i in range({blinks}):
 
 
 def identify(boards, seconds=8):
-    """Blink each board in turn so a human can tell which is which.
-
-    Uses the Pico W onboard LED, which works from the REPL no matter what
-    firmware is loaded, plus the Vector board's WS2812 in blue when the
-    flashed firmware happens to provide the driver.
-    """
+    """Blink each board in turn so a human can tell which is which."""
     log(f"Blinking each board for ~{seconds}s. Watch the bench and note the order.")
     log("")
     for index, board in enumerate(boards, 1):
@@ -739,22 +642,11 @@ def identify(boards, seconds=8):
 
 
 def board_map_instructions(boards, board_map=None):
-    """How to write or amend VECTOR_HIL_BOARD_MAP for this bench.
-
-    Printed with every map-related failure: the map lives in the runner's
-    .env on the bench host, so whoever reads the CI log is usually not
-    looking at the machine that needs editing.
-    """
+    """How to write or amend VECTOR_HIL_BOARD_MAP for this bench."""
     board_map = board_map or {}
 
     def wanted(chip_id):
-        """What this board's entry should say - never what a broken one says.
-
-        Echoing the current value back is how a wrong entry survives being
-        reported: the line offered as the fix contained the very `de` that
-        failed. A value the bench cannot drive is replaced by the target it
-        was probably reaching for, or by a blank to fill in.
-        """
+        """What this board's entry should say - never what a broken one says."""
         target = board_map.get(chip_id)
         if target in bench_targets():
             return target
@@ -838,12 +730,7 @@ def parse_board_map(raw):
 
 
 def report_unknown_boards(unmapped, boards, board_map):
-    """Say which boards the map does not cover, and how to add them.
-
-    Written to the Actions job summary as well as the log: a board arriving on
-    the bench is a one-line edit on the runner host, and whoever has to make
-    it is reading the run's summary page, not scrolling a log for the chip id.
-    """
+    """Say which boards the map does not cover, and how to add them."""
     described = ", ".join(f"{b.get('port') or '(BOOTSEL)'} {b['chip_id'] or '?'}" for b in unmapped)
     summary_once(
         described,
@@ -859,14 +746,7 @@ def report_unknown_boards(unmapped, boards, board_map):
 
 
 def resolve_targets(boards, board_map):
-    """Decide the target for each board, refusing to guess when it matters.
-
-    An explicit chip-id map is authoritative. Without one we fall back to what
-    each board's firmware reports, which is only trustworthy when every board
-    reports something different - if two boards claim the same system, that is
-    the signature of a previous mis-flash rather than of the hardware, and
-    flashing on that basis would silently perpetuate it.
-    """
+    """Decide the target for each board, refusing to guess when it matters."""
     dead = [b for b in boards if not b.get("responsive", True)]
     if dead:
         raise CheckFailure(
@@ -923,11 +803,7 @@ def required_targets():
 
 
 def selected_targets(cli_targets=None):
-    """The targets this run is for, or None for the whole bench.
-
-    --target on the command line wins; otherwise the plan the workflow made
-    from what the change touched (plan.py); otherwise everything.
-    """
+    """The targets this run is for, or None for the whole bench."""
     if cli_targets:
         return set(cli_targets)
     planned = plan.load_plan()
@@ -936,9 +812,6 @@ def selected_targets(cli_targets=None):
 
 def check_bench_complete(boards, only=None):
     """Which required systems are not on the bench, reported where it shows.
-
-    `only` narrows that to the targets this run is for: a run that is not
-    going to touch a board has no result to lose by its absence.
 
     Returns the missing targets rather than raising: the boards that *are*
     here still have checks worth running, and a run is expensive. The caller
@@ -996,12 +869,7 @@ TARGETS_JSON = REPO_ROOT / "dev" / "ci" / "targets.json"
 
 
 def buildable_targets():
-    """Every distinct hardware target this checkout can build.
-
-    `hardware_id` collapses the variants that are one board with two firmware
-    passes (sys11_tiny is sys11), because this list answers "what can a board
-    be", not "what can be built".
-    """
+    """Every distinct hardware target this checkout can build."""
     try:
         entries = json.loads(TARGETS_JSON.read_text())
         targets = {entry.get("hardware_id") or entry["id"] for entry in entries}
@@ -1042,13 +910,7 @@ def target_labels():
 
 
 def suggest_target(name):
-    """The target somebody probably meant when they wrote `name`.
-
-    People write the name they use out loud, not the directory: the bench map
-    arrived with `de` in it, which is what everyone calls the Data East board
-    and is nothing like the `data_east` the tree wants. Matching the label and
-    its initials as well as the id turns that from a puzzle into a correction.
-    """
+    """The target somebody probably meant when they wrote `name`."""
     wanted = (name or "").strip().lower().replace("-", "_").replace(" ", "")
     if not wanted:
         return None
@@ -1076,13 +938,7 @@ def describe_bad_target(target):
 
 
 def check_targets(boards, board_map=None):
-    """Refuse targets the bench cannot drive, while they are still configuration.
-
-    Reported like an unrecognised chip id - to the job summary, with the map
-    and how to edit it - because it is the same mistake seen from the other
-    end, and the same person on the same host has to fix it. Left to run, it
-    would have flashed nothing and died on a bare KeyError two stages later.
-    """
+    """Refuse targets the bench cannot drive, while they are still configuration."""
     bad = sorted({b["target"] for b in boards if b.get("target") not in bench_targets()}, key=str)
     if not bad:
         return
@@ -1184,11 +1040,6 @@ def flash(target, port, build_dir, config_path):
 def flash_boards(boards, workdir):
     """Flash every board at once, and report per board.
 
-    The boards are independent devices on independent serial ports, and
-    dev/flash.py is one subprocess per board that spends nearly all its time
-    waiting on USB - so doing them one after another just adds up the waits.
-    Three boards on the bench Pi: about a minute, instead of three.
-
     Returns {port: error message}, empty when every board flashed.
     """
 
@@ -1239,12 +1090,7 @@ POST_FLASH_BOOT_GRACE = 35
 
 
 def wait_for_port(port, timeout=PORT_RETURN_TIMEOUT):
-    """Wait for a port to come back after a reset re-enumerates it.
-
-    Without this, anything that touches a board within a second of its reset
-    reports it as missing when it is merely rebooting - which is exactly how a
-    healthy sys11 board failed its health check with an empty error message.
-    """
+    """Wait for a port to come back after a reset re-enumerates it."""
     deadline = time.monotonic() + timeout
     last_error = None
     while time.monotonic() < deadline:
@@ -1283,17 +1129,7 @@ def wait_out_post_flash_boot(port, flashed_at, grace=POST_FLASH_BOOT_GRACE):
 
 
 def reset_board(port):
-    """Reset the board so we own the boot we are about to watch.
-
-    The ready marker is printed exactly once per boot. dev/flash.py already
-    resets at the end of flashing, but flashing runs over every board before
-    any health check starts, so by the time we open a console the board booted
-    a minute ago and the marker is long gone. Resetting here makes the wait
-    deterministic and the reported boot time meaningful.
-
-    A board that was flashed moments ago is the one case where this is unsafe:
-    see wait_out_post_flash_boot.
-    """
+    """Reset the board so we own the boot we are about to watch."""
     result = mpremote(
         "connect",
         port,
@@ -1312,13 +1148,7 @@ def reset_board(port):
 
 
 def reset_board_with_drain(port):
-    """reset_board, with the one drain-and-retry a sulking board earns.
-
-    A board whose stdout is blocked on an undrained USB endpoint comes back
-    the moment somebody reads it, and reading costs a few seconds - much less
-    than writing off the board. config_matrix.py has always done this around
-    its own reset; the health check now gets the same treatment.
-    """
+    """reset_board, with the one drain-and-retry a sulking board earns."""
     try:
         reset_board(port)
     except Exception as exc:  # noqa: BLE001 - a timeout deserves the retry as much as a refusal
@@ -1329,11 +1159,6 @@ def reset_board_with_drain(port):
 
 def wait_for_server(port, timeout=BOOT_TIMEOUT):
     """Watch the boot console until the firmware reports its web server is up.
-
-    Polling an API that is not listening yet tells you nothing about why, and
-    burns the whole timeout when a board fails to boot. Reading the console
-    instead gives an exact ready signal and, on failure, the boot log that
-    explains it.
 
     Two ways this ends other than success: the board never gets there
     (timeout), or the firmware raises and drops to the REPL (BootCrash). They
@@ -1547,11 +1372,7 @@ def probe_crashed_board(port, crash_text):
 
 
 def files_all_present(probe, build_dir):
-    """Whether the board's root listing holds every file the build put there.
-
-    This is what separates a lookup that failed from a build that is missing
-    the file: only the first leaves the listing complete.
-    """
+    """Whether the board's root listing holds every file the build put there."""
     listing = next((line.split()[2:] for line in probe if line.startswith("files ")), None)
     if listing is None:
         return False
@@ -1608,11 +1429,7 @@ def _server_is_answering(connection):
 
 
 def _explain_crash(transcript, lines=14):
-    """Pull the traceback out of a boot transcript, for the error message.
-
-    The traceback is the whole value of catching this, so it leads; without one
-    the tail of the console is the next best thing.
-    """
+    """Pull the traceback out of a boot transcript, for the error message."""
     for index, line in enumerate(transcript):
         if "Traceback (most recent call last)" in line:
             return "\n      ".join(transcript[index : index + lines])
@@ -1620,15 +1437,7 @@ def _explain_crash(transcript, lines=14):
 
 
 def prime_usb(connection):
-    """Clear both ends of the serial line before the first API request.
-
-    usb_comms accumulates stdin characters into a module-level `buffer` until
-    it sees a newline (usb_comms.py:132). Anything left there without a
-    terminator - a partial line, stray bytes from the raw-REPL session that
-    issued the reset - silently prefixes the next request, so the board parses
-    a route like "\x02/api/version", fails the `_routes` lookup and answers
-    404. A lone newline flushes whatever is pending into a discarded request.
-    """
+    """Clear both ends of the serial line before the first API request."""
     try:
         connection.reset_input_buffer()
         connection.reset_output_buffer()
@@ -1730,8 +1539,6 @@ class time_limit:
     library timeout covers, and one board must never be able to hang a bench
     job. SIGALRM interrupts the syscall, so this catches cases the individual
     timeouts miss.
-
-    Main thread and POSIX only, which is what the bench is.
     """
 
     def __init__(self, seconds, what):
@@ -1779,26 +1586,14 @@ REPL_TIMEOUT = 15
 
 
 class Repl:
-    """A raw-REPL session over a connection somebody else owns.
-
-    Owns a pending buffer, which is the whole reason this is a class rather
-    than a few functions: raw REPL is a sequence of markers (`OK`, \x04, \x04,
-    `>`) and a read that syncs on one marker almost always pulls in bytes
-    belonging to the next. Dropping them desynchronises everything that
-    follows.
-    """
+    """A raw-REPL session over a connection somebody else owns."""
 
     def __init__(self, connection):
         self.connection = connection
         self._pending = bytearray()
 
     def read_until(self, marker, timeout, what):
-        """Return everything up to `marker`, keeping what came after it.
-
-        The board is mid-sentence when we interrupt it, so the stream still
-        holds application output. Syncing on a marker rather than on a line
-        count is what makes that harmless.
-        """
+        """Return everything up to `marker`, keeping what came after it."""
         deadline = time.monotonic() + timeout
         while True:
             index = self._pending.find(marker)
@@ -1833,12 +1628,7 @@ class Repl:
         return self
 
     def exec(self, code, timeout=REPL_TIMEOUT):
-        """Run one snippet and return what it printed.
-
-        Raw REPL framing: paste the code, Ctrl-D to run, the board answers
-        `OK`, then stdout, then \x04, then the traceback (empty on success),
-        then \x04.
-        """
+        """Run one snippet and return what it printed."""
         serial_write(self.connection, code.encode() + CTRL_D, "the board's REPL")
 
         self.read_until(b"OK", timeout, "the board to accept the snippet")
@@ -1851,12 +1641,7 @@ class Repl:
         return output.decode(errors="replace")
 
     def reset(self):
-        """Reset the board, without waiting for a reply.
-
-        There is no reply to wait for - the board reboots mid-command and the
-        port re-enumerates underneath us. The caller reopens it in
-        wait_for_server().
-        """
+        """Reset the board, without waiting for a reply."""
         try:
             serial_write(self.connection, b"import machine; machine.reset()" + CTRL_D, "the board's REPL")
         except Exception as exc:
@@ -1875,20 +1660,7 @@ DRAIN_QUIET_SECONDS = 2
 
 
 def read_until_quiet(connection, budget, quiet=DRAIN_QUIET_SECONDS):
-    """Read from an open port until it stops producing, or the budget runs out.
-
-    A board blocked writing into a CDC endpoint nothing is draining does not
-    hand over its backlog in one gulp: it unblocks, runs a little further,
-    prints some more, and only then goes quiet. Reading for a fixed three
-    seconds catches the first mouthful and calls the board dead. That is not
-    a guess - a bench run declared /dev/ttyACM0 unrecoverable after draining
-    63 bytes from it, and the very next step in the same job read it with
-    `cat` for eight seconds and got a healthy, running server.
-
-    So read until it has been silent for `quiet` seconds, capped at `budget`.
-    A port that is already quiet costs `quiet`; one with a backlog gets as
-    long as it needs to finish coughing it up.
-    """
+    """Read from an open port until it stops producing, or the budget runs out."""
     drained = 0
     deadline = time.monotonic() + budget
     silent_since = time.monotonic()
@@ -1927,16 +1699,7 @@ def interrupt_board(connection, port, keys=CTRL_C):
 
 
 def drain_port(port, seconds=DRAIN_SECONDS):
-    """Open a port, read the board's console until it goes quiet, interrupt it.
-
-    A cheap attempt at unsticking a board, and it costs one open. The wedge
-    worth recovering from is a board blocked writing into a CDC endpoint that
-    nothing is draining: reading is the whole remedy, and the Ctrl-C afterwards
-    gets it back to a REPL once the read has freed it - which is why the
-    interrupt comes after the drain and not before. Reports what it saw either
-    way; a board that yields zero bytes and a board that yields a backlog are
-    different problems.
-    """
+    """Open a port, read the board's console until it goes quiet, interrupt it."""
     try:
         connection = open_serial(port)
     except Exception as exc:
@@ -2021,14 +1784,7 @@ def prepare_bench(cli_targets=None):
 
 
 def gamename_field_bytes():
-    """Width of the `gamename` field in the FRAM `configuration` record.
-
-    Read out of the firmware source rather than hard-coded, so that widening
-    the field is picked up here instead of silently leaving a stale limit in
-    the harness. A filename longer than this cannot round-trip: struct.pack
-    truncates the value, the truncated name matches no config, and the board
-    boots on safe defaults with CONF01 raised.
-    """
+    """Width of the `gamename` field in the FRAM `configuration` record."""
     source = (REPO_ROOT / "src" / "common" / "SPI_DataStore.py").read_text()
     match = re.search(r'"<32s32s(\d+)s\d+s"', source)
     if not match:
@@ -2049,11 +1805,6 @@ SET_CONFIG_SNIPPET = ";".join(
 
 def set_game_config(connection, gamename):
     """Point a board at one game config and prove the value survived the write.
-
-    The board picks its config up from the FRAM `configuration` record at boot
-    (GameDefsLoad.go), so setting it is a REPL write plus a reset - no
-    authentication, no HTTP, and no reflash. Takes the caller's open connection
-    rather than a port: see the note above raw REPL for why that matters.
 
     The read-back is the load-bearing part. `gamename` is a fixed-width field
     and struct.pack truncates silently, so a name that is too long is written,

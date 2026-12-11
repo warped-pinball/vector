@@ -90,12 +90,7 @@ TASK_ERROR = "Error running scheduled task"
 
 
 class SerialTap:
-    """Keep reading the board's console while the HTTP checks run.
-
-    Two reasons. The board's prints go out over the same USB endpoint, and a
-    board writing into an endpoint nobody drains can stall. And the console is
-    the only place a scheduled task's failure shows up at all.
-    """
+    """Keep reading the board's console while the HTTP checks run."""
 
     def __init__(self, connection):
         self.connection = connection
@@ -262,12 +257,7 @@ def check_update_check(board):
 
 
 def update_package(corrupt=False):
-    """A minimal update file: content, then {"sha256","signature"} on the last line.
-
-    The embedded sha256 is right, so the board gets past its own hash check
-    and the refusal comes from the gate under test. The signature is junk:
-    nothing here holds the signing key, and nothing should need it.
-    """
+    """A minimal update file: content, then {"sha256","signature"} on the last line."""
     content = b'{"version":"hil-refuse-me"}\nhil-security-check.txt{"execute":false}aGls\n'
     digest = hashlib.sha256(content.rstrip(b"\n")).hexdigest()
     if corrupt:
@@ -373,15 +363,7 @@ def file_hashes_snippet(names):
 
 
 def check_running_build(b):
-    """Refuse to test a board that is not running the build under test.
-
-    Every release on this branch reports the same version, so /api/version
-    cannot tell this run's firmware from the last one's. When flash-check
-    stopped before flashing (an unmapped board on the bench did exactly that),
-    this stage went on to test stale firmware and reported its old bugs as
-    regressions. dev/build.py clears build/<target> and checkout cleans the
-    workspace, so a build there is this run's.
-    """
+    """Refuse to test a board that is not running the build under test."""
     build_dir = REPO_ROOT / "build" / b["target"]
     if not build_dir.is_dir():
         raise CheckFailure(f"no {b['target']} build from this run in {build_dir} - flash-check did not build or flash this board, so there is nothing current to check")
