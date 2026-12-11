@@ -818,3 +818,33 @@ def test_the_startup_check_says_why_when_no_hub_can_switch(monkeypatch):
     monkeypatch.setattr(recover.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 1, "", "No compatible devices detected!\n"))
 
     assert recover.switchable_hubs() == ([], "No compatible devices detected!")
+
+
+def test_a_socket_is_never_left_switched_off(monkeypatch):
+    # "off" worked and the first "on" did not: the board is unreachable until
+    # the socket is powered again, so "on" is tried once more.
+    actions = []
+
+    def uhubctl(command, **_kwargs):
+        actions.append(command[-1])
+        failed = actions == ["off", "on"]
+        return subprocess.CompletedProcess(command, 1 if failed else 0, "", "blip" if failed else "")
+
+    monkeypatch.setattr(recover.shutil, "which", lambda _name: "/usr/sbin/uhubctl")
+    monkeypatch.setattr(recover.subprocess, "run", uhubctl)
+    monkeypatch.setattr(recover.time, "sleep", lambda _s: None)
+
+    assert recover.power_cycle_socket("3-2.3", "4") is True
+    assert actions == ["off", "on", "on"]
+
+
+def test_every_stage_brings_back_a_board_that_dropped_off_usb(monkeypatch):
+    revived = []
+    monkeypatch.setattr(bench, "settled_ports", lambda board_map=None: [])
+    monkeypatch.setattr(bench, "bootsel_boards", lambda: [])
+    monkeypatch.setattr(recover, "revive_missing", lambda board_map: (revived.append(board_map) or ["wpc"], []))
+
+    with pytest.raises(bench.CheckFailure):
+        bench.inventory({WPC: "wpc"})
+
+    assert revived == [{WPC: "wpc"}]

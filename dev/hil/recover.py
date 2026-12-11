@@ -364,20 +364,28 @@ def power_cycle_socket(hub, portnum, off_seconds=POWER_OFF_SECONDS):
         log("    uhubctl is not installed - skipping the power cycle (sudo apt install uhubctl)")
         return False
 
-    log(f"    power cycling hub {hub} port {portnum}")
-    for action in ("off", "on"):
-        result = subprocess.run(["uhubctl", "--location", hub, "--ports", portnum, "--action", action], capture_output=True, text=True, timeout=60)
-        if result.returncode != 0:
-            detail = (result.stderr or result.stdout).strip()
-            log(f"    uhubctl {action} failed: {detail}")
-            if "No compatible" in detail or "not support" in detail:
-                log("    this hub cannot switch port power - a smart hub is the only way to make this step work")
-            if "permission" in detail.lower():
-                log("    the runner user may not switch hub ports - see the udev rule in RUNNER_SETUP.md")
+    def switch(action):
+        try:
+            result = subprocess.run(["uhubctl", "--location", hub, "--ports", portnum, "--action", action], capture_output=True, text=True, timeout=60)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            log(f"    uhubctl {action} did not run: {exc}")
             return False
-        if action == "off":
-            time.sleep(off_seconds)
-    return True
+        if result.returncode == 0:
+            return True
+        detail = (result.stderr or result.stdout).strip()
+        log(f"    uhubctl {action} failed: {detail}")
+        if "No compatible" in detail or "not support" in detail:
+            log("    this hub cannot switch port power - a smart hub is the only way to make this step work")
+        if "permission" in detail.lower():
+            log("    the runner user may not switch hub ports - see the udev rule in RUNNER_SETUP.md")
+        return False
+
+    log(f"    power cycling hub {hub} port {portnum}")
+    if not switch("off"):
+        return False
+    time.sleep(off_seconds)
+    # A socket left off is a board nobody can reach, so "on" gets a second go.
+    return switch("on") or switch("on")
 
 
 def power_cycle(port):
@@ -417,13 +425,15 @@ def revive_missing(board_map):
     known = load_hub_ports()
     back, gone = [], []
     for chip, target in sorted(missing.items(), key=lambda item: item[1]):
+        if chip not in known:
+            # Log only: a map entry for a board that was never on this bench
+            # would otherwise put this in every stage's summary.
+            log(f"{target} ({chip}) is not on USB and no socket is remembered for it, so there is nothing to power cycle")
+            gone.append(target)
+            continue
         note("")
         note(f"### {target} ({chip}) is not on USB")
         note("")
-        if chip not in known:
-            note("- no socket remembered for it, so there is nothing to power cycle")
-            gone.append(target)
-            continue
         hub, portnum = known[chip]
         if (bench.USB_DEVICES / f"{hub}.{portnum}").exists():
             note(f"- its last socket, hub {hub} port {portnum}, has another device in it now - left alone")
@@ -605,7 +615,7 @@ def preflight():
     if node is None:
         log("  usb reset   unknown   no device to check")
     elif os.access(node, os.W_OK):
-        log(f"  usb reset   ok        {node} is writable")
+        log(f"  usb reset   ok        {node} is writable (used only when power cannot be switched)")
     else:
         log(f"  usb reset   no        {node} is not writable - needs a udev rule granting the runner user write access")
 
@@ -618,7 +628,7 @@ def preflight():
             location = hub_location(port)
             if location is None or location[0] not in hubs:
                 log(f"  {'':11} {'no      '}  {port} is not on one of them, so it cannot be power cycled")
-    log(f"  {'':11} {'':9} {len(load_hub_ports())} board socket(s) remembered in {HUB_PORTS_FILE}")
+    log(f"  {'':11} {'':9} {len(load_hub_ports())} board socket(s) remembered so far in {HUB_PORTS_FILE} (the survey below adds the rest)")
 
     possible, why = can_complete_a_reflash()
     log(f"  reflash     {'ok      ' if possible else 'no      '}  {why}")

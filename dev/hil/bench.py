@@ -490,6 +490,16 @@ def probe(port):
     return board
 
 
+def _recover_module():
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+
+    import recover
+
+    return recover
+
+
 def repair_board(port, target=None, allow_reflash=False, step_timeout=REPAIR_TIMEOUT):
     """Run the recovery ladder against one board, in-process.
 
@@ -511,11 +521,7 @@ def repair_board(port, target=None, allow_reflash=False, step_timeout=REPAIR_TIM
     harness happens to add it today, so relying on that would leave a trap for
     the first caller that does not.
     """
-    here = str(Path(__file__).resolve().parent)
-    if here not in sys.path:
-        sys.path.insert(0, here)
-
-    import recover
+    recover = _recover_module()
 
     options = SimpleNamespace(
         reflash=allow_reflash,
@@ -557,7 +563,13 @@ def inventory(board_map=None, repair=True):
     boards found" is a wrong and expensive answer when three of them are
     sitting there as mass-storage devices.
     """
-    boards = [probe(port) for port in settled_ports(board_map)]
+    ports = settled_ports(board_map)
+    if repair and board_map:
+        # A board can drop off USB between stages, not only before the first.
+        back, _ = _recover_module().revive_missing(board_map)
+        if back:
+            ports = settled_ports(board_map)
+    boards = [probe(port) for port in ports]
     if repair:
         boards = repair_unresponsive(boards, board_map)
     stranded = bootsel_boards()
