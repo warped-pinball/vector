@@ -243,9 +243,9 @@ jobs:
 
   # GitHub has no queue timeout for self-hosted jobs, so this stands in for
   # one: it watches the bench job from a GitHub-hosted runner and cancels the
-  # run if the Pi has not picked it up in time. The bench check then reads
+  # run if the bench has not picked it up in time. The bench check then reads
   # "cancelled" instead of sitting queued for a day. A bench job running for
-  # another PR proves the Pi is online, so that also ends the watch: this
+  # another PR proves the bench is online, so that also ends the watch: this
   # run is just waiting its turn.
   pickup-watchdog:
     name: Bench pickup watchdog
@@ -271,7 +271,7 @@ jobs:
               --jq '.jobs[] | select(.name == "Bench") | .status' 2>/dev/null || true
           }
 
-          # True when another HIL run has its bench job on the Pi right now.
+          # True when another HIL run has its bench job on the runner right now.
           bench_busy_elsewhere() {
             local id attempt
             while read -r id attempt; do
@@ -292,7 +292,7 @@ jobs:
                 ;;
             esac
             if bench_busy_elsewhere; then
-              echo "the Pi is running another HIL job, so it is online; this run is queued behind it"
+              echo "the bench is running another HIL job, so it is online; this run is queued behind it"
               exit 0
             fi
             if [ "$(date +%s)" -ge "$deadline" ]; then

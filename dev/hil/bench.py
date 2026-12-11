@@ -1759,7 +1759,6 @@ class time_limit:
 # process contend for it. The port is closed only while the board is mid-reset.
 
 CTRL_A = b"\x01"  # enter raw REPL
-CTRL_B = b"\x02"  # back to the friendly REPL
 CTRL_C = b"\x03"  # interrupt whatever is running
 CTRL_D = b"\x04"  # execute what was pasted / end-of-output marker
 
