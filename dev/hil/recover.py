@@ -16,7 +16,10 @@ to Ctrl-C, for an hour. `dev/hil/config_matrix.py` no longer creates the
 condition, but a board already in it needs getting out, and the bench is
 supposed to run unattended.
 
-So this escalates, cheapest first, re-testing after each step:
+So this escalates, cheapest first, re-testing after each step. (There used
+to be a USB reset between the first two. A reset that landed on an RP2350 board
+in the middle of a boot hung it until somebody pulled the plug, and a power
+cycle does everything it did.)
 
   1. drain      - read whatever the board has queued and send Ctrl-C. If it is
                   blocked writing to a full CDC buffer, reading is the remedy.
@@ -24,17 +27,13 @@ So this escalates, cheapest first, re-testing after each step:
                   The board is USB bus powered (Trench-Coat-Install-Guide.md),
                   so this is a real power cycle, not a signal. Needs a hub that
                   supports per-port power switching.
-  3. usb reset  - ask the kernel to re-enumerate the device (USBDEVFS_RESET).
-                  Only when the power cycle could not be tried: a reset that
-                  landed on an RP2350 board mid boot hung it until somebody
-                  pulled the plug, and a power cycle does everything it does.
-  4. reflash    - hand the board to TrenchCoat, the team's own tool for
+  3. reflash    - hand the board to TrenchCoat, the team's own tool for
                   recovering a board without the BOOTSEL button. It resets into
                   the ROM bootloader, wipes the whole flash with nuke.uf2, then
                   writes the real firmware. Destructive: the board needs
                   `dev/hil/flash_and_check.py` afterwards to get Vector back.
 
-Only step 4 needs anything from outside the repo: a checkout of
+Only step 3 needs anything from outside the repo: a checkout of
 warped-pinball/trench-coat, pinned by commit. dev/hil/trench_coat.py drives
 it - the sequence is not reimplemented here.
 
@@ -48,7 +47,6 @@ If all of that fails, the board needs a person: hold BOOTSEL while replugging it
 """
 
 import argparse
-import fcntl
 import json
 import os
 import re
@@ -63,21 +61,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bench  # noqa: E402
 import trench_coat  # noqa: E402
 from bench import (  # noqa: E402
-    CTRL_C,
-    DRAIN_QUIET_SECONDS,
-    DRAIN_SECONDS,
     REPO_ROOT,
     CheckFailure,
     endgroup,
     ensure_tools_on_path,
     group,
-    interrupt_board,
     list_ports,
     log,
     mpremote,
-    open_serial,
     parse_board_map,
-    read_until_quiet,
     summary,
     time_limit,
 )
@@ -85,9 +77,6 @@ from bench import (  # noqa: E402
 # Anything worth saying about a recovery is worth saying in the job summary
 # too - see bench.summary for why.
 note = summary
-
-# ioctl number for USBDEVFS_RESET, from <linux/usbdevice_fs.h>: _IO('U', 20).
-USBDEVFS_RESET = ord("U") << 8 | 20
 
 PROBE_TIMEOUT = 20
 SETTLE_SECONDS = 5
@@ -97,8 +86,6 @@ SETTLE_SECONDS = 5
 # and still short of the workflow's own timeout, so the run always gets to
 # print its summary.
 STEP_TIMEOUT = 600
-
-USB_RESET_STEP = "reset the USB device"
 
 
 def responsive(port, timeout=PROBE_TIMEOUT):
@@ -140,7 +127,7 @@ def survey(board_map):
             continue
         alive.append(port)
         try:
-            chip = mpremote("connect", port, "exec", "from machine import unique_id;from binascii import hexlify;print(hexlify(unique_id()).decode())", timeout=30)
+            chip = mpremote("connect", port, "exec", bench.CHIP_ID_SNIPPET, timeout=30)
             chip_id = chip.stdout.strip() if chip.returncode == 0 else None
         except subprocess.TimeoutExpired:
             # Answered once and not the second time. Not our problem to solve
@@ -179,102 +166,18 @@ def survey(board_map):
 # --------------------------------------------------------------------------
 
 
-def drain(port, seconds=DRAIN_SECONDS):
+def drain(port):
     """Read whatever is queued until the board goes quiet, then interrupt it.
 
-    This is the only rung of the ladder this runner can always reach - the USB
-    reset needs a udev rule and the power cycle needs uhubctl, and neither is
-    installed - so it is worth being patient here. A bench run proved the
-    point: a board written off after a three-second drain of 63 bytes was read
-    with `cat` moments later and turned out to be a healthy, running server
-    that had merely blocked on a full output buffer.
+    A board blocked writing to a full USB buffer comes back the moment
+    somebody reads it, which is why this is worth trying before anything else.
     """
-    try:
-        connection = open_serial(port)
-    except Exception as exc:
-        log(f"    could not open {port}: {exc}")
-        return False
-
-    drained = 0
-    interrupted = False
-    try:
-        drained += read_until_quiet(connection, seconds)
-        # Ctrl-C twice: once to break out of a sleep, once for whatever the
-        # first one dropped us into.
-        interrupted = interrupt_board(connection, port, CTRL_C + CTRL_C)
-        drained += read_until_quiet(connection, DRAIN_QUIET_SECONDS * 2)
-    except Exception as exc:
-        log(f"    error draining {port}: {exc}")
-    finally:
-        try:
-            connection.close()
-        except Exception:
-            pass
-
-    log(f"    drained {drained} byte(s) and {'sent Ctrl-C' if interrupted else 'could not send Ctrl-C'}")
-
-    # What the two directions did is the diagnosis, and they point at
-    # different remedies.
-    if drained and not interrupted:
-        log("    this board is talking but not listening: it is producing output")
-        log("    normally and never servicing what we send it, so no amount of")
-        log("    reading will reach it. That is what the USB reset and power")
-        log("    cycle rungs are for - see RUNNER_SETUP.md if they are skipped")
-        log("    below, because without them there is nothing left to try.")
-    elif not drained:
-        # A board merely blocked on a full buffer has a backlog to give up the
-        # moment somebody reads.
-        log("    (nothing queued - so it is not simply blocked on a full output buffer)")
-
+    bench.drain_port(port)
     return True
 
 
 # --------------------------------------------------------------------------
-# 2. usb reset
-# --------------------------------------------------------------------------
-
-
-def usb_device_path(port):
-    """Map a board's serial port to its /dev/bus/usb/BBB/DDD node."""
-    # realpath: port may be a /dev/serial/by-id link (bench.stable_port).
-    name = os.path.basename(os.path.realpath(port))
-    link = Path(f"/sys/class/tty/{name}/device")
-    try:
-        node = link.resolve()
-    except OSError as exc:
-        log(f"    cannot resolve {link}: {exc}")
-        return None
-
-    # The tty hangs off the CDC interface; the device is its parent.
-    for candidate in [node] + list(node.parents):
-        busnum = candidate / "busnum"
-        devnum = candidate / "devnum"
-        if busnum.exists() and devnum.exists():
-            return Path(f"/dev/bus/usb/{int(busnum.read_text()):03d}/{int(devnum.read_text()):03d}")
-    log(f"    could not find the USB device behind {port}")
-    return None
-
-
-def usb_reset(port):
-    """Ask the kernel to re-enumerate the device behind `port`."""
-    node = usb_device_path(port)
-    if node is None:
-        return False
-    log(f"    resetting {node}")
-    try:
-        with open(node, "wb") as handle:
-            fcntl.ioctl(handle.fileno(), USBDEVFS_RESET, 0)
-    except PermissionError:
-        log(f"    permission denied on {node} - the runner user needs write access to it (a udev rule, or the plugdev group)")
-        return False
-    except OSError as exc:
-        log(f"    ioctl failed: {exc}")
-        return False
-    return True
-
-
-# --------------------------------------------------------------------------
-# 3. power cycle
+# 2. power cycle
 # --------------------------------------------------------------------------
 
 
@@ -443,9 +346,7 @@ def revive_missing(board_map):
             note(f"- could not power cycle hub {hub} port {portnum}")
             gone.append(target)
             continue
-        deadline = time.monotonic() + REVIVE_TIMEOUT
-        while time.monotonic() < deadline and chip.lower() not in {serial.lower() for _, serial in bench.list_port_serials()}:
-            time.sleep(1)
+        bench.settled_ports({chip: target}, timeout=REVIVE_TIMEOUT)
         if chip.lower() in {serial.lower() for _, serial in bench.list_port_serials()}:
             note(f"- **{target}: back on USB after power cycling hub {hub} port {portnum}**")
             back.append(target)
@@ -456,7 +357,7 @@ def revive_missing(board_map):
 
 
 # --------------------------------------------------------------------------
-# 4. reflash, using TrenchCoat
+# 3. reflash, using TrenchCoat
 # --------------------------------------------------------------------------
 
 
@@ -544,12 +445,9 @@ def recover(port, target, args):
         log(f"::error::{port} is not answering because another program has it open ({'; '.join(holders)}). Nothing was reset. Stop that program and run again.")
         return None
 
-    # Power before the USB reset, and the reset only when power could not be
-    # tried: see the module docstring for what the reset did to a busy board.
     steps = [("drain the console", lambda: drain(port))]
     if not args.no_power_cycle:
         steps.append(("power cycle the hub port", lambda: power_cycle(port)))
-    steps.append((USB_RESET_STEP, lambda: usb_reset(port)))
     if args.reflash:
         if target:
             steps.append(("reflash MicroPython over the ROM bootloader", lambda: reflash(port, target, args.cache_dir, args.force_bootsel)))
@@ -560,10 +458,7 @@ def recover(port, target, args):
     note(f"### Recovering {port}" + (f" ({target})" if target else ""))
     note("")
 
-    power_cycled = False
     for name, step in steps:
-        if name == USB_RESET_STEP and power_cycled:
-            continue
         group(f"{port}: {name}")
         try:
             with time_limit(args.step_timeout, name):
@@ -576,7 +471,6 @@ def recover(port, target, args):
             attempted = False
 
         if attempted:
-            power_cycled = power_cycled or name == "power cycle the hub port"
             time.sleep(SETTLE_SECONDS)
             if responsive(port):
                 note(f"- **{port}: recovered by {name}**")
@@ -610,14 +504,6 @@ def preflight():
     stranded = bench.bootsel_boards()
     if stranded:
         log(f"  bootsel     found     {len(stranded)} board(s) in the ROM bootloader: " + ", ".join(b["chip_id"] or "?" for b in stranded))
-
-    node = usb_device_path(ports[0]) if ports else None
-    if node is None:
-        log("  usb reset   unknown   no device to check")
-    elif os.access(node, os.W_OK):
-        log(f"  usb reset   ok        {node} is writable (used only when power cannot be switched)")
-    else:
-        log(f"  usb reset   no        {node} is not writable - needs a udev rule granting the runner user write access")
 
     hubs, why_not = switchable_hubs()
     if not hubs:
@@ -685,7 +571,8 @@ def main():
 
     recovered, lost = [], []
     for port in dead:
-        target = args.target or targets.get(port)
+        # --target names one board, so it is only believed when one is down.
+        target = targets.get(port) or (args.target if len(dead) == 1 else None)
         log("")
         log(f"recovering {port}" + (f" (expected to be {target})" if target else " (target unknown)"))
         method = recover(port, target, args)

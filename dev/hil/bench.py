@@ -87,7 +87,7 @@ CRASH_MARKER_GRACE = 3
 SERVER_SETTLE_SECONDS = 2
 
 # A repair mid-run is bounded well below the workflow's per-stage caps: the
-# rungs it can reach are a drain, a USB reset and a power cycle, none of which
+# rungs it can reach are a drain and a power cycle, neither of which
 # is slow. The 600s in recover.py exists for the reflash, which this never runs.
 REPAIR_TIMEOUT = 180
 

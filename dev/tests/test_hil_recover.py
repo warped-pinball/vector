@@ -51,7 +51,6 @@ def ladder(monkeypatch):
         return run
 
     monkeypatch.setattr(recover, "drain", step("drain"))
-    monkeypatch.setattr(recover, "usb_reset", step("usb_reset"))
     monkeypatch.setattr(recover, "power_cycle", step("power_cycle"))
     monkeypatch.setattr(recover, "reflash", step("reflash"))
     monkeypatch.setattr(recover, "SETTLE_SECONDS", 0)
@@ -81,28 +80,14 @@ def test_it_escalates_only_as_far_as_it_has_to(monkeypatch, ladder):
     assert "power cycle" in method
 
 
-def test_a_board_that_was_power_cycled_is_never_usb_reset(monkeypatch, ladder):
-    # The reset hung a busy RP2350 board until somebody pulled the plug, and a
-    # power cycle already does everything it does.
+def test_there_is_no_usb_reset_step(monkeypatch, ladder):
+    # The reset hung a busy RP2350 board until somebody pulled the plug.
     monkeypatch.setattr(recover, "responsive", lambda _port, timeout=None: False)
 
     recover.recover("/dev/ttyFAKE", "wpc", args())
 
-    assert "usb_reset" not in ladder
-
-
-def test_the_usb_reset_stands_in_when_power_cannot_be_switched(monkeypatch, ladder):
-    def no_power(*_args, **_kwargs):
-        ladder.append("power_cycle")
-        return False
-
-    monkeypatch.setattr(recover, "power_cycle", no_power)
-    recovers_after(monkeypatch, ladder, 3)
-
-    method = recover.recover("/dev/ttyFAKE", "wpc", args())
-
-    assert ladder == ["drain", "power_cycle", "usb_reset"]
-    assert "USB" in method
+    assert ladder == ["drain", "power_cycle", "reflash"]
+    assert not hasattr(recover, "usb_reset")
 
 
 def test_reflashing_is_the_last_resort_and_not_before(monkeypatch, ladder):
@@ -149,7 +134,7 @@ def test_a_failing_step_does_not_stop_the_ladder(monkeypatch, ladder):
 
     method = recover.recover("/dev/ttyFAKE", "wpc", args())
 
-    assert ladder == ["drain", "power_cycle", "usb_reset"]
+    assert ladder == ["drain", "power_cycle", "reflash"]
     assert method is not None
 
 
@@ -310,22 +295,6 @@ def test_load_refuses_the_wrong_src_package(tmp_path, monkeypatch):
 # --------------------------------------------------------------------------
 # sysfs plumbing
 # --------------------------------------------------------------------------
-
-
-def test_usb_device_path_walks_up_to_the_device(tmp_path, monkeypatch):
-    device = tmp_path / "sys" / "devices" / "usb1" / "1-1.4"
-    interface = device / "1-1.4:1.0" / "tty" / "ttyACM1"
-    interface.mkdir(parents=True)
-    (device / "busnum").write_text("1\n")
-    (device / "devnum").write_text("7\n")
-
-    link = tmp_path / "sys" / "class" / "tty" / "ttyACM1" / "device"
-    link.parent.mkdir(parents=True)
-    link.symlink_to(device / "1-1.4:1.0")
-
-    monkeypatch.setattr(recover, "Path", lambda p: link if str(p).endswith("/device") else Path(p))
-
-    assert recover.usb_device_path("/dev/ttyACM1") == Path("/dev/bus/usb/001/007")
 
 
 @pytest.mark.parametrize(
@@ -689,7 +658,7 @@ def test_a_board_another_program_is_using_is_left_alone(monkeypatch, capsys):
     """Busy is not wedged: no reset, no power cycle, and the log says who."""
     monkeypatch.setattr(recover, "port_holders", lambda _port: ["4242 python dev/hil/boot_soak.py"])
     monkeypatch.setattr(recover, "drain", lambda _port: pytest.fail("touched a board that is in use"))
-    monkeypatch.setattr(recover, "usb_reset", lambda _port: pytest.fail("reset a board that is in use"))
+    monkeypatch.setattr(recover, "power_cycle", lambda _port: pytest.fail("power cycled a board that is in use"))
 
     assert recover.recover("/dev/ttyFAKE", "wpc", types.SimpleNamespace(no_power_cycle=False, reflash=True)) is None
     assert "another program has it open (4242 python dev/hil/boot_soak.py)" in capsys.readouterr().out
