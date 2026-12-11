@@ -1965,6 +1965,57 @@ def drain_port(port, seconds=DRAIN_SECONDS):
 
 
 # --------------------------------------------------------------------------
+# what every stage does before its own work
+# --------------------------------------------------------------------------
+
+
+def prepare_bench(cli_targets=None):
+    """The boards this run is for, and the required targets that are missing.
+
+    Returns (boards, missing, board_map). Every board returned answers and has
+    its "target" set. A board that does not answer is one board's problem: it
+    is reported and left out, and because its target is then absent it shows
+    up in `missing`, which the caller turns into a failed run at the end -
+    after the boards that do work have been checked.
+    """
+    ensure_tools_on_path()
+    board_map = parse_board_map(os.environ.get("VECTOR_HIL_BOARD_MAP"))
+
+    # A board in BOOTSEL has no serial port, so nothing below can see it. Put
+    # firmware back on it first and it joins the run normally. Imported here
+    # because trench_coat imports this module.
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import trench_coat
+
+    trench_coat.rescue_bootsel(board_map, REPO_ROOT / "build" / "hil")
+
+    group("Inventory")
+    boards = inventory(board_map)
+    endgroup()
+
+    for b in boards:
+        if not b.get("responsive", True):
+            log(f"::error::{b['port']} is not answering and the recovery steps did not bring it back - skipping it")
+    boards = [b for b in boards if b.get("responsive", True)]
+    if not boards:
+        raise CheckFailure("no board on the bench is answering, and recovery did not bring any back.\nRun dev/hil/recover.py by hand to also reflash them over the ROM bootloader.")
+
+    group("Resolve targets")
+    boards = resolve_targets(boards, board_map)
+    for b in boards:
+        log(f"  {b['port']}  ->  {b['target']}")
+    only = selected_targets(cli_targets)
+    missing = check_bench_complete(boards, only)
+    if only is not None:
+        boards = [b for b in boards if b["target"] in only]
+        log(f"this run is for: {', '.join(sorted(only))}")
+    endgroup()
+    return boards, missing, board_map
+
+
+# --------------------------------------------------------------------------
 # game configuration
 # --------------------------------------------------------------------------
 

@@ -55,7 +55,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import bench  # noqa: E402
 import plan  # noqa: E402
-import trench_coat  # noqa: E402
 from api_checks import check_switch_diagnostics  # noqa: E402
 from bench import (  # noqa: E402
     _TIMINGS,
@@ -73,14 +72,11 @@ from bench import (  # noqa: E402
     endgroup,
     get,
     group,
-    inventory,
     log,
-    parse_board_map,
     prime_usb,
     repl_reset,
     reset_board,
     reset_board_with_drain,
-    resolve_targets,
     set_game_config,
     time_limit,
 )
@@ -749,44 +745,9 @@ def main():
     workdir = REPO_ROOT / "build"
     workdir.mkdir(exist_ok=True)
 
-    board_map = parse_board_map(os.environ.get("VECTOR_HIL_BOARD_MAP"))
-    trench_coat.rescue_bootsel(board_map, REPO_ROOT / "build" / "hil")
-
-    group("Inventory")
-    boards = inventory(board_map)
-    endgroup()
-
-    # A board that will not answer is one board's problem. It cannot be
-    # identified and so cannot be safely flashed, but the boards that do work
-    # still have configs worth checking - and aborting the whole run before
-    # anything is tested is how a single board left wedged by an earlier run
-    # took out the next one entirely.
-    #
-    # Inventory has already run the cheap recovery rungs against these, so
-    # anything still here needs the destructive one, which is a decision for a
-    # person rather than for the middle of a matrix.
-    unresponsive = [b for b in boards if not b.get("responsive", True)]
-    boards = [b for b in boards if b.get("responsive", True)]
-    for b in unresponsive:
-        log(f"::error::{b['port']} is not answering, and draining, resetting and power cycling it did not help - skipping it")
+    boards, missing_targets, _board_map = bench.prepare_bench(args.target)
     if not boards:
-        raise CheckFailure("no board on the bench is answering, and the cheap recovery rungs did not bring any back.\nRun dev/hil/recover.py by hand to also reflash them over the ROM bootloader.")
-
-    group("Resolve targets")
-    boards = resolve_targets(boards, board_map)
-    for b in boards:
-        log(f"  {b['port']}  ->  {b['target']}")
-    # Only when the run is meant to cover the bench: --target says the caller
-    # asked for one board on purpose, and failing that for incompleteness
-    # would be answering a question nobody asked.
-    missing_targets = [] if args.target else bench.check_bench_complete(boards, bench.selected_targets())
-    endgroup()
-
-    wanted = bench.selected_targets(args.target)
-    if wanted is not None:
-        boards = [b for b in boards if b["target"] in wanted]
-        if not boards:
-            raise CheckFailure(f"no attached board matches {', '.join(sorted(wanted))}")
+        raise CheckFailure("none of the boards this run is for is on the bench")
 
     if not args.skip_flash:
         # Building touches no hardware, so it all happens up front. Flashing
@@ -797,10 +758,7 @@ def main():
             log(f"built {target} at version {bench.source_version(target)}")
             endgroup()
 
-    results = [
-        ({"port": b["port"], "target": "(unknown)", "crashes": [], "flakes": []}, [], [("(board setup)", "board is not answering, and the cheap recovery rungs did not bring it back")])
-        for b in unresponsive
-    ]
+    results = []
     if args.one_at_a_time or len(boards) < 2:
         for b in boards:
             passed, failures, crashes, flakes = check_board(b, args, workdir)

@@ -14,7 +14,6 @@ line per boot goes to --out, so a run that is interrupted keeps what it saw.
 
 import argparse
 import json
-import os
 import sys
 import time
 from pathlib import Path
@@ -35,9 +34,7 @@ def main():
     parser.add_argument("--out", default="boot-soak.jsonl")
     args = parser.parse_args()
 
-    bench.ensure_tools_on_path()
-    board_map = bench.parse_board_map(os.environ.get("VECTOR_HIL_BOARD_MAP"))
-    boards = bench.resolve_targets(bench.inventory(board_map), board_map)
+    boards, _missing, _board_map = bench.prepare_bench([args.target])
     board = next((b for b in boards if b["target"] == args.target), None)
     if board is None:
         raise SystemExit(f"no {args.target} board on the bench")

@@ -39,7 +39,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import trench_coat  # noqa: E402
+import bench  # noqa: E402
 from api_checks import check_switch_diagnostics  # noqa: E402
 from bench import (  # noqa: E402
     _TIMINGS,
@@ -55,9 +55,7 @@ from bench import (  # noqa: E402
     as_block,
     board_map_instructions,
     build,
-    check_bench_complete,
     each_board_at_once,
-    selected_targets,
     endgroup,
     ensure_tools_on_path,
     flash_boards,
@@ -69,7 +67,6 @@ from bench import (  # noqa: E402
     parse_board_map,
     prime_usb,
     reset_board_with_drain,
-    resolve_targets,
     source_version,
     wait_out_post_flash_boot,
 )
@@ -374,24 +371,7 @@ def main():
     workdir.mkdir(exist_ok=True)
     failures = []
 
-    # A board in BOOTSEL has no serial port, so it is invisible to every stage
-    # below. Put firmware back on it first and it joins the run normally.
-    trench_coat.rescue_bootsel(board_map, REPO_ROOT / "build" / "hil")
-
-    group("Inventory")
-    boards = inventory(board_map)
-    endgroup()
-
-    group("Resolve targets")
-    boards = resolve_targets(boards, board_map)
-    for b in boards:
-        log(f"  {b['port']}  ->  {b['target']}")
-    only = selected_targets(args.target)
-    missing = check_bench_complete(boards, only)
-    if only is not None:
-        boards = [b for b in boards if b["target"] in only]
-        log(f"this run is for: {', '.join(sorted(only))}")
-    endgroup()
+    boards, missing, board_map = bench.prepare_bench(args.target)
 
     if missing:
         failures.append("the bench is missing " + ", ".join(missing))

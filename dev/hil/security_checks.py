@@ -49,7 +49,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import trench_coat  # noqa: E402
+import bench  # noqa: E402
 from bench import (  # noqa: E402
     REPO_ROOT,
     CheckFailure,
@@ -58,18 +58,13 @@ from bench import (  # noqa: E402
     _dump_boot_log,
     boot_and_watch,
     each_board_at_once,
-    selected_targets,
     endgroup,
-    ensure_tools_on_path,
     get,
     group,
-    inventory,
     log,
-    parse_board_map,
     prime_usb,
     reset_board,
     reset_board_with_drain,
-    resolve_targets,
 )
 
 # Must match what flash_and_check.py wrote to the boards (bench.write_bench_config).
@@ -457,20 +452,12 @@ def main():
     parser.add_argument("--package-port", type=int, default=int(os.environ.get("VECTOR_HIL_PACKAGE_PORT", "0")), help="port to serve the update packages on (default: any free port)")
     args = parser.parse_args()
 
-    ensure_tools_on_path()
     password = os.environ.get("VECTOR_HIL_GAME_PASSWORD", DEFAULT_GAME_PASSWORD)
-    board_map = parse_board_map(os.environ.get("VECTOR_HIL_BOARD_MAP"))
-    trench_coat.rescue_bootsel(board_map, Path(__file__).resolve().parents[2] / "build" / "hil")
-
-    group("Inventory")
-    boards = [b for b in inventory(board_map) if b.get("responsive", True)]
-    boards = resolve_targets(boards, board_map)
-    only = selected_targets(args.target)
-    if only is not None:
-        boards = [b for b in boards if b["target"] in only]
-    endgroup()
+    # A missing board fails the run in the flash stage; here the boards that
+    # are present still get checked.
+    boards, _missing, _board_map = bench.prepare_bench(args.target)
     if not boards:
-        raise CheckFailure("no board on the bench is answering")
+        raise CheckFailure("none of the boards this run is for is on the bench")
 
     server = PackageServer(args.package_port)
     failures = []
