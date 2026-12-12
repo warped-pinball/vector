@@ -76,7 +76,7 @@ To refuse a replayed request, remember the highest `n` you have seen for each `b
 
 ## HTTPS or HTTP
 
-Most hosted services (Discord, Slack, Zapier and the like) only accept `https://`. Use `http://` only for a receiver you run yourself.
+Use `http://` whenever your receiver accepts it: it is far lighter on the board, and every request is signed either way. Most hosted services (Discord, Slack, Zapier and the like) only accept `https://`, so `http://` usually means a receiver you run yourself.
 
 An `https://` connection is encrypted, but the board has no certificate store to check your server's certificate against. The signature is what proves a request came from your board. A device that controls the network path can act as your server: it can read events or stop them. It cannot make or change an event without the secret, and the board never sends the secret.
 

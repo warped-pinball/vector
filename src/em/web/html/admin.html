@@ -373,10 +373,15 @@
           id="webhook-url"
           type="url"
           name="webhook-url"
-          placeholder="https://example.com/hook"
+          placeholder="http://example.com/hook"
           maxlength="160"
           required
         />
+        <small>
+          Use an http:// address if your receiver accepts one. It is much
+          lighter on the board than https://, and requests are signed either
+          way. Many hosted services only accept https://.
+        </small>
       </label>
       <label>
         Secret
