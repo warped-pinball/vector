@@ -162,7 +162,7 @@ Configure WiFi to enable leaderboards, tournament mode, and the other features.
    - Select your local WiFi **SSID** and enter the password (case sensitive).
    - Choose your **game** and software version from the dropdown; an incorrect
      selection can cause erratic behavior.
-   - Set an **Admin Password** (required) to protect actions such as erasing scores.
+   - Set an **Admin Password** to protect actions such as erasing scores.
    - If the board previously joined a network, its last IP address appears on this
      screen.
 

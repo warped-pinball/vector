@@ -106,7 +106,7 @@ Tap **WarpedPinball** and wait a moment. You may see a warning about no internet
 
 ![Sign in to the WarpedPinball network](../../img/em/wifi_sign_in.png)
 
-In your browser or phone, you should see a configure screen. Pick the SSID (the name of your local WiFi network) and enter your WiFi password for that network - please carefully double-check for capitalization. Pick an Admin Password as well (it is required); this password protects functions in the machine like erasing scores and leaderboards.
+In your browser or phone, you should see a configure screen. Pick the SSID (the name of your local WiFi network) and enter your WiFi password for that network - please carefully double-check for capitalization. Pick an Admin Password as well; this password protects functions in the machine like erasing scores and leaderboards.
 
 If the board has previously joined a WiFi network successfully, you will see the IP address it was given at the bottom of this screen.
 
