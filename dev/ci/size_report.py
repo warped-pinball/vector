@@ -400,7 +400,7 @@ def render_storage(data: dict) -> str:
     lines += [
         "",
         "**Free once an update is downloaded** is for a board on the base downloading this change's update file, before it rewrites any file. "
-        "**Firmware can still grow by** is how much bigger the firmware on flash could get before a board can no longer update itself, "
+        "**Firmware can still grow by** is how much bigger the firmware on flash could get before a board can no longer update itself. "
         "It comes from replaying the update on smaller and smaller flash until it fails, for this update and for the next one of the same size.",
         "",
         "In a **vs base** column the triangle points the way the number moved, and it is green when that leaves more room and red when it leaves less.",
