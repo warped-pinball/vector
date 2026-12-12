@@ -92,7 +92,7 @@ function update_password_hints() {
   if (vector) {
     vector.placeholder = saved_passwords.vector
       ? keep
-      : "Admin password (required)";
+      : "Admin password";
   }
 }
 
