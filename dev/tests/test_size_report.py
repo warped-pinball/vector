@@ -72,7 +72,7 @@ def test_report_shows_growth_against_the_base(tmp_path, monkeypatch):
     assert row["spare_next"] < row["base_spare_next"]
 
     text = size_report.render_storage({"targets": {"sys11": target}})
-    assert "| Sys11, Pico W | 44 KB | +8 KB |" in text
+    assert "| Sys11, Pico W | 44 KB | $\\color{red}{\\blacktriangle}$ 8 KB |" in text
     assert "`new.mpy` (new)" in text
 
 
@@ -82,6 +82,18 @@ def test_report_warns_when_the_update_no_longer_fits(tmp_path, monkeypatch):
     target = size_report.measure_target({"label": "Sys11", "picos": ["1w"], "files": files, "update": update}, None, size_report.load_boards())
     text = size_report.render_storage({"targets": {"sys11": target}})
     assert "[!CAUTION]" in text and "update fails" in text
+
+
+def test_delta_triangle_points_with_the_number_and_is_coloured_by_good_or_bad():
+    up, down = "$\\color{%s}{\\blacktriangle}$", "$\\color{%s}{\\blacktriangledown}$"
+    # flash in use: less is good
+    assert size_report.delta(12, 10) == up % "red" + " 8 KB"
+    assert size_report.delta(10, 12) == down % "green" + " 8 KB"
+    # room to grow: more is good
+    assert size_report.delta(12, 10, good="up") == up % "green" + " 8 KB"
+    assert size_report.delta(10, 12, good="up") == down % "red" + " 8 KB"
+    assert size_report.delta(10, 10) == "no change"
+    assert size_report.delta(10, None) == "new"
 
 
 def test_comment_keeps_the_other_section():
@@ -120,7 +132,7 @@ def test_bench_measurement_is_parsed_and_reported():
     before = {**measured, "mem_alloc": 100208, "commit": "abcdef0123"}
     estimate = {"targets": {"sys11": {"blocks": 77, "directories": 9}}}
     text = size_report.render_bench({"sys11": measured}, {"sys11": before}, estimate)
-    assert "| Sys11, Pico W | 98.9 KB | +1.0 KB | 62% of 160.2 KB | 61.3 KB | 23.4 KB | 0 |" in text
+    assert "| Sys11, Pico W | 98.9 KB | $\\color{red}{\\blacktriangle}$ 1.0 KB | 62% of 160.2 KB | 61.3 KB | 23.4 KB | no change |" in text
     assert "main at abcdef0" in text
     assert "matches the flash estimate (Sys11)" in text
     assert "no baseline" in size_report.render_bench({"sys11": measured}, {})
