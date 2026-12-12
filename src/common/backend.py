@@ -1953,9 +1953,8 @@ def app_webhook_target(request):
 
     Off unless registered.  Sends a reset after boot, a fault raised or
     cleared, the end of a game, a change to the adjustments or settings, the
-    switch health after a game, software updates and a daily heartbeat --
-    never the live game state or scores, and nothing while a game is being
-    played.  Each request carries X-Vector-Signature: hex HMAC-SHA256(secret, body).  The
+    switch health after a game, software updates and a daily heartbeat.
+    Each request carries X-Vector-Signature: hex HMAC-SHA256(secret, body).  The
     registration is saved in FRAM, so it survives reboots and updates.
     """
     import webhook
@@ -1997,8 +1996,8 @@ def app_webhook_status(request):
         - code: 200
           description: Webhook status returned
       body:
-        description: The registered URL (null when none), events waiting, whether sends are held for a game in progress, and the last attempt's HTTP status or error
-        example: {"url": "https://example.com/hook", "queued": 0, "in_game": false, "last_status": 200, "last_error": null}
+        description: The registered URL (null when none), events waiting, and the last attempt's HTTP status or error
+        example: {"url": "https://example.com/hook", "queued": 0, "last_status": 200, "last_error": null}
     @end
     """
     import webhook

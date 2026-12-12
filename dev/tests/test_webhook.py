@@ -279,7 +279,7 @@ def test_nothing_is_sent_while_a_game_is_active(webhook, board):
 
     board.run_for(60000)
     assert board.connections == []
-    assert webhook.get_status() == {"url": "https://example.com/hook", "queued": 1, "in_game": True, "last_status": None, "last_error": None}
+    assert webhook.get_status() == {"url": "https://example.com/hook", "queued": 1, "last_status": None, "last_error": None}
 
     # The game ends: still quiet for a few seconds, then the queue drains
     board.game_active = False

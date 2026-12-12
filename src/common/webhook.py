@@ -5,10 +5,8 @@
 # the internet and only hears the events worth a round trip: the board
 # starting up, a fault raised or cleared, the end of a game, a change to the
 # machine's adjustments or the board's settings, the switch health after a
-# game, a software update found or installed, and a daily heartbeat.  The live game
-# state, scores and initials never go over a webhook, and nothing at all is
-# sent while a game is being played: a TLS handshake holds the processor for
-# seconds.
+# game, a software update found or installed, and a daily heartbeat.  Sends
+# wait for the end of a game: a TLS handshake holds the processor for seconds.
 #
 # It is strictly opt-in.  The owner registers a URL and shared secret over
 # the authenticated /api/webhook/target route; with nothing registered this
@@ -204,12 +202,11 @@ def release_memory():
 
 
 def get_status():
-    """The registered URL and how delivery is going ("in_game": sends are held until the game ends).  Never includes the secret."""
+    """The registered URL and how delivery is going.  Never includes the secret."""
     _load()
     return {
         "url": _url,
         "queued": len(_queue),
-        "in_game": _game_was_active,
         "last_status": _last_status,
         "last_error": _last_error,
     }

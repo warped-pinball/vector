@@ -179,9 +179,6 @@ function describeWebhookStatus(data) {
   if (data.queued > 0) {
     text += ` ${data.queued} waiting.`;
   }
-  if (data.in_game) {
-    text += " Holding until the game ends.";
-  }
   return text;
 }
 
