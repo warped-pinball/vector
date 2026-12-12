@@ -52,31 +52,31 @@ Xenon,BALLY35,40,no,no,no,
 Generic,CLASSICBALLY,,no,no,no,
 Back to the Future,DATA_EAST,27,yes,no,yes,Limbo;LongestBall;LowBall;Practice;Standard
 Batman,DATA_EAST,106,yes,no,yes,Limbo;LongestBall;LowBall;Practice;Standard
-Batman Forever,DATA_EAST,401,yes,no,yes,Limbo;LongestBall;LowBall;Practice;Standard
-Baywatch,DATA_EAST,400,yes,no,yes,Limbo;LongestBall;LowBall;Practice;Standard
+Batman Forever,DATA_EAST,401,yes,yes,yes,Limbo;LongestBall;LowBall;Practice;Standard
+Baywatch,DATA_EAST,400,yes,yes,yes,Limbo;LongestBall;LowBall;Practice;Standard
 Checkpoint,DATA_EAST,a17,yes,no,yes,Limbo;LongestBall;LowBall;Practice;Standard
 Generic Data East,DATA_EAST,,no,no,no,
-Guns N Roses,DATA_EAST,400,yes,no,yes,Limbo;LongestBall;LowBall;Practice;Standard
+Guns N Roses,DATA_EAST,400,yes,yes,yes,Limbo;LongestBall;LowBall;Practice;Standard
 Hook,DATA_EAST,501,yes,no,yes,Limbo;LongestBall;LowBall;Practice;Standard
-Jurassic Park,DATA_EAST,513,yes,no,yes,Limbo;LongestBall;LowBall;Practice;Standard
+Jurassic Park,DATA_EAST,513,yes,yes,yes,Limbo;LongestBall;LowBall;Practice;Standard
 Laser War,DATA_EAST,a83,yes,no,yes,Limbo;LongestBall;LowBall;Practice;Standard
-Last Action Hero,DATA_EAST,113,yes,no,yes,Limbo;LongestBall;LowBall;Practice;Standard
-Lethal Weapon III,DATA_EAST,208,yes,no,yes,Limbo;LongestBall;LowBall;Practice;Standard
-Mary Shelley's Frankenstein,DATA_EAST,103,yes,no,yes,Limbo;LongestBall;LowBall;Practice;Standard
-Maverick,DATA_EAST,402,yes,no,yes,Limbo;LongestBall;LowBall;Practice;Standard
+Last Action Hero,DATA_EAST,113,yes,yes,yes,Limbo;LongestBall;LowBall;Practice;Standard
+Lethal Weapon III,DATA_EAST,208,yes,yes,yes,Limbo;LongestBall;LowBall;Practice;Standard
+Mary Shelley's Frankenstein,DATA_EAST,103,yes,yes,yes,Limbo;LongestBall;LowBall;Practice;Standard
+Maverick,DATA_EAST,402,yes,yes,yes,Limbo;LongestBall;LowBall;Practice;Standard
 Monday Night Football,DATA_EAST,a27,yes,no,yes,Limbo;LongestBall;LowBall;Practice;Standard
 Phantom of the Opera,DATA_EAST,A32,yes,no,yes,Limbo;LongestBall;LowBall;Practice;Standard
 Playboy,DATA_EAST,A24,yes,no,yes,Limbo;LongestBall;LowBall;Practice;Standard
 RoboCop,DATA_EAST,A34,yes,no,yes,Limbo;LongestBall;LowBall;Practice;Standard
-Rocky and Bulwinkle,DATA_EAST,320,yes,no,yes,Limbo;LongestBall;LowBall;Practice;Standard
+Rocky and Bulwinkle,DATA_EAST,320,yes,yes,yes,Limbo;LongestBall;LowBall;Practice;Standard
 Secret Service,DATA_EAST,a26,yes,no,yes,Limbo;LongestBall;LowBall;Practice;Standard
-Star Trek,DATA_EAST,201,yes,no,yes,Limbo;LongestBall;LowBall;Practice;Standard
-Star Wars,DATA_EAST,102,yes,no,yes,Limbo;LongestBall;LowBall;Practice;Standard
+Star Trek,DATA_EAST,201,yes,yes,yes,Limbo;LongestBall;LowBall;Practice;Standard
+Star Wars,DATA_EAST,102,yes,yes,yes,Limbo;LongestBall;LowBall;Practice;Standard
 Tales from the Crypt,DATA_EAST,500,yes,no,yes,Limbo;LongestBall;LowBall;Practice;Standard
 Teenage Mutant Ninja Turtles,DATA_EAST,104,yes,no,yes,Limbo;LongestBall;LowBall;Practice;Standard
 The Simpsons,DATA_EAST,27,yes,no,yes,Limbo;LongestBall;LowBall;Practice;Standard
 Time Machine,DATA_EAST,a24,yes,no,yes,Limbo;LongestBall;LowBall;Practice;Standard
-Tommy Pinball Wizard,DATA_EAST,400,yes,no,yes,Limbo;LongestBall;LowBall;Practice;Standard
+Tommy Pinball Wizard,DATA_EAST,400,yes,yes,yes,Limbo;LongestBall;LowBall;Practice;Standard
 Torpedo Alley,DATA_EAST,21,yes,no,yes,Limbo;LongestBall;LowBall;Practice;Standard
 EM machine,EM,,yes,no,no,
 Cosmic Princess,MPU100,1,no,no,no,
@@ -119,21 +119,21 @@ Black Knight 2000,SYS11,L4;LA2,yes,yes,yes,Decay;Limbo;LongestBall;LowBall;Pract
 Bugs Bunny Birthday Bash,SYS11,L1,yes,yes,yes,Decay;Golf;Limbo;LongestBall;LowBall;Practice;Standard
 Comet,SYS11,,yes,no,no,
 Cyclone,SYS11,L5,yes,yes,yes,Decay;Golf;Limbo;LongestBall;LowBall;Practice;Standard
-Diner,SYS11,L4,yes,yes,no,
-Dr Dude,SYS11,L1,yes,yes,no,
+Diner,SYS11,L4,yes,yes,yes,Standard
+Dr Dude,SYS11,L1,yes,yes,yes,Standard
 Earth Shaker,SYS11,LA1;LA3,yes,yes,yes,Decay;Limbo;LongestBall;LowBall;Practice;Standard
 Elvira,SYS11,LA2,yes,yes,yes,Decay;Golf;Limbo;LongestBall;LowBall;Practice;Standard
 F-14 Tomcat,SYS11,L1,yes,yes,yes,Decay;Limbo;LongestBall;LowBall;Practice;Standard
 Fire!,SYS11,L3,yes,yes,yes,Decay;Limbo;LongestBall;LowBall;Practice;Standard
 Generic System 11,SYS11,,no,no,no,
-Grand Lizard,SYS11,L4,yes,yes,no,
+Grand Lizard,SYS11,L4,yes,yes,yes,Standard
 High Speed,SYS11,L3;L4,yes,yes,yes,Decay;Golf;Limbo;LongestBall;LowBall;Practice;Standard
 Jokerz!,SYS11,L6,yes,yes,yes,Decay;Golf;Limbo;LongestBall;LowBall;Practice;Standard
 Millionaire,SYS11,L3,yes,yes,yes,Decay;Golf;Limbo;LongestBall;LowBall;Practice;Standard
-Mousin' Around,SYS11,L4,yes,yes,no,
+Mousin' Around,SYS11,L4,yes,yes,yes,Standard
 Pinbot,SYS11,V2,yes,yes,yes,Decay;Limbo;LongestBall;LowBall;Practice;Standard
-Police Force,SYS11,,yes,yes,no,
-Pool Sharks,SYS11,LA7,yes,yes,no,
+Police Force,SYS11,,yes,yes,yes,Standard
+Pool Sharks,SYS11,LA7,yes,yes,yes,Standard
 Radical!,SYS11,L1,yes,yes,yes,Decay;Limbo;LongestBall;LowBall;Practice;Standard
 Riverboat Gambler,SYS11,L1;LA3,yes,yes,yes,Decay;Limbo;LongestBall;LowBall;Practice;Standard
 Road Kings,SYS11,L4,yes,yes,yes,Decay;Limbo;LongestBall;LowBall;Practice;Standard
@@ -145,8 +145,39 @@ Swords of Fury,SYS11,L2,yes,yes,yes,Decay;Limbo;LongestBall;LowBall;Practice;Sta
 Taxi,SYS11,L4,yes,yes,yes,Decay;Limbo;LongestBall;LowBall;Practice;Standard
 Transporter the Rescue,SYS11,L3,yes,yes,yes,Decay;Limbo;LongestBall;LowBall;Practice;Standard
 Whirlwind,SYS11,L3,yes,yes,yes,Decay;Limbo;LongestBall;LowBall;Practice;Standard
+Apollo 13,WHITESTAR,501,no,no,no,
+Austin Powers,WHITESTAR,302,no,no,no,
+Elvis,WHITESTAR,302,no,no,no,
+Generic Whitestar,WHITESTAR,,no,no,no,
+Godzilla,WHITESTAR,205,no,no,no,
+GoldenEye,WHITESTAR,404,no,no,no,
+Grand Prix,WHITESTAR,400,no,no,no,
+Harley-Davidson,WHITESTAR,300,no,no,no,
+High Roller Casino,WHITESTAR,300,no,no,no,
+ID4: Independence Day,WHITESTAR,202,no,no,no,
+Lost in Space,WHITESTAR,101,no,no,no,
+Monopoly,WHITESTAR,303;320,no,no,no,
+NASCAR,WHITESTAR,301,no,no,no,
+NFL,WHITESTAR,101,no,no,no,
+Playboy,WHITESTAR,401,no,no,no,
+Ripley's Believe It or Not!,WHITESTAR,320,no,no,no,
+RollerCoaster Tycoon,WHITESTAR,701,no,no,no,
+Sharkey's Shootout,WHITESTAR,211,no,no,no,
+South Park,WHITESTAR,103,no,no,no,
+Space Jam,WHITESTAR,300,no,no,no,
+Star Wars Trilogy Special Edition,WHITESTAR,300,no,no,no,
+Starship Troopers,WHITESTAR,201,no,no,no,
+Striker Xtreme,WHITESTAR,102,no,no,no,
+Terminator 3: Rise of the Machines,WHITESTAR,400,no,no,no,
+The Lord of the Rings,WHITESTAR,1000;800,no,no,no,
+The Lost World: Jurassic Park,WHITESTAR,202,no,no,no,
+The Simpsons Pinball Party,WHITESTAR,500,no,no,no,
+The Sopranos,WHITESTAR,500,no,no,no,
+The X-Files,WHITESTAR,303,no,no,no,
+Twister,WHITESTAR,405,no,no,no,
+Viper Night Drivin',WHITESTAR,201,no,no,no,
 Addams Family,WPC,H2;H4;L2;L5,yes,yes,yes,Decay;Limbo;LongestBall;LowBall;Practice;Standard
-Attack from Mars,WPC,10;11,yes,yes,yes,Decay;Golf;Limbo;LongestBall;LowBall;Practice;Standard
+Attack from Mars,WPC,10;11;113b,yes,yes,yes,Decay;Golf;Limbo;LongestBall;LowBall;Practice;Standard
 Black Rose,WPC,L4,yes,yes,yes,Decay;Limbo;LongestBall;LowBall;Practice;Standard
 Bram Stokers Dracula,WPC,L1,yes,yes,no,
 Cactus Canyon,WPC,13,yes,yes,yes,Decay;Limbo;LongestBall;LowBall;Practice;Standard

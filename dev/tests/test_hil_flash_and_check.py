@@ -28,8 +28,8 @@ if "usb_coms_demo" not in sys.modules:
 
 sys.path.insert(0, str(REPO_ROOT / "dev" / "hil"))
 
-import bench  # noqa: E402
 import api_checks  # noqa: E402
+import bench  # noqa: E402
 import flash_and_check as fac  # noqa: E402
 
 
@@ -167,13 +167,14 @@ def test_reset_board_reports_a_reason_mpremote_put_on_stdout(monkeypatch):
     )
 
     with pytest.raises(bench.CheckFailure, match="failed to access /dev/ttyFAKE"):
-        bench.reset_board("/dev/ttyFAKE")
+        bench._reset("/dev/ttyFAKE")
 
 
 def test_reset_board_never_raises_an_empty_reason(monkeypatch):
     monkeypatch.setattr(bench, "mpremote", lambda *a, **kw: types.SimpleNamespace(returncode=2, stdout="", stderr=""))
 
     with pytest.raises(bench.CheckFailure, match="without saying why"):
+<<<<<<< HEAD
         bench.reset_board("/dev/ttyFAKE")
 
 
@@ -235,3 +236,23 @@ def test_network_name_override_that_does_not_apply_fails_and_is_still_cleared(mo
         fac.check_network_name_override({"port": "/dev/ttyACM0", "client": FakeClient(), "ip": None})
 
     assert api.stored == ""
+=======
+        bench._reset("/dev/ttyFAKE")
+
+
+def test_an_empty_config_list_is_asked_for_again(monkeypatch):
+    # The Pico 2 W lookup failure, caught while running: the board answers {}
+    # once and the full list the next time.
+    answers = [{}, {"Generic_WPC": {}}]
+    monkeypatch.setattr(bench.time, "sleep", lambda _s: None)
+
+    assert bench.configs_list(lambda: answers.pop(0), "wpc") == {"Generic_WPC": {}}
+
+
+def test_a_config_list_that_stays_empty_is_returned_empty(monkeypatch):
+    calls = []
+    monkeypatch.setattr(bench.time, "sleep", lambda _s: None)
+
+    assert bench.configs_list(lambda: calls.append(1) or {}, "wpc") == {}
+    assert len(calls) == bench.CONFIGS_LIST_TRIES
+>>>>>>> origin/main

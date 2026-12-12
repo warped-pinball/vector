@@ -41,9 +41,9 @@ Installed on a Stern MPU board:<br>
 Clip-to location:<br>
 ![Clip location](../../img/classic/classic_clip_location.png)
 <br><br>
-**Using an Alltek Systems replacement MPU?** Skip the white wire clip — see
-[Alltek Systems replacement MPU board](#alltek-systems-replacement-mpu-board) at the
-end of this guide.
+**Using an [Alltek](#alltek-systems-replacement-mpu-board) or
+[Weebly](#pinball-electronics-nvramweebly-replacement-mpu-board) replacement board?**
+See the appendices for details.
 
 7. Power on the game and connect a smartphone to the **Warped Pinball** WiFi network.
    When prompted, click **Sign In** to open the configuration page.
@@ -56,8 +56,8 @@ end of this guide.
     not work with your game, please contact us at
     [roms@WarpedPinball.com](mailto:roms@WarpedPinball.com) for help.
 10. Set a Pinball Admin password to protect the Admin/Service page
-11. Click **Save**, wait for direction to power off the game.
-12. Power on and wait for the IP address to appear on the display. Enter the IP on any
+11. Click **Save**. The game reboots on its own and setup is complete.
+12. Wait for the IP address to appear on the display. Enter the IP on any
     device on the same WiFi—for example `192.168.1.189`. Note - not all games show the
     IP address on the front displays. If it is not shown on the display, find it in 
     your router's device list or re-enter WiFi setup and read it
@@ -71,14 +71,37 @@ everyone gets an individual best-score board.
 If your game has an **Alltek Systems "Ultimate MPU"** board in place of the original
 Bally or Stern MPU, change **step 6**:
 
-- Do **not** use the white wire clip. You may clip the white wire on the extra board 
-test point to keep it out of the way.
+- Do **not** use the white wire clip on the MPU board. Park the clip on the spare
+  test point on the Vector board to keep it out of the way.
 - Instead, install the shorting jumper included in your kit onto the header on the Warped
   Pinball Vector board. See the picture here for correct board placement.
 
 Everything else in the install is the same.
 
 ![Vector installed on an Alltek Ultimate MPU with the jumper fitted](../../img/classic/classic_allteksystems.png)
+
+## Pinball Electronics (nvram.Weebly) replacement MPU board
+
+If your game has a **Pinball Electronics (nvram.Weebly)** board in place of the
+original Bally or Stern MPU, change **step 6**:
+
+> **Note:** The Pinball Electronics (nvram.Weebly) MPU board is supported by Warped
+> Pinball Vector Classic hardware version 3 and up. The hardware version is printed
+> on the lower tab of the Vector board.
+
+- On the MPU board, **move** the small shorting jumper next to the processor socket
+  (red circle) from **6800** to **6802**. Do this before seating the Vector board.
+  This step is only needed on the Pinball Electronics board.
+- Do **not** use the white wire clip on the MPU board. Park the clip on the spare
+  test point on the Vector board to keep it out of the way, as shown in the photo.
+- Install the shorting jumper included in your kit onto the header on the Warped
+  Pinball Vector board (orange circle), the same as for Alltek.
+- Check the installation orientation: seat the Vector board as shown in the picture
+  below.
+
+Everything else in the install is the same.
+
+![Vector installed on a Pinball Electronics MPU: kit jumper (orange) and 6802 jumper (red)](../../img/classic/classic_nvram_weebly.png)
 
 ## Supported games
 

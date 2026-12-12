@@ -1,10 +1,18 @@
-"""Tests for JSON config validation."""
+"""Every JSON file in the repo parses, and every game config has what the firmware needs.
+
+This runs the real validator over the real configs, so it is the check itself,
+not a test of the checker against made-up files. The second test keeps it
+honest: the same validator has to fail a real config with a field taken out,
+and a LinkTo alias whose target is gone.
+"""
 
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
+<<<<<<< HEAD
 import pytest
 
 from dev.ci.validate_json_configs import (
@@ -14,40 +22,35 @@ from dev.ci.validate_json_configs import (
     validate_linkto_config,
     validate_required_fields,
 )
+=======
+import dev.ci.validate_json_configs as validator
+>>>>>>> origin/main
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
-class TestRuleForPath:
-    """Test rule matching logic."""
+def test_repo_json_configs_are_valid(capsys) -> None:
+    assert validator.tracked_json_files(), "git ls-files found no JSON files"
+    exit_code = validator.main()
+    assert exit_code == 0, capsys.readouterr().out
 
-    def test_matches_em_config(self):
-        """EM config files match the em-game-config rule."""
-        result = rule_for_path("src/em/config/game.json")
-        assert result is not None
-        assert result["name"] == "em-game-config"
 
-    def test_matches_sys11_config(self):
-        """Sys11 config files match the standard-game-config rule."""
-        result = rule_for_path("src/sys11/config/game.json")
-        assert result is not None
-        assert result["name"] == "standard-game-config"
+def test_validator_fails_broken_configs(tmp_path, monkeypatch, capsys) -> None:
+    standard = Path("src/wpc/config/AddamsFam_L2.json")
+    alias = Path("src/sys11/config/GameShow_LU4.json")
+    for path in (standard, alias):
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(REPO_ROOT / path, tmp_path / path)
 
-    def test_matches_wpc_config(self):
-        """WPC config files match the standard-game-config rule."""
-        result = rule_for_path("src/wpc/config/game.json")
-        assert result is not None
-        assert result["name"] == "standard-game-config"
+    config = json.loads((tmp_path / standard).read_text(encoding="utf-8"))
+    del config["HighScores"]["Type"]
+    (tmp_path / standard).write_text(json.dumps(config), encoding="utf-8")
+    (tmp_path / "broken.json").write_text("{not json", encoding="utf-8")
 
-    def test_matches_data_east_config(self):
-        """Data East config files match the standard-game-config rule."""
-        result = rule_for_path("src/data_east/config/game.json")
-        assert result is not None
-        assert result["name"] == "standard-game-config"
+    monkeypatch.setattr(validator, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(validator, "tracked_json_files", lambda: [standard, alias, Path("broken.json")])
 
-    def test_no_match_for_unmatched_path(self):
-        """Files not matching any pattern return None."""
-        result = rule_for_path("dev/config.json")
-        assert result is None
-
+<<<<<<< HEAD
     def test_no_match_for_non_config_json(self):
         """JSON files outside config directories don't match."""
         result = rule_for_path("src/sys11/other.json")
@@ -401,3 +404,10 @@ def test_abbrev_rejects_what_the_firmware_would_change(abbrev):
 
 def test_abbrev_is_optional():
     assert validate_abbrev({"GameInfo": {"GameName": "Generic"}}) == []
+=======
+    assert validator.main() == 1
+    out = capsys.readouterr().out
+    assert "HighScores.Type" in out
+    assert "LinkTo target" in out
+    assert "broken.json: invalid JSON" in out
+>>>>>>> origin/main

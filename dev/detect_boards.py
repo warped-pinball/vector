@@ -23,9 +23,11 @@ def list_pico_ports(timeout: float = 5.0) -> List[str]:
         return []
     ports: List[str] = []
     for line in result.stdout.strip().splitlines():
-        line = line.strip()
-        if line:
-            ports.append(line.split()[0])
+        fields = line.split()
+        # Skip ports with no USB vid:pid (0000:0000), e.g. an x86 host's
+        # legacy /dev/ttyS* UARTs, which can never be a board.
+        if len(fields) >= 3 and fields[2] != "0000:0000":
+            ports.append(fields[0])
     return ports
 
 

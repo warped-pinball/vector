@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 VectorVersion = "2.1.0"
+=======
+VectorVersion = "2.0.8"
+>>>>>>> origin/main
 
 # counts game start cycles
 gameCounter = 0

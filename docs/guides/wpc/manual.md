@@ -9,8 +9,19 @@
 
 How the Vector board installs, what the LEDs mean, and how to bring a classic Williams/Bally WPC machine online.
 
+## Which board do you have?
+
+There are two versions of the WPC Vector board. Both run the same software and are fully supported, and this manual covers both.
+
+| Original board (single-color LEDs) | Newer board (color Status LED) |
+| :---: | :---: |
+| ![Original Warped Pinball WPC Vector board](../../img/wpc/manual/WPC_Board_Controls.png) | ![Newer Warped Pinball WPC Vector board with color Status LED](../../img/wpc/manual/WPC_new_board_controls.png) |
+
+See [Indicators and controls](#indicators-and-controls) for the LED codes on each board.
+
 ## Table of contents
 
+- [Which board do you have?](#which-board-do-you-have)
 - [How it works](#how-it-works)
 - [Indicators and controls](#indicators-and-controls)
 - [LED codes](#led-codes)
@@ -19,19 +30,32 @@ How the Vector board installs, what the LEDs mean, and how to bring a classic Wi
 - [Connecting to local WiFi](#connecting-to-local-wifi)
 - [IP addresses](#ip-addresses)
 - [Web interface and spotting trouble](#web-interface-and-spotting-trouble)
+- [Appendix: Weebly WPC board modifications](#appendix-weebly-wpc-board-modifications)
+- [Appendix: PinSound Rocket CPU board modification](#appendix-pinsound-rocket-cpu-board-modification)
 
 ## How it works
 
-Vector sits between the processor chip and the game’s main board so it can act like the RAM chip where settings are stored. Gameplay continues unchanged. the same ROM runs on the same processor. Vector stores RAM values in on-board permanent memory. Installation requires no permanent modification or soldering.
+Vector sits between the processor chip and the game’s main board so it can act like the RAM chip where settings are stored. Gameplay continues unchanged. the same ROM runs on the same processor. Vector stores RAM values in on-board permanent memory. On original Williams/Bally CPU boards and Rotten Dog replacement boards, installation requires no permanent modification or soldering. Some other replacement CPU boards (Weebly WPC, PinSound Rocket CPU) need a small soldered modification first. See the appendices.
 
-<!-- Two-column layout using a Markdown table -->
+## Indicators and controls
+
+The two boards differ only in how they show status. The original board has a single-color Status LED and a separate WiFi Status LED that blink slow or fast, and the newer board has one color-changing Status LED that blinks color codes.
+
+### Original board (single-color LEDs)
 
 | ![Williams/Bally WPC install photo](../../img/wpc/manual/WPC_Board_Controls.png) | WiFi Status LED <br>-Fast blink: AP Mode <br>-Slow Blink: Joining WiFi<br>-Solid ON: WiFi joined<br><br>WiFi Configure Button: Hold during power up and release when LED flashes for AP setup mode<br><br>Status LED<br>-fast blink: installation fault |
 | --- | --- |
 
+### Newer board (color Status LED)
+
+| ![Newer WPC Vector board with the color Status LED](../../img/wpc/manual/WPC_new_board_controls.png) | <strong>Status LED:</strong><br><span style="white-space:nowrap"><svg width="18" height="18" viewBox="0 0 18 18" style="vertical-align:middle"><g stroke="#f5d90a" stroke-width="1.6" stroke-linecap="round"><line x1="13.5" y1="9.0" x2="17.0" y2="9.0"/><line x1="9.0" y1="13.5" x2="9.0" y2="17.0"/><line x1="4.5" y1="9.0" x2="1.0" y2="9.0"/><line x1="9.0" y1="4.5" x2="9.0" y2="1.0"/></g><circle cx="9" cy="9" r="3.2" fill="#f5d90a"/></svg><svg width="18" height="18" viewBox="0 0 18 18" style="vertical-align:middle"><g stroke="#f5d90a" stroke-width="1.6" stroke-linecap="round"><line x1="13.5" y1="9.0" x2="17.0" y2="9.0"/><line x1="12.2" y1="12.2" x2="14.7" y2="14.7"/><line x1="9.0" y1="13.5" x2="9.0" y2="17.0"/><line x1="5.8" y1="12.2" x2="3.3" y2="14.7"/><line x1="4.5" y1="9.0" x2="1.0" y2="9.0"/><line x1="5.8" y1="5.8" x2="3.3" y2="3.3"/><line x1="9.0" y1="4.5" x2="9.0" y2="1.0"/><line x1="12.2" y1="5.8" x2="14.7" y2="3.3"/></g><circle cx="9" cy="9" r="3.2" fill="#f5d90a"/></svg> &nbsp;Trying to join WiFi</span><br><span style="white-space:nowrap"><svg width="18" height="18" viewBox="0 0 18 18" style="vertical-align:middle"><g stroke="#2fae4a" stroke-width="1.6" stroke-linecap="round"><line x1="13.5" y1="9.0" x2="17.0" y2="9.0"/><line x1="9.0" y1="13.5" x2="9.0" y2="17.0"/><line x1="4.5" y1="9.0" x2="1.0" y2="9.0"/><line x1="9.0" y1="4.5" x2="9.0" y2="1.0"/></g><circle cx="9" cy="9" r="3.2" fill="#2fae4a"/></svg><svg width="18" height="18" viewBox="0 0 18 18" style="vertical-align:middle"><g stroke="#2fae4a" stroke-width="1.6" stroke-linecap="round"><line x1="13.5" y1="9.0" x2="17.0" y2="9.0"/><line x1="12.2" y1="12.2" x2="14.7" y2="14.7"/><line x1="9.0" y1="13.5" x2="9.0" y2="17.0"/><line x1="5.8" y1="12.2" x2="3.3" y2="14.7"/><line x1="4.5" y1="9.0" x2="1.0" y2="9.0"/><line x1="5.8" y1="5.8" x2="3.3" y2="3.3"/><line x1="9.0" y1="4.5" x2="9.0" y2="1.0"/><line x1="12.2" y1="5.8" x2="14.7" y2="3.3"/></g><circle cx="9" cy="9" r="3.2" fill="#2fae4a"/></svg> &nbsp;WiFi joined, all OK</span><br><span style="white-space:nowrap"><svg width="18" height="18" viewBox="0 0 18 18" style="vertical-align:middle"><g stroke="#6a2c91" stroke-width="1.6" stroke-linecap="round"><line x1="13.5" y1="9.0" x2="17.0" y2="9.0"/><line x1="9.0" y1="13.5" x2="9.0" y2="17.0"/><line x1="4.5" y1="9.0" x2="1.0" y2="9.0"/><line x1="9.0" y1="4.5" x2="9.0" y2="1.0"/></g><circle cx="9" cy="9" r="3.2" fill="#6a2c91"/></svg><svg width="18" height="18" viewBox="0 0 18 18" style="vertical-align:middle"><g stroke="#6a2c91" stroke-width="1.6" stroke-linecap="round"><line x1="13.5" y1="9.0" x2="17.0" y2="9.0"/><line x1="12.2" y1="12.2" x2="14.7" y2="14.7"/><line x1="9.0" y1="13.5" x2="9.0" y2="17.0"/><line x1="5.8" y1="12.2" x2="3.3" y2="14.7"/><line x1="4.5" y1="9.0" x2="1.0" y2="9.0"/><line x1="5.8" y1="5.8" x2="3.3" y2="3.3"/><line x1="9.0" y1="4.5" x2="9.0" y2="1.0"/><line x1="12.2" y1="5.8" x2="14.7" y2="3.3"/></g><circle cx="9" cy="9" r="3.2" fill="#6a2c91"/></svg> &nbsp;AP mode: join with your phone</span><br><br><span style="white-space:nowrap"><svg width="18" height="18" viewBox="0 0 18 18" style="vertical-align:middle"><circle cx="9" cy="9" r="6.5" fill="#d7262b" stroke="#00000033" stroke-width="1"/></svg><svg width="18" height="18" viewBox="0 0 18 18" style="vertical-align:middle"><circle cx="9" cy="9" r="6.5" fill="#f5d90a" stroke="#00000033" stroke-width="1"/></svg> &nbsp;Hardware installation issue</span><br><span style="white-space:nowrap"><svg width="18" height="18" viewBox="0 0 18 18" style="vertical-align:middle"><circle cx="9" cy="9" r="6.5" fill="#283a8f" stroke="#00000033" stroke-width="1"/></svg><svg width="18" height="18" viewBox="0 0 18 18" style="vertical-align:middle"><circle cx="9" cy="9" r="6.5" fill="#f5d90a" stroke="#00000033" stroke-width="1"/></svg> &nbsp;WiFi password wrong</span><br><span style="white-space:nowrap"><svg width="18" height="18" viewBox="0 0 18 18" style="vertical-align:middle"><circle cx="9" cy="9" r="6.5" fill="#283a8f" stroke="#00000033" stroke-width="1"/></svg><svg width="18" height="18" viewBox="0 0 18 18" style="vertical-align:middle"><circle cx="9" cy="9" r="6.5" fill="#6a2c91" stroke="#00000033" stroke-width="1"/></svg> &nbsp;WiFi network not found</span><br><br><strong>WiFi Configure Button:</strong> Hold during power up and release when LED flashes for AP mode |
+| --- | --- |
+
+The full list of color codes is in [LED codes](#led-codes) below.
+
 ## LED codes
 
-Newer board revisions replace the single-color patterns above with a two-color blink code on the Status LED. Each fault code consists of two color blinks separated by a brief pause.
+These codes apply to the **newer board** with the color Status LED. (The original board uses the slow/fast blink patterns shown in [Original board](#original-board-single-color-leds).) Each fault code consists of two color blinks separated by a brief pause.
 
 ### Normal Operation
 | LED Pattern | Status |
@@ -102,11 +126,11 @@ Throughout the installation pay attention to pin #1 alignment:
 
 ![Pin one Photo](../../img/wpc/manual/pin_one.png)
 
-2. To improve mounting and connection reliability, insert the pin-strip headers into each side of the main-board processor socket. Press 3–4 pins at a time until fully seated. 
+2. To improve mounting and connection reliability, insert the pin-strip headers into each side of the main-board processor socket. Press 3–4 pins at a time until fully seated.
 
 ![Pin strip Photo](../../img/wpc/manual/pin_strip.jpg)
 
-3. Place the 40 pin socket into the pin strip headers (on some kit this header is already attached to the circuit board, you can skip this step) 
+3. Place the 40 pin socket into the pin strip headers (on some kit this header is already attached to the circuit board, you can skip this step)
 
 
 ![socket Photo](../../img/wpc/manual/socket.jpg)
@@ -117,8 +141,7 @@ Throughout the installation pay attention to pin #1 alignment:
 
 5. Insert the Vector board into the socket on the main board. Align all pins, press, and confirm each corner is seated. Pay attention to pin #1 alignment throughout this installation.
 
-
-
+6. <a id="reset-clip"></a>Clip the white reset wire to the point shown below for your board. This synchronizes Vector's reset with the game's reset on power-up. If the clip is loose or on the wrong point, Vector reports `HDWR01: Early Bus Activity`.
 
 | WPC Clip Location | WPC-S Clip Location |
 | :---: | :---: |
@@ -131,6 +154,12 @@ Throughout the installation pay attention to pin #1 alignment:
 | Rotten Dog WPC-95 Clip Location |
 | :---: |
 | ![Rotten Dog WPC-95 Clip](../../img/wpc/manual/WPC_95_RD_clip.jpg)<br>Rotten Dog WPC-95 |
+
+| Victor's WPC Board Clip Location |
+| :---: |
+| ![Victor's WPC Board Clip](../../img/wpc/manual/WPC_Victor_clip.png)<br>Victor's WPC Board |
+
+**Weebly WPC and PinSound Rocket CPU boards:** These replacement boards need a modification before the reset clip can be attached. See [Appendix: Weebly WPC board modifications](#appendix-weebly-wpc-board-modifications) and [Appendix: PinSound Rocket CPU board modification](#appendix-pinsound-rocket-cpu-board-modification).
 
 
 After connection the game operates normally while the Vector board provides NVRAM service. Configure WiFi to access advanced scoring, tournament, and other features.
@@ -220,3 +249,67 @@ Have a color Pin2DMD?   Use the buttons on the back of the display to set it to 
 **A note about the software update process:** The Yellow button is the preferred method and takes about 2 minutes to complete. The game will automatically reboot at the end of the process. Check the bottom of any page for the currently installed software version (note that each type of game — WPC, System 11, Data East, EM, etc. — has its own version numbers). In case of trouble (unusual), there is an available program to reload the software via USB cable from a computer. See the [instructions here](https://github.com/warped-pinball/trench-coat/blob/main/Trench-Coat-Install-Guide.md).
 
 Watch the [features video](https://youtu.be/eGVe5E9X-2I) and send ideas via [WarpedPinball.com](https://WarpedPinball.com).
+
+<br><br><br>
+
+---
+
+## Appendix: Weebly WPC board modifications
+
+WPC-89 replacement CPU boards from Pinball Electronics (nvram.Weebly) need a small modification before Vector will work. The board's reset supervisor (`U10`) has to be replaced, a resistor added, and a wire loop added so Vector's reset clip has something to attach to.
+
+Soldering surface-mount parts carries risk. If you aren't comfortable with SMD rework, have a qualified technician do it. Warped Pinball cannot be liable for damage to your board or game.
+
+**Free parts kit or free rework:** Contact Warped Pinball through [WarpedPinball.com](https://WarpedPinball.com) to receive a free parts kit, or send your board in to be reworked in the Warped Pinball lab at no charge.
+
+### Parts needed
+
+| Qty | Part | Notes |
+| :---: | --- | --- |
+| 1 | `TLV803EA43DBZR` | Reset supervisor (SOT-23). Replaces the original `U10` (`CN809M`). |
+| 1 | 7.5k ohm resistor | Added next to `U10`, as shown below. |
+| 1 | Short piece of bare wire | Forms the loop that Vector's reset clip attaches to. |
+
+### Step 1: Locate U10 on the stock board
+
+`U10` (`CN809M`) is just right of the large Williams ASIC, above the `POR` label and next to `B9`, `B10` and `R101`.
+
+![Weebly WPC board, stock U10 location](../../img/wpc/manual/weebly_wpc.jpg)
+
+### Step 2: Make the modification
+
+1. Remove `U10` (`CN809M`) and solder a `TLV803EA43DBZR` in its place.
+2. Add the 7.5k ohm resistor in the position shown.
+3. Solder a small wire loop for the reset clip, leaving room for the clip to grab it (see the clip location in Step 3).
+
+![Weebly WPC board after modification](../../img/wpc/manual/weebly_wpc_mod.jpg)
+
+Close-up of the wire loop, soldered into the via just above `U10` and below `B10`:
+
+![Close-up of the wire loop soldered into the via above U10 on a Weebly WPC board](../../img/wpc/manual/weebly_wpc_loop_closeup.png)
+
+### Step 3: Install Vector and attach the clip
+
+Install Vector as described in [Hardware installation](#hardware-installation), then attach the white reset clip to the new wire loop. The loop sits just under the edge of the Vector board. If the clip is loose or missing, Vector reports `HDWR01: Early Bus Activity`.
+
+![Vector installed on a modified Weebly WPC board](../../img/wpc/manual/weebly_wpc_installed.jpg)
+
+---
+
+## Appendix: PinSound Rocket CPU board modification
+
+The PinSound Rocket CPU (a WPC-89 / WPC-95 replacement CPU board) needs one small modification before Vector will work. The board has no place for Vector's white reset clip to attach, so a wire loop has to be soldered onto a resistor point just below the Williams ASIC.
+
+Soldering on a CPU board carries risk. If you aren't comfortable with fine-pitch soldering, have a qualified technician do it. Warped Pinball cannot be liable for damage to your board or game.
+
+**Free rework:** Warped Pinball will do this modification for free. Contact Warped Pinball through [WarpedPinball.com](https://WarpedPinball.com) to arrange sending your board in.
+
+### Step 1: Add the wire loop
+
+Solder a short loop of bare wire and secure to board with glue, run a small guage wire to resistor as shown just below the ASIC. The wire should prevent the clip from pulling on the surface mount resistor pad. Leave enough room under the loop for the reset clip to grab it.
+
+![PinSound Rocket CPU board with the wire loop added below the ASIC](../../img/wpc/manual/rocket_cpu_mod.png)
+
+### Step 2: Install Vector and attach the clip
+
+Install Vector as described in [Hardware installation](#hardware-installation), then attach the white reset clip to the new wire loop. If the clip is loose or missing, Vector reports `HDWR01: Early Bus Activity`.
