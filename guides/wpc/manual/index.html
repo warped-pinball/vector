@@ -1,0 +1,2638 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+      
+      
+        <link rel="canonical" href="https://docs.warpedpinball.com/guides/wpc/manual/">
+      
+      
+        <link rel="prev" href="../quick-start/">
+      
+      
+        <link rel="next" href="../../system11/quick-start/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Installation & use manual - Vector Documentation</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../../../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="blue" data-md-color-accent="blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#which-board-do-you-have" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../../.." title="Vector Documentation" class="md-header__button md-logo" aria-label="Vector Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Vector Documentation
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Installation & use manual
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="blue" data-md-color-accent="blue"  aria-hidden="true"  type="radio" name="__palette" id="__palette_0">
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../.." title="Vector Documentation" class="md-nav__button md-logo" aria-label="Vector Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    Vector Documentation
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guides
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Guides
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_1" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_2_1" id="__nav_2_1_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    WPC
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_1_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_2_1">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    WPC
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../quick-start/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quick start
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation & use manual
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation & use manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#which-board-do-you-have" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which board do you have?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#table-of-contents" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Table of contents
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-it-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How it works
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#indicators-and-controls" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Indicators and controls
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Indicators and controls">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#original-board-single-color-leds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Original board (single-color LEDs)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#newer-board-color-status-led" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Newer board (color Status LED)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#led-codes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        LED codes
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="LED codes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#normal-operation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Normal Operation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#hardware-faults-first-blink-red" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hardware Faults (First blink: RED)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#wifi-faults-first-blink-blue" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        WiFi Faults (First blink: BLUE)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#configuration-faults-first-blink-white" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Configuration Faults (First blink: WHITE)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#software-faults-first-blink-yellow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Software Faults (First blink: YELLOW)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#other" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Other
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#disclaimer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Disclaimer
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#supported-games" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Supported Games
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#hardware-installation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hardware installation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#connecting-to-local-wifi" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Connecting to local WiFi
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ip-addresses" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        IP addresses
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#web-interface" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Web interface
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#appendix-weebly-wpc-board-modifications" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Appendix: Weebly WPC board modifications
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Appendix: Weebly WPC board modifications">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#parts-needed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Parts needed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#step-1-locate-u10-on-the-stock-board" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Step 1: Locate U10 on the stock board
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#step-2-make-the-modification" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Step 2: Make the modification
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#step-3-install-vector-and-attach-the-clip" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Step 3: Install Vector and attach the clip
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#appendix-pinsound-rocket-cpu-board-modification" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Appendix: PinSound Rocket CPU board modification
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Appendix: PinSound Rocket CPU board modification">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#step-1-add-the-wire-loop" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Step 1: Add the wire loop
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#step-2-install-vector-and-attach-the-clip" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Step 2: Install Vector and attach the clip
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_2" id="__nav_2_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    System 11
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    System 11
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../system11/quick-start/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quick start
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../system11/manual/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation & use manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../system11/manual_OG/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Original board manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../system11/rottendog-support/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    RottenDog support
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_3" id="__nav_2_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    System 9
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    System 9
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../system9/manual/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation & use manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../system9/manual_OG/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Original board manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_4" id="__nav_2_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Data East
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Data East
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../data_east/manual/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation & use manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_5" id="__nav_2_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Whitestar
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Whitestar
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../whitestar/quick-start/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quick start
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../whitestar/manual/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation & use manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_6" id="__nav_2_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    EM
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    EM
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../em/manual/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation & use manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_2_7" id="__nav_2_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Classic Bally / Stern
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_2_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Classic Bally / Stern
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../classic/quick-start/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quick start
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../classic/manual/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation & use manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Origin
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Origin
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../origin/quick-start/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quick start
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../origin/manual/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation & operation manual
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Technical references
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Technical references
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../routes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../authentication/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Authentication
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../network/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Network access
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../usb/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    USB transport
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../discovery/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Peer discovery
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#which-board-do-you-have" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which board do you have?
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#table-of-contents" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Table of contents
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-it-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How it works
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#indicators-and-controls" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Indicators and controls
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Indicators and controls">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#original-board-single-color-leds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Original board (single-color LEDs)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#newer-board-color-status-led" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Newer board (color Status LED)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#led-codes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        LED codes
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="LED codes">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#normal-operation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Normal Operation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#hardware-faults-first-blink-red" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hardware Faults (First blink: RED)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#wifi-faults-first-blink-blue" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        WiFi Faults (First blink: BLUE)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#configuration-faults-first-blink-white" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Configuration Faults (First blink: WHITE)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#software-faults-first-blink-yellow" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Software Faults (First blink: YELLOW)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#other" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Other
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#disclaimer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Disclaimer
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#supported-games" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Supported Games
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#hardware-installation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Hardware installation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#connecting-to-local-wifi" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Connecting to local WiFi
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ip-addresses" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        IP addresses
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#web-interface" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Web interface
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#appendix-weebly-wpc-board-modifications" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Appendix: Weebly WPC board modifications
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Appendix: Weebly WPC board modifications">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#parts-needed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Parts needed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#step-1-locate-u10-on-the-stock-board" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Step 1: Locate U10 on the stock board
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#step-2-make-the-modification" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Step 2: Make the modification
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#step-3-install-vector-and-attach-the-clip" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Step 3: Install Vector and attach the clip
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#appendix-pinsound-rocket-cpu-board-modification" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Appendix: PinSound Rocket CPU board modification
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Appendix: PinSound Rocket CPU board modification">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#step-1-add-the-wire-loop" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Step 1: Add the wire loop
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#step-2-install-vector-and-attach-the-clip" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Step 2: Install Vector and attach the clip
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem;">
+  <h1 style="margin: 0;">WPC Vector Installation and Use Manual</h1>
+  <button onclick="window.print()" style="white-space: nowrap;">
+    <span aria-hidden="true">🖨️</span> Print This Guide
+  </button>
+</div>
+
+<p>How the Vector board installs, what the LEDs mean, and how to bring a classic Williams/Bally WPC machine online.</p>
+<h2 id="which-board-do-you-have">Which board do you have?</h2>
+<p>There are two versions of the WPC Vector board. Both run the same software and are fully supported, and this manual covers both.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">Original board (single-color LEDs)</th>
+<th style="text-align: center;">Newer board (color Status LED)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><img alt="Original Warped Pinball WPC Vector board" src="../../../img/wpc/manual/WPC_Board_Controls.png" /></td>
+<td style="text-align: center;"><img alt="Newer Warped Pinball WPC Vector board with color Status LED" src="../../../img/wpc/manual/WPC_new_board_controls.png" /></td>
+</tr>
+</tbody>
+</table>
+<p>See <a href="#indicators-and-controls">Indicators and controls</a> for the LED codes on each board.</p>
+<h2 id="table-of-contents">Table of contents</h2>
+<ul>
+<li><a href="#which-board-do-you-have">Which board do you have?</a></li>
+<li><a href="#how-it-works">How it works</a></li>
+<li><a href="#indicators-and-controls">Indicators and controls</a></li>
+<li><a href="#led-codes">LED codes</a></li>
+<li><a href="#disclaimer">Disclaimer</a></li>
+<li><a href="#hardware-installation">Hardware installation</a></li>
+<li><a href="#connecting-to-local-wifi">Connecting to local WiFi</a></li>
+<li><a href="#ip-addresses">IP addresses</a></li>
+<li><a href="#web-interface-and-spotting-trouble">Web interface and spotting trouble</a></li>
+<li><a href="#appendix-weebly-wpc-board-modifications">Appendix: Weebly WPC board modifications</a></li>
+<li><a href="#appendix-pinsound-rocket-cpu-board-modification">Appendix: PinSound Rocket CPU board modification</a></li>
+</ul>
+<h2 id="how-it-works">How it works</h2>
+<p>Vector sits between the processor chip and the game’s main board so it can act like the RAM chip where settings are stored. Gameplay continues unchanged. the same ROM runs on the same processor. Vector stores RAM values in on-board permanent memory. On original Williams/Bally CPU boards and Rotten Dog replacement boards, installation requires no permanent modification or soldering. Some other replacement CPU boards (Weebly WPC, PinSound Rocket CPU) need a small soldered modification first. See the appendices.</p>
+<h2 id="indicators-and-controls">Indicators and controls</h2>
+<p>The two boards differ only in how they show status. The original board has a single-color Status LED and a separate WiFi Status LED that blink slow or fast, and the newer board has one color-changing Status LED that blinks color codes.</p>
+<h3 id="original-board-single-color-leds">Original board (single-color LEDs)</h3>
+<table>
+<thead>
+<tr>
+<th><img alt="Williams/Bally WPC install photo" src="../../../img/wpc/manual/WPC_Board_Controls.png" /></th>
+<th>WiFi Status LED <br>-Fast blink: AP Mode <br>-Slow Blink: Joining WiFi<br>-Solid ON: WiFi joined<br><br>WiFi Configure Button: Hold during power up and release when LED flashes for AP setup mode<br><br>Status LED<br>-fast blink: installation fault</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<h3 id="newer-board-color-status-led">Newer board (color Status LED)</h3>
+<table>
+<thead>
+<tr>
+<th><img alt="Newer WPC Vector board with the color Status LED" src="../../../img/wpc/manual/WPC_new_board_controls.png" /></th>
+<th><strong>Status LED:</strong><br><span style="white-space:nowrap"><svg width="18" height="18" viewBox="0 0 18 18" style="vertical-align:middle"><g stroke="#f5d90a" stroke-width="1.6" stroke-linecap="round"><line x1="13.5" y1="9.0" x2="17.0" y2="9.0"/><line x1="9.0" y1="13.5" x2="9.0" y2="17.0"/><line x1="4.5" y1="9.0" x2="1.0" y2="9.0"/><line x1="9.0" y1="4.5" x2="9.0" y2="1.0"/></g><circle cx="9" cy="9" r="3.2" fill="#f5d90a"/></svg><svg width="18" height="18" viewBox="0 0 18 18" style="vertical-align:middle"><g stroke="#f5d90a" stroke-width="1.6" stroke-linecap="round"><line x1="13.5" y1="9.0" x2="17.0" y2="9.0"/><line x1="12.2" y1="12.2" x2="14.7" y2="14.7"/><line x1="9.0" y1="13.5" x2="9.0" y2="17.0"/><line x1="5.8" y1="12.2" x2="3.3" y2="14.7"/><line x1="4.5" y1="9.0" x2="1.0" y2="9.0"/><line x1="5.8" y1="5.8" x2="3.3" y2="3.3"/><line x1="9.0" y1="4.5" x2="9.0" y2="1.0"/><line x1="12.2" y1="5.8" x2="14.7" y2="3.3"/></g><circle cx="9" cy="9" r="3.2" fill="#f5d90a"/></svg> &nbsp;Trying to join WiFi</span><br><span style="white-space:nowrap"><svg width="18" height="18" viewBox="0 0 18 18" style="vertical-align:middle"><g stroke="#2fae4a" stroke-width="1.6" stroke-linecap="round"><line x1="13.5" y1="9.0" x2="17.0" y2="9.0"/><line x1="9.0" y1="13.5" x2="9.0" y2="17.0"/><line x1="4.5" y1="9.0" x2="1.0" y2="9.0"/><line x1="9.0" y1="4.5" x2="9.0" y2="1.0"/></g><circle cx="9" cy="9" r="3.2" fill="#2fae4a"/></svg><svg width="18" height="18" viewBox="0 0 18 18" style="vertical-align:middle"><g stroke="#2fae4a" stroke-width="1.6" stroke-linecap="round"><line x1="13.5" y1="9.0" x2="17.0" y2="9.0"/><line x1="12.2" y1="12.2" x2="14.7" y2="14.7"/><line x1="9.0" y1="13.5" x2="9.0" y2="17.0"/><line x1="5.8" y1="12.2" x2="3.3" y2="14.7"/><line x1="4.5" y1="9.0" x2="1.0" y2="9.0"/><line x1="5.8" y1="5.8" x2="3.3" y2="3.3"/><line x1="9.0" y1="4.5" x2="9.0" y2="1.0"/><line x1="12.2" y1="5.8" x2="14.7" y2="3.3"/></g><circle cx="9" cy="9" r="3.2" fill="#2fae4a"/></svg> &nbsp;WiFi joined, all OK</span><br><span style="white-space:nowrap"><svg width="18" height="18" viewBox="0 0 18 18" style="vertical-align:middle"><g stroke="#6a2c91" stroke-width="1.6" stroke-linecap="round"><line x1="13.5" y1="9.0" x2="17.0" y2="9.0"/><line x1="9.0" y1="13.5" x2="9.0" y2="17.0"/><line x1="4.5" y1="9.0" x2="1.0" y2="9.0"/><line x1="9.0" y1="4.5" x2="9.0" y2="1.0"/></g><circle cx="9" cy="9" r="3.2" fill="#6a2c91"/></svg><svg width="18" height="18" viewBox="0 0 18 18" style="vertical-align:middle"><g stroke="#6a2c91" stroke-width="1.6" stroke-linecap="round"><line x1="13.5" y1="9.0" x2="17.0" y2="9.0"/><line x1="12.2" y1="12.2" x2="14.7" y2="14.7"/><line x1="9.0" y1="13.5" x2="9.0" y2="17.0"/><line x1="5.8" y1="12.2" x2="3.3" y2="14.7"/><line x1="4.5" y1="9.0" x2="1.0" y2="9.0"/><line x1="5.8" y1="5.8" x2="3.3" y2="3.3"/><line x1="9.0" y1="4.5" x2="9.0" y2="1.0"/><line x1="12.2" y1="5.8" x2="14.7" y2="3.3"/></g><circle cx="9" cy="9" r="3.2" fill="#6a2c91"/></svg> &nbsp;AP mode: join with your phone</span><br><br><span style="white-space:nowrap"><svg width="18" height="18" viewBox="0 0 18 18" style="vertical-align:middle"><circle cx="9" cy="9" r="6.5" fill="#d7262b" stroke="#00000033" stroke-width="1"/></svg><svg width="18" height="18" viewBox="0 0 18 18" style="vertical-align:middle"><circle cx="9" cy="9" r="6.5" fill="#f5d90a" stroke="#00000033" stroke-width="1"/></svg> &nbsp;Hardware installation issue</span><br><span style="white-space:nowrap"><svg width="18" height="18" viewBox="0 0 18 18" style="vertical-align:middle"><circle cx="9" cy="9" r="6.5" fill="#283a8f" stroke="#00000033" stroke-width="1"/></svg><svg width="18" height="18" viewBox="0 0 18 18" style="vertical-align:middle"><circle cx="9" cy="9" r="6.5" fill="#f5d90a" stroke="#00000033" stroke-width="1"/></svg> &nbsp;WiFi password wrong</span><br><span style="white-space:nowrap"><svg width="18" height="18" viewBox="0 0 18 18" style="vertical-align:middle"><circle cx="9" cy="9" r="6.5" fill="#283a8f" stroke="#00000033" stroke-width="1"/></svg><svg width="18" height="18" viewBox="0 0 18 18" style="vertical-align:middle"><circle cx="9" cy="9" r="6.5" fill="#6a2c91" stroke="#00000033" stroke-width="1"/></svg> &nbsp;WiFi network not found</span><br><br><strong>WiFi Configure Button:</strong> Hold during power up and release when LED flashes for AP mode</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>The full list of color codes is in <a href="#led-codes">LED codes</a> below.</p>
+<h2 id="led-codes">LED codes</h2>
+<p>These codes apply to the <strong>newer board</strong> with the color Status LED. (The original board uses the slow/fast blink patterns shown in <a href="#original-board-single-color-leds">Original board</a>.) Each fault code consists of two color blinks separated by a brief pause.</p>
+<h3 id="normal-operation">Normal Operation</h3>
+<table>
+<thead>
+<tr>
+<th>LED Pattern</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Yellow-Yellow (dim)</td>
+<td>Trying to join WiFi at startup</td>
+</tr>
+<tr>
+<td>Green-Green (dim)</td>
+<td>WiFi connected, all systems OK</td>
+</tr>
+<tr>
+<td>Purple-Purple (dim)</td>
+<td>AP mode - join with your phone</td>
+</tr>
+</tbody>
+</table>
+<h3 id="hardware-faults-first-blink-red">Hardware Faults (First blink: RED)</h3>
+<table>
+<thead>
+<tr>
+<th>LED Pattern</th>
+<th>Code</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Red-Yellow</td>
+<td>HDWR01</td>
+<td>Early Bus Activity</td>
+</tr>
+<tr>
+<td>Red-White</td>
+<td>HDWR02</td>
+<td>No Bus Activity</td>
+</tr>
+<tr>
+<td>Red-Purple</td>
+<td>HDWR00</td>
+<td>Unknown Hardware Error</td>
+</tr>
+</tbody>
+</table>
+<h3 id="wifi-faults-first-blink-blue">WiFi Faults (First blink: BLUE)</h3>
+<table>
+<thead>
+<tr>
+<th>LED Pattern</th>
+<th>Code</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Blue-Yellow</td>
+<td>WIFI01</td>
+<td>Invalid WiFi Credentials (wrong password)</td>
+</tr>
+<tr>
+<td>Blue-Purple</td>
+<td>WIFI02</td>
+<td>No WiFi Signal (network not found)</td>
+</tr>
+<tr>
+<td>Blue-Red</td>
+<td>WIFI00</td>
+<td>Unknown WiFi Error</td>
+</tr>
+</tbody>
+</table>
+<h3 id="configuration-faults-first-blink-white">Configuration Faults (First blink: WHITE)</h3>
+<table>
+<thead>
+<tr>
+<th>LED Pattern</th>
+<th>Code</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>White-Yellow</td>
+<td>CONF01</td>
+<td>Invalid Configuration</td>
+</tr>
+<tr>
+<td>White-Purple</td>
+<td>CONF00</td>
+<td>Unknown Configuration Error</td>
+</tr>
+</tbody>
+</table>
+<h3 id="software-faults-first-blink-yellow">Software Faults (First blink: YELLOW)</h3>
+<table>
+<thead>
+<tr>
+<th>LED Pattern</th>
+<th>Code</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Yellow-Red</td>
+<td>SFTW01</td>
+<td>Drop Through</td>
+</tr>
+<tr>
+<td>Yellow-White</td>
+<td>SFTW02</td>
+<td>Async loop interrupted</td>
+</tr>
+<tr>
+<td>Yellow-Purple</td>
+<td>SFTW00</td>
+<td>Unknown Software Error</td>
+</tr>
+</tbody>
+</table>
+<h3 id="other">Other</h3>
+<table>
+<thead>
+<tr>
+<th>LED Pattern</th>
+<th>Code</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>White-White</td>
+<td>DUNO00</td>
+<td>Unknown Error</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Note:</strong> Multiple faults will be displayed in sequence with a pause (black) between each fault code.</p>
+<h2 id="disclaimer">Disclaimer</h2>
+<p>Removing classic game chips carries risk. Work with the game powered off but still grounded, discharge static before touching electronics, and double-check that sockets and ICs are fully seated. Incorrect fuse sizes or partially seated components can damage the machine. Warped Pinball provides email support but cannot be liable for damage.</p>
+<h2 id="supported-games">Supported Games</h2>
+<table>
+<thead>
+<tr>
+<th>Installation picture</th>
+<th>WPC version</th>
+<th>Titles</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><img alt="Williams/Bally WPC install photo" src="../../../img/wpc/manual/WPC_installed.jpg" /></td>
+<td>Williams/Bally WPC</td>
+<td>Black Rose<br>Bram Stoker's Dracula<br>Creature from the Black Lagoon<br>Demolition Man<br>Doctor Who<br>Fish Tales<br>Funhouse<br>Gilligan's Island<br>Harley-Davidson<br>Hurricane<br>Indiana Jones<br>Judge Dredd<br>Machine: Bride of Pinbot<br>Party Zone<br>Popeye Saves the Earth<br>Star Trek: TNG<br>Terminator 2<br>The Addams Family I/II<br>The Getaway: High Speed II<br>Twilight Zone<br>White Water</td>
+</tr>
+<tr>
+<td><img alt="Williams/Bally WPC S install photo" src="../../../img/wpc/manual/WPC_S_installed.jpg" /></td>
+<td>Williams/Bally WPC-S</td>
+<td>Corvette<br>Dirty Harry<br>Indianapolis 500<br>JackBot<br>Johnny Mnemonic<br>No Fear: Dangerous Sports<br>Red and Ted's Road Show<br>The Flintstones<br>The Shadow<br>Theatre of Magic<br>WHO Dunnit<br>World Cup Soccer</td>
+</tr>
+<tr>
+<td><img alt="Williams/Bally WPC 95 install photo" src="../../../img/wpc/manual/WPC_95_installed.jpg" /></td>
+<td>Midway/Williams WPC-95</td>
+<td>Attack from Mars<br>Cactus Canyon<br>Cirqus Voltaire<br>Congo<br>Junk Yard<br>Medieval Madness<br>Monster Bash<br>NBA Fastbreak<br>No Good Gofers<br>Safe Cracker<br>Scared Stiff<br>Tales of the Arabian Nights<br>The Champion Pub</td>
+</tr>
+<tr>
+<td><img alt="Williams/Bally WPC-89 RD install photo" src="../../../img/wpc/manual/WPC_RD_installed.jpg" /></td>
+<td>WPC-89</td>
+<td>Rotten Dog<br>aftermarket<br>Board<br>Installation</td>
+</tr>
+<tr>
+<td><img alt="Midway/Williams WPC-95 RD install photo" src="../../../img/wpc/manual/WPC_95_RD_installed.jpg" /></td>
+<td>WPC-95</td>
+<td>Rotten Dog<br>aftermarket<br>Board<br>Installation</td>
+</tr>
+</tbody>
+</table>
+<h2 id="hardware-installation">Hardware installation</h2>
+<ol>
+<li>Carefully remove the processor (<code>MC6809</code>) and place it into the socket on the Vector board according to pin #1 designation. Verify pins are straight and fully seated. Chip locations are identified in these pictures (depending on your game model) <br><br></li>
+</ol>
+<p><img alt="Williams/Bally WPC chip location" src="../../../img/wpc/manual/WPC_chip_location.png" /></p>
+<p><img alt="Williams/Bally WPC S chip location" src="../../../img/wpc/manual/WPC_S_chip_location.png" /></p>
+<p><img alt="Williams/Bally WPC 95 chip location" src="../../../img/wpc/manual/WPC_95_chip_location.png" /></p>
+<p>Throughout the installation pay attention to pin #1 alignment:</p>
+<p><img alt="Pin one Photo" src="../../../img/wpc/manual/pin_one.png" /></p>
+<ol>
+<li>To improve mounting and connection reliability, insert the pin-strip headers into each side of the main-board processor socket. Press 3–4 pins at a time until fully seated.</li>
+</ol>
+<p><img alt="Pin strip Photo" src="../../../img/wpc/manual/pin_strip.jpg" /></p>
+<ol>
+<li>Place the 40 pin socket into the pin strip headers (on some kit this header is already attached to the circuit board, you can skip this step)</li>
+</ol>
+<p><img alt="socket Photo" src="../../../img/wpc/manual/socket.jpg" /></p>
+<ol>
+<li>(Optional) Attach the adhesive standoff to the Vector board with the included plastic screw so it can adhere to a neighboring chip. <br></li>
+</ol>
+<p><img alt="Pin standoff Photo" src="../../../img/wpc/manual/standoff.png" /></p>
+<ol>
+<li>
+<p>Insert the Vector board into the socket on the main board. Align all pins, press, and confirm each corner is seated. Pay attention to pin #1 alignment throughout this installation.</p>
+</li>
+<li>
+<p><a id="reset-clip"></a>Clip the white reset wire to the point shown below for your board. This synchronizes Vector's reset with the game's reset on power-up. If the clip is loose or on the wrong point, Vector reports <code>HDWR01: Early Bus Activity</code>.</p>
+</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">WPC Clip Location</th>
+<th style="text-align: center;">WPC-S Clip Location</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><img alt="WPC Clip" src="../../../img/wpc/manual/WPC_clip.jpg" /><br>WPC</td>
+<td style="text-align: center;"><img alt="WPC-S Clip" src="../../../img/wpc/manual/WPC_S_clip.jpg" /><br>WPC-S</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">WPC-95 Clip Location</th>
+<th style="text-align: center;">Rotten Dog WPC-89 Clip Location</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><img alt="WPC-95 Clip" src="../../../img/wpc/manual/WPC_95_clip.jpg" /><br>WPC-95</td>
+<td style="text-align: center;"><img alt="Rotten Dog WPC-89 Clip" src="../../../img/wpc/manual/WPC_RD_clip.jpg" /><br>Rotten Dog WPC-89</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">Rotten Dog WPC-95 Clip Location</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><img alt="Rotten Dog WPC-95 Clip" src="../../../img/wpc/manual/WPC_95_RD_clip.jpg" /><br>Rotten Dog WPC-95</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">Victor's WPC Board Clip Location</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><img alt="Victor's WPC Board Clip" src="../../../img/wpc/manual/WPC_Victor_clip.png" /><br>Victor's WPC Board</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Weebly WPC and PinSound Rocket CPU boards:</strong> These replacement boards need a modification before the reset clip can be attached. See <a href="#appendix-weebly-wpc-board-modifications">Appendix: Weebly WPC board modifications</a> and <a href="#appendix-pinsound-rocket-cpu-board-modification">Appendix: PinSound Rocket CPU board modification</a>.</p>
+<p>After connection the game operates normally while the Vector board provides NVRAM service. Configure WiFi to access advanced scoring, tournament, and other features.</p>
+<h2 id="connecting-to-local-wifi">Connecting to local WiFi</h2>
+<ol>
+<li>Power up the pinball machine; the WiFi status LED should blink fast.</li>
+<li>On a phone or computer, open WiFi settings and join the <strong>Warped Pinball</strong> network. A no-internet warning is expected.</li>
+</ol>
+<p><img alt="Pin setup screen" src="../../../img/wpc/manual/WPC-Installation-manual_select_AP.png" /></p>
+<ol>
+<li>When prompted, tap <strong>Sign In</strong> or open a browser to reach the configuration screen.</li>
+</ol>
+<p><img alt="Pin sign in screen" src="../../../img/wpc/manual/WPC-Installation-manual_sign_in_button.png" /></p>
+<ol>
+<li>On the configuration screen:</li>
+<li>Select your local WiFi <strong>SSID</strong> and enter the password (case sensitive).</li>
+<li>Choose your <strong>game</strong> from the dropdown (use <code>GenericWPC</code> if not listed; incorrect selection can cause erratic behavior).</li>
+<li>Optionally set an <strong>Admin Password</strong> to protect actions like erasing scores and leaderboards.</li>
+<li>If Vector previously joined a network, the assigned IP address is shown at the bottom.</li>
+</ol>
+<p><img alt="Pin setup screen" src="../../../img/wpc/manual/WPC-Installation-manual_AP_setup_screen.png" /></p>
+<ol>
+<li>Click <strong>Save</strong>. The WiFi status LED will stop blinking. Power-cycle the game to apply settings. On the next boot:</li>
+<li>Slow blinking indicates the unit is locating the network.</li>
+<li>Solid LED confirms a successful connection.</li>
+<li>Slow blinking for several minutes means the join failed—power down, hold the WiFi setup button while powering up, release when the LED blinks fast, and repeat pairing.</li>
+</ol>
+<p><strong>Pro Tip:</strong> To re-enter configuration mode later, hold the WiFi config button during power-up until the LED blinks rapidly.</p>
+<h2 id="ip-addresses">IP addresses</h2>
+<p>Each machine receives an IP address from your router (for example <code>192.168.1.79</code>). Access Vector by entering the IP in a browser and save it as a bookmark. Router DHCP assignments can change; the Vector board periodically displays the current IP on the machine display. To keep the same address, log into your router, locate the device, and mark the entry as <strong>static</strong>.</p>
+<p><img alt="Pin DMD Photo" src="../../../img/wpc/manual/WPC-Installation-manual_IP_on_DMD.png" /></p>
+<p>Have a color Pin2DMD?   Use the buttons on the back of the display to set it to <strong>Williams/Bally Mode</strong>.</p>
+<h2 id="web-interface">Web interface</h2>
+<ul>
+<li><strong>Game name</strong> is shown in the upper left. If it is not correct, check your AP mode configuration.</li>
+<li><strong>Navigation</strong> is in the upper right.</li>
+<li>Note the 20 position leaderboard — it will fill up as you play new games.</li>
+</ul>
+<p><img alt="Pin main web page" src="../../../img/wpc/manual/WPC-Installation-manual_vector_screen_main.png" /></p>
+<ul>
+<li>A game in play is shown on the same screen (see below).</li>
+<li>Note the ball in play and scores update as you play.</li>
+<li>Something not looking correct? Check your ROM version. On game bootup the ROM version is generally displayed on the screen — make sure you pick that ROM version when configuring your Warped Pinball board in AP mode. If you have a ROM that isn't supported, please contact us, we add ROMs regularly.</li>
+</ul>
+<p><img alt="Pin game in play web page" src="../../../img/wpc/manual/WPC-Installation-manual_vector_screen_game_in_play.png" /></p>
+<ul>
+<li>Click on <strong>Players</strong> to see and edit the active players list.</li>
+<li>All players get individual best boards.</li>
+<li>Initials are entered on the left and full name on the right.</li>
+</ul>
+<p><img alt="Pin players web page" src="../../../img/wpc/manual/WPC-Installation-manual_vector_screen_players.png" /></p>
+<ul>
+<li>The top of the admin page shows several setup options.</li>
+<li><strong>Tournament mode</strong> just saves all scores to the tournament list (and not your normal leaderboard).</li>
+<li><strong>Score claim: on machine</strong> will cause all players to enter initials to claim their scores after playing (this also records to the individual best boards).</li>
+<li>If you don't want to enter initials every play, you can try <strong>Score claim: web interface</strong> — here you claim your score on a web browser after you play.</li>
+<li>This game has <strong>Midnight Madness mode</strong> (not all do).</li>
+<li>Then a section of <strong>adjustment profiles</strong> — use the normal coin door buttons to set up a profile, then enter a name and click capture here to save those settings. You can save and restore up to four.</li>
+<li>Normally the display will show the IP address in attract mode; you can turn this off here.</li>
+</ul>
+<p><img alt="Pin admin top web page" src="../../../img/wpc/manual/WPC-Installation-manual_vector_screen_admin_top.png" /></p>
+<p><strong>Example of score claim on front page (note the section at the bottom of the screen)</strong></p>
+<p><img alt="Example of score claim on front page" src="../../../img/wpc/manual/WPC-Installation-manual_vector_screen_score_claim.png" /></p>
+<ul>
+<li><strong>Software update process:</strong> just check the Yellow button — it will let you know when there is a software update available.</li>
+<li>The button will also show if the update server was unreachable — if so, just look again later.</li>
+<li><strong>Upload Developer Build</strong> is used for test versions when directed by Warped Pinball staff.</li>
+<li>The remaining button controls are self-explanatory.</li>
+</ul>
+<p><img alt="Pin admin bottom web page" src="../../../img/wpc/manual/WPC-Installation-manual_vector_screen_admin_bottom.png" /></p>
+<ul>
+<li>Use the WiFi status to determine if you have a strong connection.</li>
+<li>Switch diagnostics are shown in the grid of colors at the end of the admin page.</li>
+</ul>
+<p><img alt="Pin admin end web page" src="../../../img/wpc/manual/WPC-Installation-manual_vector_screen_admin_end.png" /></p>
+<p><strong>A note about the software update process:</strong> The Yellow button is the preferred method and takes about 2 minutes to complete. The game will automatically reboot at the end of the process. Check the bottom of any page for the currently installed software version (note that each type of game — WPC, System 11, Data East, EM, etc. — has its own version numbers). In case of trouble (unusual), there is an available program to reload the software via USB cable from a computer. See the <a href="https://github.com/warped-pinball/trench-coat/blob/main/Trench-Coat-Install-Guide.md">instructions here</a>.</p>
+<p>Watch the <a href="https://youtu.be/eGVe5E9X-2I">features video</a> and send ideas via <a href="https://WarpedPinball.com">WarpedPinball.com</a>.</p>
+<p><br><br><br></p>
+<hr />
+<h2 id="appendix-weebly-wpc-board-modifications">Appendix: Weebly WPC board modifications</h2>
+<p>WPC-89 replacement CPU boards from Pinball Electronics (nvram.Weebly) need a small modification before Vector will work. The board's reset supervisor (<code>U10</code>) has to be replaced, a resistor added, and a wire loop added so Vector's reset clip has something to attach to.</p>
+<p>Soldering surface-mount parts carries risk. If you aren't comfortable with SMD rework, have a qualified technician do it. Warped Pinball cannot be liable for damage to your board or game.</p>
+<p><strong>Free parts kit or free rework:</strong> Contact Warped Pinball through <a href="https://WarpedPinball.com">WarpedPinball.com</a> to receive a free parts kit, or send your board in to be reworked in the Warped Pinball lab at no charge.</p>
+<h3 id="parts-needed">Parts needed</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">Qty</th>
+<th>Part</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">1</td>
+<td><code>TLV803EA43DBZR</code></td>
+<td>Reset supervisor (SOT-23). Replaces the original <code>U10</code> (<code>CN809M</code>).</td>
+</tr>
+<tr>
+<td style="text-align: center;">1</td>
+<td>7.5k ohm resistor</td>
+<td>Added next to <code>U10</code>, as shown below.</td>
+</tr>
+<tr>
+<td style="text-align: center;">1</td>
+<td>Short piece of bare wire</td>
+<td>Forms the loop that Vector's reset clip attaches to.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="step-1-locate-u10-on-the-stock-board">Step 1: Locate U10 on the stock board</h3>
+<p><code>U10</code> (<code>CN809M</code>) is just right of the large Williams ASIC, above the <code>POR</code> label and next to <code>B9</code>, <code>B10</code> and <code>R101</code>.</p>
+<p><img alt="Weebly WPC board, stock U10 location" src="../../../img/wpc/manual/weebly_wpc.jpg" /></p>
+<h3 id="step-2-make-the-modification">Step 2: Make the modification</h3>
+<ol>
+<li>Remove <code>U10</code> (<code>CN809M</code>) and solder a <code>TLV803EA43DBZR</code> in its place.</li>
+<li>Add the 7.5k ohm resistor in the position shown.</li>
+<li>Solder a small wire loop for the reset clip, leaving room for the clip to grab it (see the clip location in Step 3).</li>
+</ol>
+<p><img alt="Weebly WPC board after modification" src="../../../img/wpc/manual/weebly_wpc_mod.jpg" /></p>
+<p>Close-up of the wire loop, soldered into the via just above <code>U10</code> and below <code>B10</code>:</p>
+<p><img alt="Close-up of the wire loop soldered into the via above U10 on a Weebly WPC board" src="../../../img/wpc/manual/weebly_wpc_loop_closeup.png" /></p>
+<h3 id="step-3-install-vector-and-attach-the-clip">Step 3: Install Vector and attach the clip</h3>
+<p>Install Vector as described in <a href="#hardware-installation">Hardware installation</a>, then attach the white reset clip to the new wire loop. The loop sits just under the edge of the Vector board. If the clip is loose or missing, Vector reports <code>HDWR01: Early Bus Activity</code>.</p>
+<p><img alt="Vector installed on a modified Weebly WPC board" src="../../../img/wpc/manual/weebly_wpc_installed.jpg" /></p>
+<hr />
+<h2 id="appendix-pinsound-rocket-cpu-board-modification">Appendix: PinSound Rocket CPU board modification</h2>
+<p>The PinSound Rocket CPU (a WPC-89 / WPC-95 replacement CPU board) needs one small modification before Vector will work. The board has no place for Vector's white reset clip to attach, so a wire loop has to be soldered onto a resistor point just below the Williams ASIC.</p>
+<p>Soldering on a CPU board carries risk. If you aren't comfortable with fine-pitch soldering, have a qualified technician do it. Warped Pinball cannot be liable for damage to your board or game.</p>
+<p><strong>Free rework:</strong> Warped Pinball will do this modification for free. Contact Warped Pinball through <a href="https://WarpedPinball.com">WarpedPinball.com</a> to arrange sending your board in.</p>
+<h3 id="step-1-add-the-wire-loop">Step 1: Add the wire loop</h3>
+<p>Solder a short loop of bare wire and secure to board with glue, run a small guage wire to resistor as shown just below the ASIC. The wire should prevent the clip from pulling on the surface mount resistor pad. Leave enough room under the loop for the reset clip to grab it.</p>
+<p><img alt="PinSound Rocket CPU board with the wire loop added below the ASIC" src="../../../img/wpc/manual/rocket_cpu_mod.png" /></p>
+<h3 id="step-2-install-vector-and-attach-the-clip">Step 2: Install Vector and attach the clip</h3>
+<p>Install Vector as described in <a href="#hardware-installation">Hardware installation</a>, then attach the white reset clip to the new wire loop. If the clip is loose or missing, Vector reports <code>HDWR01: Early Bus Activity</code>.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": [], "search": "../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
