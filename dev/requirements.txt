@@ -12,3 +12,6 @@ htmlmin2==0.1.13
 beautifulsoup4==4.15.0
 cryptography==50.0.0
 pre-commit==4.6.2
+# Lays the build out in a littlefs image like the board's, to count the flash
+# blocks it really takes (dev/ci/size_report.py).
+littlefs-python==0.19.2

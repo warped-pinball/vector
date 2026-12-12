@@ -1751,6 +1751,60 @@ def drain_port(port, seconds=DRAIN_SECONDS):
 
 
 # --------------------------------------------------------------------------
+# RAM and flash in use
+# --------------------------------------------------------------------------
+
+# Run at the REPL of a board whose app has just been stopped: its modules and
+# their state are still on the heap, so after a collect this is what the
+# firmware holds on to once it is up. mem_info's last line carries the largest
+# free run of heap blocks (16 bytes each).
+RESOURCE_SNIPPET = """
+import gc, os, sys, micropython
+gc.collect()
+_v = os.statvfs('/')
+print('R', 'machine', sys.implementation._machine)
+print('R', 'numbers', gc.mem_alloc(), gc.mem_free(), _v[0], _v[2], _v[3])
+micropython.mem_info()
+"""
+
+PICO_BY_MACHINE = {"Raspberry Pi Pico W with RP2040": "1w", "Raspberry Pi Pico 2 W with RP2350": "2w"}
+
+
+def parse_resources(output):
+    """What RESOURCE_SNIPPET printed, as a dict, or None when it is not all there."""
+    machine = re.search(r"^R machine (.+?)\s*$", output, re.M)
+    numbers = re.search(r"^R numbers (\d+) (\d+) (\d+) (\d+) (\d+)\s*$", output, re.M)
+    largest = re.search(r"max free sz: (\d+)", output)
+    if not (machine and numbers and largest):
+        return None
+    mem_alloc, mem_free, block_size, blocks, free_blocks = (int(n) for n in numbers.groups())
+    return {
+        "machine": machine.group(1),
+        "pico": PICO_BY_MACHINE.get(machine.group(1)),
+        "mem_alloc": mem_alloc,
+        "mem_free": mem_free,
+        "max_free": int(largest.group(1)) * 16,
+        "flash_block_size": block_size,
+        "flash_blocks": blocks,
+        "flash_free_blocks": free_blocks,
+    }
+
+
+def measure_resources(connection):
+    """Stop the board's app and read its RAM and flash use off the REPL.
+
+    The app stays stopped: the board is at the REPL afterwards, which is where
+    the next stage's inventory puts it anyway. Not reset here, because a
+    reset on top of a boot is what wedges a board (wait_out_post_flash_boot).
+    """
+    output = Repl(connection).enter().exec(RESOURCE_SNIPPET, timeout=30)
+    measured = parse_resources(output)
+    if measured is None:
+        raise CheckFailure(f"the board did not report its RAM and flash use (said {output.strip()[-300:]!r})")
+    return measured
+
+
+# --------------------------------------------------------------------------
 # what every stage does before its own work
 # --------------------------------------------------------------------------
 

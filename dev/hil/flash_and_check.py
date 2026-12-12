@@ -378,6 +378,7 @@ def main():
     parser.add_argument("--target", action="append", help="only flash and check boards for this target (repeatable); default: the run's plan, else every board")
     parser.add_argument("--skip-http", action="store_true", help="USB checks only; do not exercise the network stack")
     parser.add_argument("--skip-flash", action="store_true", help="health-check what is already on the boards")
+    parser.add_argument("--resources", metavar="FILE", help="after the health check, stop each board's app, read its RAM and flash use and write them to FILE (dev/ci/size_report.py reports them)")
     parser.add_argument("--inventory-only", action="store_true", help="print each board's chip id and stop - use this to build VECTOR_HIL_BOARD_MAP")
     parser.add_argument("--identify", action="store_true", help="blink each board in turn so you can tell which physical board is which")
     args = parser.parse_args()
@@ -458,6 +459,18 @@ def main():
                 health_check_http(b)
                 check_radio_restart(b)
                 log("    HTTP API OK")
+
+            if args.resources:
+                # Last, because it stops the board's app. A number that cannot
+                # be read is a gap in the report, not a failed board.
+                try:
+                    b["resources"] = bench.measure_resources(connection)
+                    r = b["resources"]
+                    log(
+                        f"    RAM in use {r['mem_alloc']} of {r['mem_alloc'] + r['mem_free']} bytes, largest free block {r['max_free']}, flash {r['flash_blocks'] - r['flash_free_blocks']} of {r['flash_blocks']} blocks"
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    log(f"::warning::could not measure RAM and flash on {b['port']} ({b['target']}): {exc}")
         except Exception as exc:
             log(f"::error::{exc if isinstance(exc, CheckFailure) else f'unexpected error: {exc}'}")
             _dump_boot_log(b)
@@ -472,6 +485,12 @@ def main():
             endgroup()
 
     errors = each_board_at_once([b for b in boards if not b.get("skip")], health_check)
+
+    if args.resources:
+        commit = os.environ.get("HIL_COMMIT") or os.environ.get("GITHUB_SHA", "")
+        measured = {b["target"]: {**b["resources"], "commit": commit} for b in boards if b.get("resources")}
+        Path(args.resources).write_text(json.dumps(measured, indent=1))
+        log(f"wrote RAM and flash use of {len(measured)} board(s) to {args.resources}")
     for b in boards:
         if b["port"] in errors:
             failures.append(f"{b['port']} ({b['target']}): {errors[b['port']]}")
