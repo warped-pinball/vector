@@ -1760,11 +1760,10 @@ def drain_port(port, seconds=DRAIN_SECONDS):
 # free run of heap blocks (16 bytes each).
 RESOURCE_SNIPPET = """
 import gc, os, sys, micropython
-_s = micropython.stack_use()
 gc.collect()
 _v = os.statvfs('/')
 print('R', 'machine', sys.implementation._machine)
-print('R', 'numbers', gc.mem_alloc(), gc.mem_free(), _s, _v[0], _v[2], _v[3])
+print('R', 'numbers', gc.mem_alloc(), gc.mem_free(), _v[0], _v[2], _v[3])
 micropython.mem_info()
 """
 
@@ -1774,18 +1773,17 @@ PICO_BY_MACHINE = {"Raspberry Pi Pico W with RP2040": "1w", "Raspberry Pi Pico 2
 def parse_resources(output):
     """What RESOURCE_SNIPPET printed, as a dict, or None when it is not all there."""
     machine = re.search(r"^R machine (.+?)\s*$", output, re.M)
-    numbers = re.search(r"^R numbers (\d+) (\d+) (\d+) (\d+) (\d+) (\d+)\s*$", output, re.M)
+    numbers = re.search(r"^R numbers (\d+) (\d+) (\d+) (\d+) (\d+)\s*$", output, re.M)
     largest = re.search(r"max free sz: (\d+)", output)
     if not (machine and numbers and largest):
         return None
-    mem_alloc, mem_free, stack_use, block_size, blocks, free_blocks = (int(n) for n in numbers.groups())
+    mem_alloc, mem_free, block_size, blocks, free_blocks = (int(n) for n in numbers.groups())
     return {
         "machine": machine.group(1),
         "pico": PICO_BY_MACHINE.get(machine.group(1)),
         "mem_alloc": mem_alloc,
         "mem_free": mem_free,
         "max_free": int(largest.group(1)) * 16,
-        "stack_use": stack_use,
         "flash_block_size": block_size,
         "flash_blocks": blocks,
         "flash_free_blocks": free_blocks,

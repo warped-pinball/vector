@@ -34,7 +34,8 @@ def test_small_files_take_no_block_and_others_round_up():
 def test_installed_blocks_counts_block_rounding_and_directories(tmp_path):
     files, _ = make_build(tmp_path, "a", {"main.py": 20, "big.mpy": 5000, "web/page.gz": 600})
     # The root pair, the web directory's pair, two blocks for big.mpy, one for the page.
-    assert size_report.installed_blocks(files) == 7
+    assert size_report.installed_blocks(files) == 7 + size_report.SPLIT_ALLOWANCE
+    assert size_report.directories(files) == 1
 
 
 def test_update_replays_and_reports_free_space(tmp_path):
@@ -71,12 +72,12 @@ def test_report_shows_growth_against_the_base(tmp_path, monkeypatch):
     assert row["spare_next"] < row["base_spare_next"]
 
     text = size_report.render_storage({"targets": {"sys11": target}})
-    assert "| Sys11, Pico W | 28 KB | +8 KB |" in text
+    assert "| Sys11, Pico W | 44 KB | +8 KB |" in text
     assert "`new.mpy` (new)" in text
 
 
 def test_report_warns_when_the_update_no_longer_fits(tmp_path, monkeypatch):
-    monkeypatch.setattr(size_report, "load_boards", lambda: {"1w": {"label": "Pico W", "flash_blocks": 16}})
+    monkeypatch.setattr(size_report, "load_boards", lambda: {"1w": {"label": "Pico W", "flash_blocks": 20}})
     files, update = make_build(tmp_path, "a", {"a.mpy": 30000})
     target = size_report.measure_target({"label": "Sys11", "picos": ["1w"], "files": files, "update": update}, None, size_report.load_boards())
     text = size_report.render_storage({"targets": {"sys11": target}})
@@ -95,7 +96,7 @@ def test_comment_keeps_the_other_section():
 
 
 BOARD_SAID = """R machine Raspberry Pi Pico W with RP2040
-R numbers 101232 62768 1404 4096 212 117
+R numbers 101232 62768 4096 212 117
 stack: 1404 out of 7936
 GC: total: 164000, used: 101232, free: 62768
  No. of 1-blocks: 1234, 2-blocks: 321, max blk sz: 512, max free sz: 1500
@@ -110,7 +111,6 @@ def test_bench_measurement_is_parsed_and_reported():
         "mem_alloc": 101232,
         "mem_free": 62768,
         "max_free": 24000,
-        "stack_use": 1404,
         "flash_block_size": 4096,
         "flash_blocks": 212,
         "flash_free_blocks": 117,
@@ -118,7 +118,13 @@ def test_bench_measurement_is_parsed_and_reported():
     assert bench.parse_resources("R machine x\n") is None
 
     before = {**measured, "mem_alloc": 100208, "commit": "abcdef0123"}
-    text = size_report.render_bench({"sys11": measured}, {"sys11": before})
-    assert "| Sys11, Pico W | 98.9 KB | +1.0 KB | 62% of 160.2 KB | 23.4 KB | 0 | 1,404 bytes | 380 KB (45%) | 0 |" in text
+    estimate = {"targets": {"sys11": {"blocks": 77, "directories": 9}}}
+    text = size_report.render_bench({"sys11": measured}, {"sys11": before}, estimate)
+    assert "| Sys11, Pico W | 98.9 KB | +1.0 KB | 62% of 160.2 KB | 61.3 KB | 23.4 KB | 0 |" in text
     assert "main at abcdef0" in text
+    assert "matches the flash estimate (Sys11)" in text
     assert "no baseline" in size_report.render_bench({"sys11": measured}, {})
+
+    # The board counts each directory twice, so 77 blocks in 9 directories reads as 95 there.
+    wrong = {"targets": {"sys11": {"blocks": 60, "directories": 9}}}
+    assert "expects the board to report 312 KB in use and it reports 380 KB" in size_report.render_bench({"sys11": measured}, {}, wrong)

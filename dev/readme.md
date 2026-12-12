@@ -101,8 +101,8 @@ costs, per target and per Pico:
   ```
 
 - **RAM**, from the HIL bench, because only a real board can say: heap in use
-  after boot, the largest free block, stack, and the flash the board itself
-  reports, each against what main measured.
+  after boot and the largest free block, each against what main measured. The
+  flash each board reports is checked against the estimate.
 
 `dev/ci/boards.json` holds the flash size of each Pico, as read off the bench
 boards.

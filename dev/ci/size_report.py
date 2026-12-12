@@ -21,7 +21,10 @@
 RAM cannot be estimated off the board. It is measured on the HIL bench
 (dev/hil/flash_and_check.py writes it down) and `bench-report` renders that.
 
-The flash and heap sizes in boards.json were read from the bench boards.
+The flash sizes in boards.json were read from the bench boards, and the image
+was checked against them: the same files written to a littlefs in RAM on a
+Pico W and a Pico 2 W took the blocks the image says, with two differences
+that are allowed for below (SPLIT_ALLOWANCE, STATVFS_BLOCKS_PER_DIR).
 """
 
 from __future__ import annotations
@@ -40,6 +43,17 @@ BLOCK = 4096
 # A release update is signed and a PR build is not. The signature is 344
 # base64 characters where an unsigned file says NOT_ENCRYPTED.
 SIGNATURE_EXTRA_BYTES = 344 - len("NOT_ENCRYPTED")
+
+# The board's littlefs splits a directory that is filling up a little sooner
+# than the one used here. With the firmware's 50 or so files in the root that
+# was 2 to 4 blocks more on every bench board, so the larger is assumed.
+SPLIT_ALLOWANCE = 4
+
+# os.statvfs on the board counts every directory's two blocks twice, so a
+# board reports this much more in use, per directory, than it really uses.
+# (A 34 block filesystem reported 38 blocks used.) Only matters when the
+# board's own number is compared with the estimate.
+STATVFS_BLOCKS_PER_DIR = 2
 
 MARKER = "<!-- vector-size-report -->"
 
@@ -104,7 +118,11 @@ def install(fs, files: dict[str, bytes]) -> None:
 def installed_blocks(files: dict[str, bytes]) -> int:
     fs = new_fs(4096)
     install(fs, files)
-    return fs.used_block_count
+    return fs.used_block_count + SPLIT_ALLOWANCE
+
+
+def directories(files: dict[str, bytes]) -> int:
+    return len({path.rsplit("/", 1)[0] for path in files} - {""})
 
 
 def file_blocks(size: int) -> int:
@@ -132,6 +150,9 @@ def replay_update(blocks: int, old: dict[str, bytes], new: dict[str, bytes], upd
     """
     from littlefs.errors import LittleFSError
 
+    blocks -= SPLIT_ALLOWANCE
+    if blocks < 4:
+        raise UpdateFailed("the flash is too small")
     fs = new_fs(blocks)
     try:
         install(fs, old)
@@ -261,6 +282,7 @@ def measure_target(head: dict, base: dict | None, boards: dict) -> dict:
         "files": len(files),
         "bytes": sum(len(c) for c in files.values()),
         "blocks": installed_blocks(files),
+        "directories": directories(files),
         "update_bytes": len(head["update"]),
         "categories": {name: sum(file_blocks(len(c)) for p, c in files.items() if category(p) == name) for name in CATEGORIES},
         "picos": {},
@@ -422,34 +444,41 @@ def render_bench(head: dict, base: dict, estimate: dict | None = None) -> str:
     boards = load_boards()
     labels = {t["id"]: t["label"] for t in json.loads((HERE / "targets.json").read_text())}
     lines = [
-        "### RAM and flash on the bench boards (measured)",
+        "### RAM on the bench boards (measured)",
         "",
         "Read off each board after it booted this change and answered the health check, with the garbage collector run first.",
         "",
-        "| Board | RAM in use | vs main | Heap used | Largest free block | vs main | Stack in use | Flash in use | vs main |",
-        "|---|--:|--:|--:|--:|--:|--:|--:|--:|",
+        "| Board | RAM in use | vs main | Heap used | RAM free | Largest free block | vs main |",
+        "|---|--:|--:|--:|--:|--:|--:|",
     ]
-    notes = []
+    agree, notes = [], []
     for target, now in sorted(head.items()):
         before = base.get(target)
+        name = labels.get(target, target)
         pico = boards.get(now.get("pico"), {}).get("label", now.get("machine", "?"))
         heap = now["mem_alloc"] + now["mem_free"]
-        flash_used = now["flash_blocks"] - now["flash_free_blocks"]
         lines.append(
-            f"| {labels.get(target, target)}, {pico} | {kb(now['mem_alloc'], 1)} | {delta(now['mem_alloc'], before and before['mem_alloc'], 1) if before else 'no baseline'} "
-            f"| {100 * now['mem_alloc'] / heap:.0f}% of {kb(heap, 1)} | {kb(now['max_free'], 1)} | {delta(now['max_free'], before and before['max_free'], 1) if before else ''} "
-            f"| {now['stack_use']:,d} bytes | {kb(flash_used)} ({100 * flash_used / now['flash_blocks']:.0f}%) | {delta(flash_used, before['flash_blocks'] - before['flash_free_blocks']) if before else ''} |"
+            f"| {name}, {pico} | {kb(now['mem_alloc'], 1)} | {delta(now['mem_alloc'], before['mem_alloc'], 1) if before else 'no baseline'} "
+            f"| {100 * now['mem_alloc'] / heap:.0f}% of {kb(heap, 1)} | {kb(now['mem_free'], 1)} | {kb(now['max_free'], 1)} | {delta(now['max_free'], before['max_free'], 1) if before else ''} |"
         )
-        guess = (estimate or {}).get("targets", {}).get(target)
-        if guess and abs(guess["blocks"] - flash_used) > 2:
-            notes.append(f"{labels.get(target, target)}: the estimate above says {kb(guess['blocks'])} on flash and the board says {kb(flash_used)}.")
         known = boards.get(now.get("pico"))
         if known and known["flash_blocks"] != now["flash_blocks"]:
-            notes.append(f"{labels.get(target, target)}: this board's flash holds {kb(now['flash_blocks'])}, and dev/ci/boards.json says {kb(known['flash_blocks'])} for a {known['label']}.")
+            notes.append(f"{name}: this board's flash holds {kb(now['flash_blocks'])}, and dev/ci/boards.json says {kb(known['flash_blocks'])} for a {known['label']}.")
+        guess = (estimate or {}).get("targets", {}).get(target)
+        if guess:
+            # what the board should say if the estimate is right
+            expected = guess["blocks"] + STATVFS_BLOCKS_PER_DIR * guess["directories"]
+            reported = now["flash_blocks"] - now["flash_free_blocks"]
+            if abs(expected - reported) > 4:
+                notes.append(f"{name}: the flash estimate expects the board to report {kb(expected)} in use and it reports {kb(reported)}.")
+            else:
+                agree.append(name)
     lines += [
         "",
         "**Largest free block** is the biggest single allocation the board could still make. The TLS handshake of an update download needs one large block, so this matters more than the total.",
     ]
+    if agree:
+        lines.append(f"The flash each board reports in use matches the flash estimate ({', '.join(agree)}).")
     commits = sorted({m["commit"][:7] for m in base.values() if m.get("commit")})
     if commits:
         lines.append(f"Compared with main at {', '.join(commits)}.")
