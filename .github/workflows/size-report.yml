@@ -1,0 +1,88 @@
+name: Size report
+
+# What a pull request costs in flash, for every target on every Pico it runs
+# on: the firmware as it sits on the board's filesystem (4 KB blocks), the
+# change against the base, and whether a board in the field still has room to
+# download an update next to the firmware it is running. dev/ci/size_report.py
+# does the work and explains the numbers.
+#
+# The result is one comment on the pull request, kept up to date. RAM can only
+# be measured on a board, so the HIL workflow adds that half to the same
+# comment once a bench run has finished.
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - "dev/build.py"
+      - "dev/build_update.py"
+      - "dev/requirements.txt"
+      - "dev/ci/size_report.py"
+      - "dev/ci/boards.json"
+      - "dev/ci/targets.json"
+      - ".github/workflows/size-report.yml"
+
+concurrency:
+  group: size-report-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  estimate:
+    name: Flash estimate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Checkout the base
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --depth 1 origin "$BASE_SHA"
+          git worktree add "$RUNNER_TEMP/base-src" "$BASE_SHA"
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r dev/requirements.txt
+
+      # Each tree is built with its own build scripts, so a change to the
+      # build shows up as a change in size.
+      - name: Build this change and its base
+        run: |
+          python dev/ci/size_report.py build --src . --out "$RUNNER_TEMP/head"
+          python dev/ci/size_report.py build --src "$RUNNER_TEMP/base-src" --out "$RUNNER_TEMP/base"
+
+      - name: Report
+        run: |
+          mkdir size-estimate
+          python dev/ci/size_report.py report \
+            --head "$RUNNER_TEMP/head" --base "$RUNNER_TEMP/base" \
+            --markdown size-estimate/estimate.md --json size-estimate/estimate.json
+          cat size-estimate/estimate.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the numbers
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: size-estimate
+          path: size-estimate
+          if-no-files-found: error
+
+      # A fork's token cannot comment. The report is still in the job summary.
+      - name: Comment on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          python dev/ci/size_report.py comment --repo "$REPO" --pr "$PR" --section estimate --markdown size-estimate/estimate.md \
+            || echo "::warning::could not comment on the pull request (a fork's token is read-only); the report is in this job's summary"
