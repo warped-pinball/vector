@@ -40,7 +40,9 @@ def board_update_module():
 def signed_update(tmp_path):
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     key_path = tmp_path / "key.pem"
-    key_path.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+    key_path.write_bytes(
+        key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+    )
     build_dir = tmp_path / "build" / "sys11"
     (build_dir / "web").mkdir(parents=True)
     (build_dir / "main.py").write_text("print('hi')\n", encoding="utf-8")
@@ -75,9 +77,9 @@ def test_board_accepts_the_signed_update(signed_update):
 def test_board_rejects_a_tampered_update(signed_update):
     output, numbers = signed_update
     board, PublicKey, verify, VerificationError = board_update_module()
-    content = output.read_bytes()
-    assert content.count(b"9.9.9") == 1
-    output.write_bytes(content.replace(b"9.9.9", b"9.9.8"))
+    text = output.read_text(encoding="utf-8")
+    assert text.count("9.9.9") == 1
+    output.write_text(text.replace("9.9.9", "9.9.8"), encoding="utf-8")
 
     calculated, expected, signature = board.get_check_data(str(output))
 
@@ -86,13 +88,12 @@ def test_board_rejects_a_tampered_update(signed_update):
         verify(calculated, signature, PublicKey(n=numbers.n, e=numbers.e))
 
 
-def test_update_carries_the_target_and_its_window(signed_update):
+def test_update_carries_every_file_and_the_target(signed_update):
     output, _ = signed_update
-    lines = output.read_bytes().split(b"\n")
+    lines = output.read_text(encoding="utf-8").splitlines()
 
-    header = json.loads(lines[0])
-    assert header["update_file_format"] == "2.0"
-    assert header["version"] == "9.9.9" and header["system"] == "sys11"
-    assert ["1w", "1.24.1."] in header["compatible"]
-    assert header["window_bits"] == 9
-    assert set(json.loads(lines[-2])) == {"sha256", "signature"}
+    meta = json.loads(lines[0])
+    assert meta.get("version") == "9.9.9"
+    body = "\n".join(lines[1:-1])
+    assert "main.py" in body and "web/index.html" in body
+    assert set(json.loads(lines[-1])) == {"sha256", "signature"}

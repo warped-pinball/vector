@@ -245,8 +245,6 @@ def check_compatible(header):
     """Raise unless the update is for this Pico, this MicroPython and this system"""
     from sys import implementation
 
-    if header.get("update_file_format") != "2.0":
-        raise Exception("Update file format not supported")
     pico = "2w" if "RP2350" in implementation._machine else "1w"
     micropython = ".".join([str(i) for i in implementation.version])
     try:
@@ -341,7 +339,12 @@ def apply_update(url, skip_signature_check=False, expected_sha256=None):
                 gc_collect()
                 validate_signature(skip_signature_check=True, expected_sha256=following["sha256"])
                 header = read_header()
-            check_compatible(header)
+
+            # the compressed format is installed by write_stream, the older one of base64 lines by write_files
+            writer = write_files
+            if header.get("update_file_format") == "2.0":
+                check_compatible(header)
+                writer = write_stream
         except Exception:
             # a refused or partial download is never used, so don't leave it taking up flash
             _remove_update_file()
@@ -350,12 +353,12 @@ def apply_update(url, skip_signature_check=False, expected_sha256=None):
 
         yield {"log": "Writing files to board", "percent": 40}
         try:
-            yield from write_files()
+            yield from writer()
         except Exception as e:
             yield {"log": f"Failed to write files: {e}", "percent": 40}
             yield {"log": "Trying to write files again", "percent": 40}
             try:
-                yield from write_files()
+                yield from writer()
             except Exception as e:
                 yield {"log": f"Failed to write files: {e}", "percent": 40}
                 yield {
@@ -380,7 +383,111 @@ def apply_update(url, skip_signature_check=False, expected_sha256=None):
         machine_reset()
 
 
-def write_files(path="update.json"):
+def write_files():
+    from binascii import a2b_base64
+    from json import loads as json_loads
+    from os import remove
+
+    last_line_len = len(read_last_significant_line("update.json"))
+    end_of_content = 0
+    with open("update.json", "rb") as f:
+        f.seek(0, 2)
+        end_of_content = f.tell() - last_line_len - 1
+
+    start_percent = 40
+    end_percent = 98
+    percent_per_byte = (end_percent - start_percent) / end_of_content
+
+    # remove_extra_files.py{"checksum":"04D9","bytes":1827,"log":"Removing extra files","execute":true}aW1wb3J0IG9zCgpr
+    with open("update.json", "r") as f:
+        # Skip the first line (metadata)
+        f.readline()
+
+        # loop until we reach the end of the files section
+        while f.tell() < end_of_content:
+            # read character by character to the first { to get the path
+            path = ""
+            while c := f.read(1):
+                if c == "{":
+                    break
+                path += c
+
+            # if path doesn't start with a / add it
+            if not path.startswith("/"):
+                path = "/" + path
+
+            # create the folder structure if it doesn't exist
+            from os import mkdir
+
+            parts = path.strip("/").split("/")[:-1]
+            current = ""
+            for part in parts:
+                current += "/" + part
+                try:
+                    mkdir(current)
+                except OSError:
+                    pass
+
+            # yield a percent update
+            percent = f.tell() * percent_per_byte + start_percent
+            yield {"log": f"Writing {path}", "percent": percent}
+
+            # read in json until the end of the object
+            json_str = c
+            while c := f.read(1):
+                json_str += c
+                if c == "}":
+                    break
+            metadata = json_loads(json_str)
+
+            # delete the original file if it exists
+            try:
+                remove(path)
+            except OSError:
+                pass
+
+            # write the file
+            with open(path, "wb") as out_f:
+                while True:
+                    # I tried using a buufer here, but it's very tricky
+                    chunk = f.readline(200)
+                    if not chunk:
+                        break
+                    if chunk.endswith("\n"):
+                        out_f.write(a2b_base64(chunk[:-1]))
+                        break
+                    else:
+                        out_f.write(a2b_base64(chunk))
+
+            # if execute is true, run the file
+            if metadata.get("execute", False):
+                execute_file(path, remove_after=True)
+
+
+def execute_file(path, remove_after=True):
+    try:
+        #  build what the import statement would look like
+        module_path = path.replace("/", ".").replace(".py", "")
+        if module_path.startswith("."):
+            module_path = module_path[1:]
+        imported_module = __import__(module_path)
+
+        # if the module has a main function, execute it
+        if hasattr(imported_module, "main"):
+            imported_module.main()
+
+        if remove_after:
+            try:
+                from os import remove
+
+                remove(path)  # execute once then remove
+            except OSError:
+                pass  # if the file doesn't exist, that's fine
+    except Exception as e:
+        raise Exception(f"Failed to execute {path}: {e}")
+
+
+def write_stream(path="update.json"):
     """Install the files of an update, decompressing them straight onto the flash.
 
     After the header line the file is one zlib stream: the path of every file, one per line, then a
@@ -461,7 +568,7 @@ def bridge():
         gc_collect()
         validate_signature(skip_signature_check=True, expected_sha256=following["sha256"], path="update.bin")
         check_compatible(read_header("update.bin"))
-        for _ in write_files("update.bin"):
+        for _ in write_stream("update.bin"):
             pass
     finally:
         _remove_update_file("update.bin")

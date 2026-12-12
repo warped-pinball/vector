@@ -52,19 +52,21 @@ jobs:
           PRIVATE_KEY: ${{ secrets.WARPED_PINBALL_PRIVATE_KEY }}
         run: |
           VERSIONS_JSON='${{ env.TARGET_VERSIONS }}'
-          # Each update link is a small bridge file that sends the board on to
-          # the update itself, so the build has to know where that will be:
-          # beside this PR's raw files, or on the site that mirrors a release.
+          # Beside each update file the build publishes the same update in the
+          # smaller compressed format, and a bridge file that leads a board to
+          # it. The bridge file is signed with the address of the compressed
+          # update inside, so the build has to know where that will be: beside
+          # this PR's raw files, or on the site that mirrors a release.
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            PAYLOAD_URL="https://raw.githubusercontent.com/${{ github.repository }}/pr-update-artifacts/pr-artifacts/pr-${{ github.event.pull_request.number }}/{raw}"
+            SMALLER_UPDATE_URL="https://raw.githubusercontent.com/${{ github.repository }}/pr-update-artifacts/pr-artifacts/pr-${{ github.event.pull_request.number }}/{raw}"
           else
-            PAYLOAD_URL="http://software.warpedpinball.com/vector/{id}/updates/${{ env.VERSION }}/update.bin"
+            SMALLER_UPDATE_URL="http://software.warpedpinball.com/vector/{id}/updates/${{ env.VERSION }}/update.bin"
           fi
           ARGS=(
             --targets dev/ci/targets.json
             --versions-json "$VERSIONS_JSON"
             --build-dir build
-            --payload-url "$PAYLOAD_URL"
+            --smaller-update-url "$SMALLER_UPDATE_URL"
           )
           if [ "$SHOULD_SIGN" = "true" ] && [ -n "$PRIVATE_KEY" ]; then
             ARGS+=(--sign --private-key-env PRIVATE_KEY)
@@ -184,7 +186,7 @@ jobs:
 
                 const repoPath = `${basePath}/${file.filename}`;
 
-                // the update itself is binary, so every file goes up as a blob
+                // the compressed update is binary, so every file goes up as a blob
                 const { data: blob } = await github.rest.git.createBlob({
                   owner,
                   repo,
@@ -199,7 +201,7 @@ jobs:
                   sha: blob.sha,
                 });
 
-                // only the bridge file, the one a board is pointed at, gets a link
+                // a file a board is never pointed at gets no link
                 if (!file.label) {
                   continue;
                 }

@@ -81,31 +81,38 @@ To generate an over‑the‑air update file run:
 python dev/build_update.py --version 1.2.3 --target_hardware sys11
 ```
 The script packages files from `build/<hardware>` by default and writes
-`update.bin` to the repository root. Supplying `--build-dir` is optional; if
+`update.json` to the repository root. Supplying `--build-dir` is optional; if
 you point it at the root `build` directory the script automatically selects the
 appropriate hardware subfolder.
 
-The update is every file of the build as raw bytes in one zlib stream, behind
-a header line of JSON and in front of the signature line. The board checks the
-signature and then decompresses the stream straight onto its flash, so it
-needs room for the compressed file only. The stream uses a 512 byte window
-(`WINDOW_BITS` in `dev/build_update.py`), which is what the board has to hold
-in RAM; the stream itself says which window it needs, so the build can change
-it without a new updater on the boards.
+### The compressed update and its bridge file
 
-Boards released before this format cannot read it. A release therefore also
-carries a small bridge file in the old format:
+Every build also publishes the same update in a smaller format, which nothing
+points boards at yet:
 
 ```bash
 python dev/build_update.py --version 1.2.3 --target_hardware sys11 \
-  --bridge-output update.json --url http://example.com/update.bin
+  --stream-output update.bin --bridge-output update.bridge.json \
+  --url http://example.com/update.bin
 ```
 
-The bridge file is what an update link points at. An old board installs the
-new updater from it and runs it, and that downloads and installs the update at
-`--url`. A board that already has the new updater reads the address from the
-bridge file's first line and goes straight there. An update removes every file
-it does not list, so it always holds the whole build.
+- `update.bin` is every file of the build as raw bytes in one zlib stream,
+  behind a header line of JSON and in front of the signature line. A board
+  checks the signature and then decompresses the stream straight onto its
+  flash, so it needs room for the compressed file only. The stream uses a 512
+  byte window (`WINDOW_BITS` in `dev/build_update.py`), which is what the
+  board holds in RAM; the stream itself says which window it needs, so that
+  can change without a new updater on the boards. It always holds the whole
+  build, because installing it removes every file it does not list.
+- `update.bridge.json` is a small file in the usual format, so every release
+  since 1.0.0 can read it. A board on an older updater installs the current
+  updater from it and runs it, and that downloads and installs the update at
+  `--url`. A board whose updater knows the compressed format reads the
+  address from the bridge file's first line and goes straight there.
+
+To try it, give a board the bridge file's address as its update link.
+`dev/tests/test_update_install.py` runs the updater of every release since
+1.0.0 through a bridge file.
 
 ## Flash and RAM report
 

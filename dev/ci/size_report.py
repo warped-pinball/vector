@@ -83,10 +83,10 @@ def build(src: Path, out: Path) -> None:
         name = target["id"]
         build_dir = out / name
         subprocess.run([sys.executable, "dev/build.py", "--build-dir", str(build_dir), "--target_hardware", name], cwd=src, check=True, stdout=subprocess.DEVNULL)
-        # The update keeps one name on both sides of a comparison, whatever its format.
         command = [sys.executable, "dev/build_update.py", "--build-dir", str(build_dir), "--output", str(out / f"{name}.update.json"), "--version", "0.0.0", "--target_hardware", name]
-        if "--bridge-output" in (src / "dev" / "build_update.py").read_text():
-            command += ["--bridge-output", str(out / f"{name}.bridge.json"), "--url", f"http://software.warpedpinball.com/vector/{name}/updates/0.0.0/update.bin"]
+        # the same update in the compressed format, where this tree builds it
+        if "--stream-output" in (src / "dev" / "build_update.py").read_text():
+            command += ["--stream-output", str(out / f"{name}.update.bin"), "--bridge-output", str(out / f"{name}.update.bridge.json"), "--url", "http://example.invalid/update.bin"]
         subprocess.run(command, cwd=src, check=True)
         print(f"built {name}")
     (out / "targets.json").write_text(json.dumps(targets))
@@ -134,95 +134,8 @@ class UpdateFailed(Exception):
     pass
 
 
-def unpack(update: bytes) -> dict[str, bytes] | None:
-    """The files in an update, in the order the board writes them, or None for the old format."""
-    import zlib
-
-    header, _, rest = update.partition(b"\n")
-    try:
-        if json.loads(header).get("update_file_format") != "2.0":
-            return None
-    except ValueError:
-        return None
-    stream = zlib.decompressobj().decompress(rest)
-    names, _, stream = stream.partition(b"\n\n")
-    files = {}
-    for name in names.decode().split("\n"):
-        size, _, stream = stream.partition(b"\n")
-        files[name], stream = stream[: int(size)], stream[int(size) :]
-    return files
-
-
-def replay_update(blocks: int, old: dict[str, bytes], new: dict[str, bytes], update: bytes, bridge: bytes | None = None) -> dict:
+def replay_update(blocks: int, old: dict[str, bytes], new: dict[str, bytes], update: bytes) -> dict:
     """Run one update on a flash of `blocks` blocks, as src/common/update.py does.
-
-    Returns the free blocks right after the download and the fewest free
-    blocks at any later moment. Raises UpdateFailed when the flash fills up or
-    a file comes out different from the build.
-
-    The board downloads the update next to the installed firmware, removes
-    the files the new version does not have, then replaces the rest one at a
-    time straight from the compressed update, and deletes the update last.
-
-    With `bridge`, the board is on the old updater: it holds the bridge file
-    and the new updater it carried as well, and the update itself is
-    /update.bin.
-    """
-    from littlefs.errors import LittleFSError
-
-    files = unpack(update)
-    if files is None:
-        return replay_old_update(blocks, old, new, update)
-
-    blocks -= SPLIT_ALLOWANCE
-    if blocks < 4:
-        raise UpdateFailed("the flash is too small")
-    fs = new_fs(blocks)
-
-    def write(path, content):
-        with fs.open(path, "wb") as handle:
-            for start in range(0, len(content), 512):
-                handle.write(content[start : start + 512])
-
-    try:
-        install(fs, old)
-        kept = ["/update.json"]
-        if bridge:
-            write("/update.json", bridge)
-            write("/update_v2.mpy", new["/update.mpy"])
-            kept.append("/update.bin")
-        write(kept[-1], update)
-        after_download = peak = fs.used_block_count
-
-        for root, _dirs, names in list(fs.walk("/")):
-            for name in names:
-                extra = root.rstrip("/") + "/" + name
-                if extra not in files and extra not in kept:
-                    fs.remove(extra)
-        for path, content in files.items():
-            fs.makedirs(os.path.dirname(path), exist_ok=True)
-            try:
-                fs.remove(path)
-            except (LittleFSError, OSError):
-                pass
-            write(path, content)
-            peak = max(peak, fs.used_block_count)
-        for path in kept:
-            fs.remove(path)
-
-        for path, content in new.items():
-            with fs.open(path, "rb") as handle:
-                if handle.read() != content:
-                    raise UpdateFailed(f"{path} was written wrong")
-    except (LittleFSError, OSError) as exc:
-        raise UpdateFailed(f"the flash filled up ({exc})")
-    return {"free_after_download": blocks - after_download, "lowest_free": blocks - peak}
-
-
-def replay_old_update(blocks: int, old: dict[str, bytes], new: dict[str, bytes], update: bytes) -> dict:
-    """replay_update for the format before 2.0 (base64 lines), which the base of a comparison may still build.
-
-    Delete this once main builds the new format.
 
     Returns the free blocks right after the download and the fewest free
     blocks at any later moment. Raises UpdateFailed when the flash fills up or
@@ -285,10 +198,12 @@ def replay_old_update(blocks: int, old: dict[str, bytes], new: dict[str, bytes],
 
             if meta.get("execute"):
                 if path == "/remove_extra_files.py":
+                    # updates built since the compressed format came in leave update.json alone here
+                    kept = set(new) | ({"/update.json"} if b"'/update.json'" in b"".join(chunks) else set())
                     for root, _dirs, names in list(fs.walk("/")):
                         for name in names:
                             extra = root.rstrip("/") + "/" + name
-                            if extra not in new:
+                            if extra not in kept:
                                 fs.remove(extra)
                                 update_removed = update_removed or extra == "/update.json"
                 elif path == "/remove_update_file.py":
@@ -311,12 +226,12 @@ def replay_old_update(blocks: int, old: dict[str, bytes], new: dict[str, bytes],
     return {"free_after_download": blocks - after_download, "lowest_free": blocks - peak}
 
 
-def smallest_flash(old: dict[str, bytes], new: dict[str, bytes], update: bytes, top: int, bridge: bytes | None = None) -> int:
+def smallest_flash(old: dict[str, bytes], new: dict[str, bytes], update: bytes, top: int) -> int:
     """The fewest blocks of flash this update still works on, searched below `top`."""
 
     def works(blocks):
         try:
-            replay_update(blocks, old, new, update, bridge)
+            replay_update(blocks, old, new, update)
             return True
         except UpdateFailed:
             return False
@@ -357,12 +272,12 @@ def load_side(directory: Path | None) -> dict:
     side = {}
     for target in json.loads((directory / "targets.json").read_text()):
         update = (directory / f"{target['id']}.update.json").read_bytes()
-        bridge = directory / f"{target['id']}.bridge.json"
+        smaller = directory / f"{target['id']}.update.bin"
         side[target["id"]] = {
             **target,
             "files": build_files(directory / target["id"]),
             "update": update + b" " * SIGNATURE_EXTRA_BYTES,
-            "bridge": bridge.read_bytes() + b" " * SIGNATURE_EXTRA_BYTES if bridge.exists() else None,
+            "smaller_update_bytes": smaller.stat().st_size + SIGNATURE_EXTRA_BYTES if smaller.exists() else None,
         }
     return side
 
@@ -377,6 +292,7 @@ def measure_target(head: dict, base: dict | None, boards: dict) -> dict:
         "blocks": installed_blocks(files),
         "directories": directories(files),
         "update_bytes": len(head["update"]),
+        "smaller_update_bytes": head.get("smaller_update_bytes"),
         "categories": {name: sum(file_blocks(len(c)) for p, c in files.items() if category(p) == name) for name in CATEGORIES},
         "picos": {},
     }
@@ -407,11 +323,8 @@ def measure_target(head: dict, base: dict | None, boards: dict) -> dict:
     # taking this change, and a board on this change taking the next release
     # (taken to be the same size).
     old = base["files"] if base else files
-    # A base that still builds the old format is a board on the old updater,
-    # which reaches this update through the bridge file.
-    bridge = head.get("bridge") if base and unpack(base["update"]) is None else None
     smallest = {
-        "onto_main": smallest_flash(old, files, head["update"], top, bridge),
+        "onto_main": smallest_flash(old, files, head["update"], top),
         "next": smallest_flash(files, files, head["update"], top),
     }
     if base:
@@ -420,7 +333,7 @@ def measure_target(head: dict, base: dict | None, boards: dict) -> dict:
         flash = boards[pico]["flash_blocks"]
         row = {"flash_blocks": flash, "used_percent": 100 * result["blocks"] / flash}
         try:
-            row.update(replay_update(flash, old, files, head["update"], bridge))
+            row.update(replay_update(flash, old, files, head["update"]))
         except UpdateFailed as exc:
             row["update_fails"] = str(exc)
         row["spare"] = flash - smallest["onto_main"]
@@ -490,7 +403,9 @@ def render_storage(data: dict) -> str:
             # both have to fit, so spare flash buys less growth than its size.
             share = 1 + target["update_bytes"] / (target["blocks"] * BLOCK)
             grow = f"{kb(max(spare, 0) / share)}"
-            lines.append(f"| {name} | {kb(target['blocks'])} | {delta(target['blocks'], base and base['blocks'])} | {row['used_percent']:.0f}% of {kb(row['flash_blocks'])} | {free} | {grow} |")
+            lines.append(
+                f"| {name} | {kb(target['blocks'])} | {delta(target['blocks'], base and base['blocks'])} | {row['used_percent']:.0f}% of {kb(row['flash_blocks'])} | {free} | {grow} |"
+            )
     lines += [
         "",
         "**Free once an update is downloaded** is for a board on the base downloading this change's update file, before it rewrites any file. "
@@ -504,16 +419,17 @@ def render_storage(data: dict) -> str:
 
     lines += ["", "<details><summary>Update file, file counts and where the space goes</summary>", ""]
     lines += [
-        "| Target | Update file | vs base | Files | vs base | Lost to blocks and directories | " + " | ".join(c.capitalize() for c in CATEGORIES) + " |",
-        "|---|--:|--:|--:|--:|--:|" + "--:|" * len(CATEGORIES),
+        "| Target | Update file | vs base | Compressed update (not in use yet) | Files | vs base | Lost to blocks and directories | " + " | ".join(c.capitalize() for c in CATEGORIES) + " |",
+        "|---|--:|--:|--:|--:|--:|--:|" + "--:|" * len(CATEGORIES),
     ]
     for target in data["targets"].values():
         base = target.get("base")
         rounding = target["blocks"] * BLOCK - target["bytes"]
         files_delta = "new" if not base else f"{target['files'] - base['files']:+d}" if target["files"] != base["files"] else "no change"
+        smaller = kb(target["smaller_update_bytes"], 1) if target.get("smaller_update_bytes") else "-"
         cells = [f"{kb(target['categories'][c])} ({delta(target['categories'][c], base and base['categories'][c])})" for c in CATEGORIES]
         lines.append(
-            f"| {target['label']} | {kb(target['update_bytes'], 1)} | {delta(target['update_bytes'], base and base['update_bytes'], 1)} | {target['files']} | {files_delta} | {kb(rounding, 1)} | "
+            f"| {target['label']} | {kb(target['update_bytes'], 1)} | {delta(target['update_bytes'], base and base['update_bytes'], 1)} | {smaller} | {target['files']} | {files_delta} | {kb(rounding, 1)} | "
             + " | ".join(cells)
             + " |"
         )
@@ -628,9 +544,9 @@ def merge_comment(existing: str | None, section: str, body: str) -> str:
             sections[name] = existing.split(start, 1)[1].split(end, 1)[0].strip()
     sections[section] = body.strip()
     if "bench" not in sections:
-        sections["bench"] = (
-            "### RAM and flash on the bench boards (measured)\n\nNot measured yet. RAM only shows up on a real board: this fills in when a maintainer starts the HIL run for this pull request."
-        )
+        sections[
+            "bench"
+        ] = "### RAM and flash on the bench boards (measured)\n\nNot measured yet. RAM only shows up on a real board: this fills in when a maintainer starts the HIL run for this pull request."
     parts = [MARKER, "## Flash and RAM"]
     for name in ("estimate", "bench"):
         if name in sections:

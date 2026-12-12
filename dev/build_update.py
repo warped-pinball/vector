@@ -13,7 +13,15 @@ from cryptography.hazmat.primitives.asymmetric import padding
 
 BUILD_DIR = "build"
 SOURCE_DIR = "src"
-OUTPUT_FILE = "update.bin"
+OUTPUT_FILE = "update.json"
+
+# The compressed update is packed with a window of 2**WINDOW_BITS bytes, which
+# is what a board has to hold in RAM to unpack it. The stream records it, so
+# changing it here needs no new updater on the boards.
+WINDOW_BITS = 9
+
+# The name a bridge file installs the updater under, beside an old board's own.
+BRIDGE_MODULE = "update_v2"
 
 
 def all_combos(pico_list, micropython_list):
@@ -162,6 +170,51 @@ def build_confirm_compatibility_code(target_hardware: str) -> bytes:
     )
 
 
+def build_remove_extra_files_code(build_dir: str) -> bytes:
+    """
+    Build a Micropython script that removes any file not present in 'build_dir'.
+    Return it as raw bytes ready for base64 encoding.
+    """
+    known_files = []
+    for root, _, files in os.walk(build_dir):
+        for file_name in files:
+            file_path = Path(root) / file_name
+            relative_path = os.path.relpath(file_path, build_dir)
+            known_files.append("/" + relative_path.replace("\\", "/"))
+    # the board is still reading the update while this runs
+    known_files.append("/update.json")
+
+    removal_code = "\n".join(
+        [
+            "import os",
+            "",
+            f"known_files={known_files}",
+            "def rm_walk(top):",
+            "    try:",
+            "        entries = os.listdir(top)",
+            "    except OSError:",
+            "        return",
+            "    for entry in entries:",
+            "        path=top + '/' + entry if top != '/' else '/' + entry",
+            "        try:",
+            "            if os.stat(path)[0] & 0x4000:  # directory check",
+            "                rm_walk(path)",
+            "            elif path not in known_files:",
+            "                print('Removing', path)",
+            "                os.remove(path)",
+            "        except OSError:",
+            "            continue",
+            "rm_walk('/')",
+        ]
+    )
+    return make_file_line(
+        "remove_extra_files.py",
+        removal_code.encode("utf-8"),
+        custom_log="Removing extra files from previous versions",
+        execute=True,
+    )
+
+
 def build_remove_update_file_code() -> bytes:
     """
     Build a Micropython script that removes the update file itself. This is used at the end of the update process to clean up.
@@ -203,15 +256,65 @@ def sign_data(data: bytes, private_key_path: Optional[str]) -> (str, str):
         return (sha256_hex, "NOT_ENCRYPTED")
 
 
-# The zlib window the board needs to unpack an update: 2 ** WINDOW_BITS bytes
-# of RAM. 9 (512 bytes) is the smallest zlib makes, and RAM is what the boards
-# are shortest of; a bigger window only shaves a few percent off the file. The
-# stream carries the value, so the board follows whatever is set here.
-WINDOW_BITS = 9
+def build_update_file(
+    build_dir: str,
+    output_file: str,
+    version: str,
+    private_key_path: Optional[str],
+    target_hardware: str = "sys11",
+    tiny: bool = False,
+):
+    """
+    1) Create one JSON line of metadata at the top.
+    2) Then a line per file in 'build_dir' (plus remove_extra_files.py).
+    3) Finally one line containing {"sha256": "...", "signature": "..."} at the bottom.
 
-# The module name the bridge installs the new updater under, beside the old
-# update.mpy that is still running on the board.
-BRIDGE_MODULE = "update_v2"
+    When ``tiny`` is True only ``update.mpy`` is included instead of all files.
+    """
+
+    build_dir_path = Path(build_dir)
+
+    # confirm that the build_dir exists and is a directory that does not contain hardware-specific subdirectories
+    subdirs = {p.name for p in build_dir_path.iterdir() if p.is_dir()}
+    if any(name in compatible_configurations for name in subdirs):
+        raise ValueError("build_dir must point to a hardware-specific subdirectory like 'build/sys11'")
+
+    file_lines = [
+        build_update_metadata(target_hardware, version),
+        build_confirm_compatibility_code(target_hardware),
+    ]
+
+    if tiny:
+        update_file_path = build_dir_path / "update.mpy"
+        file_lines.append(
+            make_file_line("update.mpy", get_file_contents(update_file_path), custom_log=f"Uploading {update_file_path}"),
+        )
+    else:
+        # remove extra files
+        file_lines.append(build_remove_extra_files_code(build_dir))
+
+        # update files
+        for root, _, files in os.walk(build_dir_path):
+            for file_name in sorted(files):
+                file_path = Path(root) / file_name
+                relative_path = os.path.relpath(file_path, build_dir_path).replace("\\", "/")
+                file_lines.append(make_file_line(relative_path, get_file_contents(str(file_path))))
+
+    # remove update file at the end of the process
+    file_lines.append(build_remove_update_file_code())
+
+    # Sign everything except the signature line:
+    # Concatenate metadata_line plus all file_lines with newlines in between.
+    update_body = "\n".join(file_lines)
+    sha256_hex, signature_b64 = sign_data(update_body.encode("utf-8"), private_key_path)
+
+    signature_line = json.dumps({"sha256": sha256_hex, "signature": signature_b64}, separators=(",", ":"))
+
+    # Final output: top line is metadata, then all file lines, then signature line
+    final_output = "\n".join(file_lines + [signature_line]) + "\n"
+
+    with open(output_file, "w", encoding="utf-8") as f:
+        f.write(final_output)
 
 
 def signed(body: bytes, private_key_path: Optional[str]) -> bytes:
@@ -220,7 +323,7 @@ def signed(body: bytes, private_key_path: Optional[str]) -> bytes:
     return body + b"\n" + json.dumps({"sha256": sha256_hex, "signature": signature_b64}, separators=(",", ":")).encode() + b"\n"
 
 
-def build_update_file(
+def build_stream_file(
     build_dir: str,
     output_file: str,
     version: str,
@@ -230,7 +333,7 @@ def build_update_file(
     """Write the update for one target and return its sha256.
 
     A header line of JSON, then every file of the build as raw bytes in one
-    zlib stream (src/common/update.py write_files reads it and documents the
+    zlib stream (src/common/update.py write_stream reads it and documents the
     layout), then the signature line.
     """
     import zlib
@@ -303,12 +406,12 @@ def build_bridge_file(
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Build the update file for one target, and optionally the bridge file that old boards reach it through.")
+    parser = argparse.ArgumentParser(description="Build single-line-per-file update file with minimal overhead.")
     parser.add_argument(
         "--build-dir",
         help="Path to the build directory (defaults to build/<target_hardware>).",
     )
-    parser.add_argument("--output", default=OUTPUT_FILE, help="Path to the update file.")
+    parser.add_argument("--output", default=OUTPUT_FILE, help="Path to the output file.")
     parser.add_argument("--version", help="Version string (e.g., '0.3.0')", required=True)
     parser.add_argument(
         "--target_hardware",
@@ -316,21 +419,25 @@ def main():
         help="Target system for the update (e.g., data_east, sys11, whitestar, wpc, em, etc.)",
     )
     parser.add_argument("--private-key", help="Path to a PEM-encoded private key for signing.")
-    parser.add_argument("--bridge-output", help="Also write the bridge file for boards on the old updater here. Needs --url.")
-    parser.add_argument("--url", help="Where the update file will be downloaded from, which the bridge file sends boards to.")
+    parser.add_argument("--tiny", action="store_true", help="Build a tiny update containing only update.mpy.")
+    parser.add_argument("--stream-output", help="Also write the compressed update here. Needs --bridge-output and --url.")
+    parser.add_argument("--bridge-output", help="The bridge file that takes a board on any updater to the compressed update.")
+    parser.add_argument("--url", help="Where the compressed update will be downloaded from, which the bridge file sends boards to.")
     args = parser.parse_args()
-    if bool(args.bridge_output) != bool(args.url):
-        parser.error("--bridge-output and --url go together")
+    if len({bool(args.stream_output), bool(args.bridge_output), bool(args.url)}) != 1:
+        parser.error("--stream-output, --bridge-output and --url go together")
 
     build_dir = resolve_build_dir(args.build_dir, args.target_hardware)
-    sha256 = build_update_file(
+    build_update_file(
         build_dir=build_dir,
         output_file=args.output,
         version=args.version,
         private_key_path=args.private_key,
         target_hardware=args.target_hardware,
+        tiny=args.tiny,
     )
-    if args.bridge_output:
+    if args.stream_output:
+        sha256 = build_stream_file(build_dir, args.stream_output, args.version, args.private_key, args.target_hardware)
         build_bridge_file(build_dir, args.bridge_output, args.version, args.private_key, args.target_hardware, args.url, sha256)
 
 
