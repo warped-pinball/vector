@@ -1,4 +1,4 @@
-VectorVersion = "2.0.9"
+VectorVersion = "2.1.0"
 
 # counts game start cycles
 gameCounter = 0
