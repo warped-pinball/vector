@@ -1008,11 +1008,7 @@ No parameters inferred.
 <a id="api-settings-reboot"></a>
 ## `/api/settings/reboot`
 
-<<<<<<< HEAD
-- **Handler:** [`app_reboot`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1443)
-=======
-- **Handler:** [`app_reboot`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1461)
->>>>>>> origin/main
+- **Handler:** [`app_reboot`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1463)
 - Authentication: Required (see [Authentication guide](authentication.md)).
 
 Reboot the Pinball machine
@@ -1035,11 +1031,7 @@ No parameters inferred.
 <a id="api-last_ip"></a>
 ## `/api/last_ip`
 
-<<<<<<< HEAD
-- **Handler:** [`app_getLastIP`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1468)
-=======
-- **Handler:** [`app_getLastIP`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1486)
->>>>>>> origin/main
+- **Handler:** [`app_getLastIP`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1488)
 
 
 Get the last known IP address
@@ -1063,11 +1055,7 @@ No parameters inferred.
 <a id="api-wifi-status"></a>
 ## `/api/wifi/status`
 
-<<<<<<< HEAD
-- **Handler:** [`app_getWifiStatus`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1486)
-=======
-- **Handler:** [`app_getWifiStatus`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1504)
->>>>>>> origin/main
+- **Handler:** [`app_getWifiStatus`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1506)
 
 
 Get the configured Wi-Fi SSID and signal strength
@@ -1095,11 +1083,7 @@ No parameters inferred.
 <a id="api-network-peers"></a>
 ## `/api/network/peers`
 
-<<<<<<< HEAD
-- **Handler:** [`app_getPeers`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1522)
-=======
-- **Handler:** [`app_getPeers`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1540)
->>>>>>> origin/main
+- **Handler:** [`app_getPeers`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1542)
 
 
 List other vector devices discovered on the local network
@@ -1128,11 +1112,7 @@ No parameters inferred.
 <a id="api-set_date"></a>
 ## `/api/set_date`
 
-<<<<<<< HEAD
-- **Handler:** [`app_setDateTime`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1550)
-=======
-- **Handler:** [`app_setDateTime`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1568)
->>>>>>> origin/main
+- **Handler:** [`app_setDateTime`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1570)
 - Authentication: Required (see [Authentication guide](authentication.md)).
 
 Set Vector's date and time
@@ -1157,11 +1137,7 @@ Set Vector's date and time
 <a id="api-get_date"></a>
 ## `/api/get_date`
 
-<<<<<<< HEAD
-- **Handler:** [`app_getDateTime`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1578)
-=======
-- **Handler:** [`app_getDateTime`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1596)
->>>>>>> origin/main
+- **Handler:** [`app_getDateTime`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1598)
 
 
 Read the current time according to Vector
@@ -1185,11 +1161,7 @@ No parameters inferred.
 <a id="api-version"></a>
 ## `/api/version`
 
-<<<<<<< HEAD
-- **Handler:** [`app_version`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1601)
-=======
-- **Handler:** [`app_version`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1619)
->>>>>>> origin/main
+- **Handler:** [`app_version`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1621)
 
 
 Get the software version. Note: this is the version for the target hardware (what the user sees) and not the release version.
@@ -1213,11 +1185,7 @@ No parameters inferred.
 <a id="api-machine_id"></a>
 ## `/api/machine_id`
 
-<<<<<<< HEAD
-- **Handler:** [`app_machine_id`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1620)
-=======
-- **Handler:** [`app_machine_id`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1645)
->>>>>>> origin/main
+- **Handler:** [`app_machine_id`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1647)
 
 
 Get the unique identifier for this Vector installation (hardware + configuration)
@@ -1241,11 +1209,7 @@ No parameters inferred.
 <a id="api-fault"></a>
 ## `/api/fault`
 
-<<<<<<< HEAD
-- **Handler:** [`app_install_fault`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1639)
-=======
-- **Handler:** [`app_install_fault`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1664)
->>>>>>> origin/main
+- **Handler:** [`app_install_fault`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1666)
 
 
 Get the list of currently active faults
@@ -1269,11 +1233,7 @@ No parameters inferred.
 <a id="api-export-scores"></a>
 ## `/api/export/scores`
 
-<<<<<<< HEAD
-- **Handler:** [`app_export_leaderboard`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1661)
-=======
-- **Handler:** [`app_export_leaderboard`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1686)
->>>>>>> origin/main
+- **Handler:** [`app_export_leaderboard`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1688)
 
 
 Export all leaderboard data
@@ -1299,11 +1259,7 @@ No parameters inferred.
 <a id="api-import-scores"></a>
 ## `/api/import/scores`
 
-<<<<<<< HEAD
-- **Handler:** [`app_import_leaderboard`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1683)
-=======
-- **Handler:** [`app_import_leaderboard`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1708)
->>>>>>> origin/main
+- **Handler:** [`app_import_leaderboard`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1710)
 - Authentication: Required (see [Authentication guide](authentication.md)).
 
 Import leaderboard data from an uploaded file
@@ -1329,11 +1285,7 @@ Import leaderboard data from an uploaded file
 <a id="api-memory-snapshot"></a>
 ## `/api/memory-snapshot`
 
-<<<<<<< HEAD
-- **Handler:** [`app_memory_snapshot`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1710)
-=======
-- **Handler:** [`app_memory_snapshot`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1735)
->>>>>>> origin/main
+- **Handler:** [`app_memory_snapshot`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1737)
 
 
 Stream a snapshot of memory contents
@@ -1353,11 +1305,7 @@ No parameters inferred.
 <a id="api-memory-toggle-broadcast"></a>
 ## `/api/memory/toggle-broadcast`
 
-<<<<<<< HEAD
-- **Handler:** [`app_memory_broadcast`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1763)
-=======
-- **Handler:** [`app_memory_broadcast`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1788)
->>>>>>> origin/main
+- **Handler:** [`app_memory_broadcast`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1790)
 - Authentication: Required (see [Authentication guide](authentication.md)).
 
 Start or stop streaming memory snapshots to one client
@@ -1380,11 +1328,7 @@ Start or stop streaming memory snapshots to one client
 <a id="api-origin-target"></a>
 ## `/api/origin/target`
 
-<<<<<<< HEAD
-- **Handler:** [`app_origin_target`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1824)
-=======
-- **Handler:** [`app_origin_target`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1849)
->>>>>>> origin/main
+- **Handler:** [`app_origin_target`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1851)
 - Authentication: Required (see [Authentication guide](authentication.md)).
 
 Register where this board sends its Origin game events
@@ -1407,17 +1351,17 @@ Register where this board sends its Origin game events
 <a id="api-webhook-target"></a>
 ## `/api/webhook/target`
 
-- **Handler:** [`app_webhook_target`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1886)
+- **Handler:** [`app_webhook_target`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1913)
 - Authentication: Required (see [Authentication guide](authentication.md)).
 
-Register an HTTPS URL this board POSTs its rare events to
+Register a URL this board POSTs its rare events to
 
 ### Request
 
 #### Body parameters
 
 - `enable` boolean optional - True to register a webhook (default), false to stop sending and forget it
-- `url` string optional - https:// URL to POST events to; required when enabling
+- `url` string optional - https:// or http:// URL to POST events to; required when enabling
 - `secret` string optional - Shared secret every request body is signed with; required when enabling
 
 ### Response
@@ -1430,7 +1374,7 @@ Register an HTTPS URL this board POSTs its rare events to
 <a id="api-webhook-status"></a>
 ## `/api/webhook/status`
 
-- **Handler:** [`app_webhook_status`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1947)
+- **Handler:** [`app_webhook_status`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1975)
 - Authentication: Required (see [Authentication guide](authentication.md)).
 
 Show the registered webhook URL and how delivery is going
@@ -1445,20 +1389,16 @@ No parameters inferred.
 
 - `200` - Webhook status returned
 
-**Response body:** The registered URL (null when none), events waiting, and the last attempt's HTTP status or error
+**Response body:** The registered URL (null when none), events waiting, whether sends are held for a game in progress, and the last attempt's HTTP status or error
 
 ```
-{"url": "https://example.com/hook", "queued": 0, "last_status": 200, "last_error": null}
+{"url": "https://example.com/hook", "queued": 0, "in_game": false, "last_status": 200, "last_error": null}
 ```
 
 <a id="api-address-read"></a>
 ## `/api/address/read`
 
-<<<<<<< HEAD
-- **Handler:** [`app_address_read`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1974)
-=======
-- **Handler:** [`app_address_read`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1918)
->>>>>>> origin/main
+- **Handler:** [`app_address_read`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2002)
 - Authentication: Required (see [Authentication guide](authentication.md)).
 
 Read one or more bytes from SRAM at the given offset
@@ -1484,11 +1424,7 @@ Read one or more bytes from SRAM at the given offset
 <a id="api-address-write"></a>
 ## `/api/address/write`
 
-<<<<<<< HEAD
-- **Handler:** [`app_address_write`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2013)
-=======
-- **Handler:** [`app_address_write`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1957)
->>>>>>> origin/main
+- **Handler:** [`app_address_write`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2041)
 - Authentication: Required (see [Authentication guide](authentication.md)).
 
 Write one or more bytes to SRAM at the given offset
@@ -1514,11 +1450,7 @@ Write one or more bytes to SRAM at the given offset
 <a id="api-logs"></a>
 ## `/api/logs`
 
-<<<<<<< HEAD
-- **Handler:** [`app_getLogs`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2054)
-=======
-- **Handler:** [`app_getLogs`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L1998)
->>>>>>> origin/main
+- **Handler:** [`app_getLogs`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2082)
 - Authentication: Required (see [Authentication guide](authentication.md)).
 - Cooldown: 10s
 - Single instance: Yes
@@ -1540,11 +1472,7 @@ No parameters inferred.
 <a id="api-formats-available"></a>
 ## `/api/formats/available`
 
-<<<<<<< HEAD
-- **Handler:** [`app_list_available_formats`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2079)
-=======
-- **Handler:** [`app_list_available_formats`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2023)
->>>>>>> origin/main
+- **Handler:** [`app_list_available_formats`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2107)
 
 
 Get the list of available game formats
@@ -1585,11 +1513,7 @@ No parameters inferred.
 <a id="api-formats-set"></a>
 ## `/api/formats/set`
 
-<<<<<<< HEAD
-- **Handler:** [`app_set_current_format`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2117)
-=======
-- **Handler:** [`app_set_current_format`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2061)
->>>>>>> origin/main
+- **Handler:** [`app_set_current_format`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2145)
 - Authentication: Required (see [Authentication guide](authentication.md)).
 
 Set the active game format
@@ -1612,11 +1536,7 @@ Set the active game format
 <a id="api-formats-active"></a>
 ## `/api/formats/active`
 
-<<<<<<< HEAD
-- **Handler:** [`app_get_active_formats`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2162)
-=======
-- **Handler:** [`app_get_active_formats`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2106)
->>>>>>> origin/main
+- **Handler:** [`app_get_active_formats`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2190)
 
 
 Get the currently active game format
@@ -1632,11 +1552,7 @@ No structured response documented.
 <a id="api-diagnostics-switches"></a>
 ## `/api/diagnostics/switches`
 
-<<<<<<< HEAD
-- **Handler:** [`app_get_switch_diagnostics`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2202)
-=======
-- **Handler:** [`app_get_switch_diagnostics`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2146)
->>>>>>> origin/main
+- **Handler:** [`app_get_switch_diagnostics`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2230)
 
 
 Get diagnostic information for all switches
@@ -1652,11 +1568,7 @@ No structured response documented.
 <a id="api-update-check"></a>
 ## `/api/update/check`
 
-<<<<<<< HEAD
-- **Handler:** [`app_updates_available`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2228)
-=======
-- **Handler:** [`app_updates_available`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2172)
->>>>>>> origin/main
+- **Handler:** [`app_updates_available`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2256)
 - Cooldown: 10s
 
 Get the metadata for the latest available software version. This does not download or apply the update.
@@ -1689,11 +1601,7 @@ No parameters inferred.
 <a id="api-update-apply"></a>
 ## `/api/update/apply`
 
-<<<<<<< HEAD
-- **Handler:** [`app_apply_update`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2263)
-=======
-- **Handler:** [`app_apply_update`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2206)
->>>>>>> origin/main
+- **Handler:** [`app_apply_update`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2290)
 - Authentication: Required (see [Authentication guide](authentication.md)).
 
 Download and apply a software update from the provided URL. Once started the update runs to its end on the device, even if the client stops reading the progress stream.
@@ -1724,11 +1632,7 @@ Download and apply a software update from the provided URL. Once started the upd
 <a id="api-in_ap_mode"></a>
 ## `/api/in_ap_mode`
 
-<<<<<<< HEAD
-- **Handler:** [`app_inAPMode`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2316)
-=======
-- **Handler:** [`app_inAPMode`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2278)
->>>>>>> origin/main
+- **Handler:** [`app_inAPMode`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2362)
 
 
 Indicates if Vector is running in AP or app mode
@@ -1752,11 +1656,7 @@ No parameters inferred.
 <a id="api-in_ap_mode"></a>
 ## `/api/in_ap_mode`
 
-<<<<<<< HEAD
-- **Handler:** [`app_inAPMode`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2339)
-=======
-- **Handler:** [`app_inAPMode`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2301)
->>>>>>> origin/main
+- **Handler:** [`app_inAPMode`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2385)
 
 
 No description provided.
@@ -1772,11 +1672,7 @@ No structured response documented.
 <a id="api-settings-set_vector_config"></a>
 ## `/api/settings/set_vector_config`
 
-<<<<<<< HEAD
-- **Handler:** [`app_setWifi`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2344)
-=======
-- **Handler:** [`app_setWifi`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2306)
->>>>>>> origin/main
+- **Handler:** [`app_setWifi`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2390)
 
 
 [AP Mode Only] Configure Wi-Fi credentials and default game
@@ -1804,11 +1700,7 @@ No structured response documented.
 <a id="api-available_ssids"></a>
 ## `/api/available_ssids`
 
-<<<<<<< HEAD
-- **Handler:** [`app_getAvailableSSIDs`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2395)
-=======
-- **Handler:** [`app_getAvailableSSIDs`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2370)
->>>>>>> origin/main
+- **Handler:** [`app_getAvailableSSIDs`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2454)
 
 
 [AP Mode Only] Scan for nearby Wi-Fi networks

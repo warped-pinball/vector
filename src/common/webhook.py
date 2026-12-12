@@ -1,10 +1,12 @@
-# Webhook messages: a few rare board events POSTed over HTTPS to one URL.
+# Webhook messages: a few rare board events POSTed to one URL.
 #
 # This is the off-LAN sibling of origin.py.  Origin listens on the same
 # network and hears every game event over UDP; a webhook lives somewhere on
-# the internet and only hears the events worth a round trip: the end of a
-# game, a fault raised or cleared, and the board starting up.  The live game
-# state stream never goes over a webhook.
+# the internet and only hears the events worth a round trip: the board
+# starting up, a fault raised or cleared, the end of a game, a change to the
+# machine's adjustments, and the switch health after a game.  The live game
+# state never goes over a webhook, and nothing at all is sent while a game is
+# being played: a TLS handshake holds the processor for seconds.
 #
 # It is strictly opt-in.  The owner registers a URL and shared secret over
 # the authenticated /api/webhook/target route; with nothing registered this
@@ -16,11 +18,15 @@
 #     Content-Type: application/json
 #     X-Vector-Signature: <64 hex chars of HMAC-SHA256(secret, body)>
 #
-#     {"machine_id": "...", "type": "end_of_game", "n": 7, "data": {...}}
+#     {"machine_id": "...", "type": "end_of_game", "boot": "9f3a61c2", "n": 7, "data": {...}}
 #
-# The body has the same shape as an Origin message, and "n" counts up from 1
-# after every boot ("reset" is usually the first), so a receiver
-# can spot a gap or a replay.
+# The body has the same shape as an Origin message.  "boot" is a random id
+# picked at every power up and "n" counts up from 1 after it ("reset" is
+# usually the first), so a receiver can spot a gap or a replay.
+#
+# The URL may be https:// or http://.  Plain http skips the TLS handshake,
+# which is the expensive part of a send (about 30 KB of RAM and seconds of
+# processor time); the signature still proves who sent the message.
 #
 # Unlike Origin's target, the registration is saved in FRAM (the "webhook"
 # record of SPI_DataStore): a listener on the internet cannot notice a reboot
@@ -29,8 +35,9 @@
 #
 # Delivery is best effort.  Events wait in a short RAM queue and are sent by
 # a background task, never from the code that raised them, so a slow or
-# unreachable server cannot stall score tracking.  A failed send is retried
-# once; after that the event is dropped.
+# unreachable server cannot stall score tracking.  The task holds everything
+# back while a game is active and for a few seconds after it.  A failed send
+# is retried once; after that the event is dropped.
 
 from micropython import const
 
@@ -43,7 +50,8 @@ _REGISTERED = const(0x57)
 MAX_URL_LENGTH = const(160)
 MAX_SECRET_LENGTH = const(64)
 # Events waiting to be sent; the oldest is dropped when a new one arrives on a full queue.
-# A boot sends three (fault, fault_cleared, reset) and a game sends one.
+# A boot sends three (fault, fault_cleared, reset) and a game sends two
+# (end_of_game, switch_health).
 _MAX_QUEUE = const(4)
 # Attempts per event before it is dropped
 _MAX_ATTEMPTS = const(2)
@@ -51,6 +59,19 @@ _MAX_ATTEMPTS = const(2)
 _RETRY_DELAY_MS = const(30000)
 # Give up on a single request after this long
 _REQUEST_TIMEOUT_S = const(15)
+# Free heap a send needs before it starts.  A TLS handshake peaks near 35 KB
+# and fails outright below about 28 KB free; a plain http send needs very little.
+_MIN_FREE_TLS = const(64000)
+_MIN_FREE_PLAIN = const(16000)
+# Bytes of the reply that are read: b"HTTP/1.1 200".  Nothing after the status
+# code is needed, and an unbounded read lets a server fill the heap.
+_STATUS_HEAD_LENGTH = const(12)
+# After a game ends, wait this long before sending anything
+_QUIET_AFTER_GAME_MS = const(10000)
+# After a game ends, wait this long before reporting the switch health
+_SWITCH_HEALTH_DELAY_MS = const(30000)
+# How often the adjustments are checked for a change while no game is active
+_ADJUSTMENTS_CHECK_MS = const(30000)
 
 _url = None
 _secret = None
@@ -59,6 +80,14 @@ _counter = 0
 _queue = []
 _last_status = None
 _last_error = None
+_boot_id = None
+# ticks_ms when the last game ended, or None when no game has ended since boot
+_game_ended_at = None
+_game_was_active = False
+_switch_health_due = False
+# crc32 of the adjustments last reported (or first seen), and of the last check
+_adjustments_reported = None
+_adjustments_seen = None
 
 
 def _write_record(url, secret):
@@ -103,10 +132,15 @@ def _load():
 
 
 def parse_url(url):
-    """Split an https URL into (host, port, path), or raise ValueError."""
-    if not url.startswith("https://"):
-        raise ValueError("url must start with https://")
-    rest = url[8:]
+    """Split an https or http URL into (secure, host, port, path), or raise ValueError."""
+    if url.startswith("https://"):
+        secure = True
+        rest = url[8:]
+    elif url.startswith("http://"):
+        secure = False
+        rest = url[7:]
+    else:
+        raise ValueError("url must start with https:// or http://")
     slash = rest.find("/")
     if slash == -1:
         host_port, path = rest, "/"
@@ -116,10 +150,10 @@ def parse_url(url):
         host, port = host_port.split(":", 1)
         port = int(port)
     else:
-        host, port = host_port, 443
+        host, port = host_port, 443 if secure else 80
     if not host:
         raise ValueError("url has no host")
-    return host, port, path
+    return secure, host, port, path
 
 
 def set_target(url, secret):
@@ -157,11 +191,12 @@ def release_memory():
 
 
 def get_status():
-    """The registered URL and how delivery is going.  Never includes the secret."""
+    """The registered URL and how delivery is going ("in_game": sends are held until the game ends).  Never includes the secret."""
     _load()
     return {
         "url": _url,
         "queued": len(_queue),
+        "in_game": _game_was_active,
         "last_status": _last_status,
         "last_error": _last_error,
     }
@@ -180,7 +215,7 @@ def send(message_type, data=None):
         from ujson import dumps
 
         _counter += 1
-        message = {"machine_id": get_machine_id(), "type": message_type, "n": _counter}
+        message = {"machine_id": get_machine_id(), "type": message_type, "boot": _get_boot_id(), "n": _counter}
         if data is not None:
             message["data"] = data
 
@@ -192,32 +227,124 @@ def send(message_type, data=None):
         print("Error queueing webhook message:", e)
 
 
+def _get_boot_id():
+    """A random id picked once per power up, so a receiver can tell one boot's "n" from another's."""
+    global _boot_id
+    if _boot_id is None:
+        from os import urandom
+
+        from ubinascii import hexlify
+
+        _boot_id = hexlify(urandom(4)).decode()
+    return _boot_id
+
+
+def boot_data():
+    """Details sent with the "reset" event: which firmware and game this board runs."""
+    data = {}
+    try:
+        import SharedState as S
+        from systemConfig import SystemVersion, vectorSystem
+
+        data["version"] = SystemVersion
+        data["system"] = vectorSystem
+        data["game"] = S.gdata.get("GameInfo", {}).get("GameName")
+    except Exception as e:
+        print("Error reading webhook boot data:", e)
+    return data
+
+
+def _game_active():
+    """True while a game is being played.  Nothing is sent then."""
+    try:
+        import DataMapper
+
+        return bool(DataMapper.get_game_active())
+    except Exception:
+        pass
+    try:
+        # EM boards have no DataMapper.get_game_active; their score tracker keeps this flag
+        import SharedState as S
+
+        return bool(S.game_status.get("game_active"))
+    except Exception:
+        return False
+
+
+def _check_adjustments():
+    """Queue "adjustments_changed" once the machine's adjustments differ from the last report and have settled."""
+    global _adjustments_reported, _adjustments_seen
+
+    try:
+        from binascii import crc32
+
+        import Adjustments
+
+        # (start, end, ...) on boards that keep adjustments in shadow RAM, None on the rest
+        adjustment_range = Adjustments._get_range_from_gamedef()
+        if not adjustment_range or not adjustment_range[0] or not adjustment_range[1]:
+            return
+        checksum = crc32(Adjustments.shadowRam[adjustment_range[0] : adjustment_range[1]])
+
+        if _adjustments_reported is None:
+            # First look since boot or registration: remember it, report nothing
+            _adjustments_reported = checksum
+        elif checksum != _adjustments_reported and checksum == _adjustments_seen:
+            # Changed, and the same on two checks in a row: the operator has left the menu
+            _adjustments_reported = checksum
+            profile = None
+            index = Adjustments.get_active_adjustment()
+            if index is not None:
+                profile = Adjustments.get_names()[index]
+            send("adjustments_changed", {"profile": profile})
+        _adjustments_seen = checksum
+    except Exception as e:
+        print("Error checking adjustments for webhook:", e)
+
+
+def _send_switch_health():
+    """Queue "switch_health": [row, column, health percent, label] for every switch the game defines."""
+    try:
+        import Switches
+
+        switches = [[s["row"], s["col"], s["val"], s["label"]] for s in Switches.get_diagnostics()]
+        if switches:
+            send("switch_health", {"switches": switches})
+    except Exception as e:
+        print("Error queueing webhook switch health:", e)
+
+
 async def _post(body):
     """POST ``body`` to the registered URL and return the HTTP status code."""
-    from gc import collect
+    from gc import collect, mem_free
 
     import uasyncio
     from backend import hmac_sha256
     from ubinascii import hexlify
 
-    host, port, path = parse_url(_url)
-    host_header = host if port == 443 else "%s:%d" % (host, port)
+    secure, host, port, path = parse_url(_url)
+    host_header = host if port == (443 if secure else 80) else "%s:%d" % (host, port)
     signature = hexlify(hmac_sha256(_secret, body)).decode()
 
-    try:
-        import ssl
-    except ImportError:
-        import ussl as ssl
-
-    # Matches mrequests: encrypt the connection, but don't fail on a
-    # certificate the board has no root store to check.  The signature, not
-    # TLS, is what lets the receiver trust the message.
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    if hasattr(ssl, "CERT_OPTIONAL"):
-        context.verify_mode = ssl.CERT_OPTIONAL
-
-    # The TLS handshake needs a large block of free memory
+    # The TLS handshake needs a large block of free memory.  Starting one
+    # without it fails anyway, and can starve the rest of the board first.
     collect()
+    if mem_free() < (_MIN_FREE_TLS if secure else _MIN_FREE_PLAIN):
+        raise MemoryError("not enough free memory to send")
+
+    context = None
+    if secure:
+        try:
+            import ssl
+        except ImportError:
+            import ussl as ssl
+
+        # Matches mrequests: encrypt the connection, but don't fail on a
+        # certificate the board has no root store to check.  The signature, not
+        # TLS, is what lets the receiver trust the message.
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        if hasattr(ssl, "CERT_OPTIONAL"):
+            context.verify_mode = ssl.CERT_OPTIONAL
 
     reader, writer = await uasyncio.wait_for(uasyncio.open_connection(host, port, ssl=context), _REQUEST_TIMEOUT_S)
     try:
@@ -227,9 +354,11 @@ async def _post(body):
         )
         writer.write(body)
         await uasyncio.wait_for(writer.drain(), _REQUEST_TIMEOUT_S)
-        status_line = await uasyncio.wait_for(reader.readline(), _REQUEST_TIMEOUT_S)
-        # b"HTTP/1.1 200 OK\r\n"
-        return int(status_line.split(b" ", 2)[1])
+        # b"HTTP/1.1 200": a fixed, short read.  The rest of the reply is never read.
+        head = await uasyncio.wait_for(reader.readexactly(_STATUS_HEAD_LENGTH), _REQUEST_TIMEOUT_S)
+        if not head.startswith(b"HTTP/"):
+            raise ValueError("reply is not HTTP")
+        return int(head[9:12])
     finally:
         writer.close()
         await writer.wait_closed()
@@ -237,19 +366,49 @@ async def _post(body):
 
 
 async def run():
-    """Background task: deliver queued events one at a time."""
-    global _last_status, _last_error
+    """Background task: watch for the events this module raises itself and deliver the queue, one event at a time."""
+    global _last_status, _last_error, _game_ended_at, _game_was_active, _switch_health_due, _adjustments_reported
     from time import ticks_add, ticks_diff, ticks_ms
 
     import phew.server
     import uasyncio
     from phew import is_connected_to_wifi
 
+    # The machine is still filling its RAM right after power up; look at the adjustments once it has settled
+    next_adjustments_check = ticks_add(ticks_ms(), _ADJUSTMENTS_CHECK_MS)
+
     while True:
         await uasyncio.sleep_ms(1000)
 
+        _load()
         # An update halts the schedule to free memory; a TLS handshake would undo that
-        if not _queue or _url is None or phew.server._halt_schedule:
+        if _url is None or phew.server._halt_schedule:
+            # Take a fresh look at the adjustments when a webhook is registered later
+            _adjustments_reported = None
+            continue
+
+        # Nothing is sent, checked or queued by this task while a game is being played
+        now = ticks_ms()
+        if _game_active():
+            _game_was_active = True
+            continue
+        if _game_was_active:
+            _game_was_active = False
+            _game_ended_at = now
+            _switch_health_due = True
+        if _game_ended_at is not None:
+            since_game = ticks_diff(now, _game_ended_at)
+            if since_game < _QUIET_AFTER_GAME_MS:
+                continue
+            if _switch_health_due and since_game >= _SWITCH_HEALTH_DELAY_MS:
+                _switch_health_due = False
+                _send_switch_health()
+
+        if ticks_diff(now, next_adjustments_check) >= 0:
+            next_adjustments_check = ticks_add(now, _ADJUSTMENTS_CHECK_MS)
+            _check_adjustments()
+
+        if not _queue:
             continue
         entry = _queue[0]
         if ticks_diff(ticks_ms(), entry[2]) < 0 or not is_connected_to_wifi():

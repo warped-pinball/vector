@@ -142,6 +142,7 @@ def push_end_of_game(game, try_count):
 def push_reset():
     send_origin_message("reset")
 
+    from webhook import boot_data
     from webhook import send as webhook_send
 
-    webhook_send("reset")
+    webhook_send("reset", boot_data())

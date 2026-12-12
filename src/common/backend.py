@@ -1913,7 +1913,7 @@ def app_origin_target(request):
 def app_webhook_target(request):
     """
     @api
-    summary: Register an HTTPS URL this board POSTs its rare events to
+    summary: Register a URL this board POSTs its rare events to
     auth: true
     request:
       body:
@@ -1924,7 +1924,7 @@ def app_webhook_target(request):
         - name: url
           type: string
           required: false
-          description: https:// URL to POST events to; required when enabling
+          description: https:// or http:// URL to POST events to; required when enabling
         - name: secret
           type: string
           required: false
@@ -1937,9 +1937,10 @@ def app_webhook_target(request):
           description: Missing or invalid url, or a missing/oversized secret
     @end
 
-    Off unless registered.  Sends only the end of a game, a fault raised or
-    cleared, and a reset after boot -- never the live game state.  Each
-    request carries X-Vector-Signature: hex HMAC-SHA256(secret, body).  The
+    Off unless registered.  Sends a reset after boot, a fault raised or
+    cleared, the end of a game, a change to the adjustments and the switch
+    health after a game -- never the live game state, and nothing while a
+    game is being played.  Each request carries X-Vector-Signature: hex HMAC-SHA256(secret, body).  The
     registration is saved in FRAM, so it survives reboots and updates.
     """
     import webhook
@@ -1951,12 +1952,12 @@ def app_webhook_target(request):
 
     url = data.get("url")
     if not url or not isinstance(url, str) or len(url) > webhook.MAX_URL_LENGTH:
-        return '{"error":"an https url of up to %d characters is required"}' % webhook.MAX_URL_LENGTH, 400
+        return '{"error":"an https:// or http:// url of up to %d characters is required"}' % webhook.MAX_URL_LENGTH, 400
     try:
         url.encode("ascii")
         webhook.parse_url(url)
     except Exception:
-        return '{"error":"an https url of up to %d characters is required"}' % webhook.MAX_URL_LENGTH, 400
+        return '{"error":"an https:// or http:// url of up to %d characters is required"}' % webhook.MAX_URL_LENGTH, 400
 
     secret = data.get("secret")
     if not secret or not isinstance(secret, str) or len(secret) > webhook.MAX_SECRET_LENGTH:
@@ -1981,8 +1982,8 @@ def app_webhook_status(request):
         - code: 200
           description: Webhook status returned
       body:
-        description: The registered URL (null when none), events waiting, and the last attempt's HTTP status or error
-        example: {"url": "https://example.com/hook", "queued": 0, "last_status": 200, "last_error": null}
+        description: The registered URL (null when none), events waiting, whether sends are held for a game in progress, and the last attempt's HTTP status or error
+        example: {"url": "https://example.com/hook", "queued": 0, "in_game": false, "last_status": 200, "last_error": null}
     @end
     """
     import webhook

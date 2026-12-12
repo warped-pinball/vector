@@ -358,9 +358,10 @@
   <section>
     <h3>Webhook</h3>
     <p>
-      Send the end of each game, faults, and startups to an HTTPS address of
-      your choice. Off unless you set it. Each request is signed with your
-      secret.
+      Send startups, faults, the end of each game, adjustment changes, and
+      switch health to a web address of your choice. Off unless you set it.
+      Nothing is sent while a game is being played. Each request is signed
+      with your secret.
       <a href="https://docs.warpedpinball.com/webhooks/" target="_blank"
         >How webhooks work</a
       >

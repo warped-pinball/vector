@@ -1,6 +1,8 @@
 # Webhooks
 
-A webhook lets a service off your local network hear about a few board events: the end of a game, a fault being raised or cleared, and the board starting up. The board POSTs each event over HTTPS to one URL you choose.
+A webhook lets a service off your local network hear about a few board events: the board starting up, a fault being raised or cleared, the end of a game, a change to the machine's adjustments, and the switch health after a game. The board POSTs each event to one URL you choose.
+
+Nothing is sent while a game is being played. Events raised during a game wait until it is over.
 
 Webhooks are **off unless you turn them on**. With no webhook registered the board opens no outbound connections for them.
 
@@ -14,7 +16,7 @@ To set it up from a script instead, call the authenticated [`/api/webhook/target
 {"url": "https://example.com/hooks/vector", "secret": "a-long-random-string"}
 ```
 
-- `url` must start with `https://` and be at most 160 characters.
+- `url` must start with `https://` or `http://` and be at most 160 characters. See [HTTPS or HTTP](#https-or-http).
 - `secret` is 1-64 ASCII characters. The board never sends it; it only signs with it.
 
 The registration is saved in the board's FRAM, so it survives reboots and software updates. To stop sending and forget the registration, send `{"enable": false}`. A factory reset also removes it.
@@ -22,8 +24,10 @@ The registration is saved in the board's FRAM, so it survives reboots and softwa
 [`/api/webhook/status`](routes.md) (authenticated) shows the registered URL, how many events are waiting, and the result of the last attempt. That's useful while you are setting up a receiver:
 
 ```json
-{"url": "https://example.com/hooks/vector", "queued": 0, "last_status": 200, "last_error": null}
+{"url": "https://example.com/hooks/vector", "queued": 0, "in_game": false, "last_status": 200, "last_error": null}
 ```
+
+`in_game` is true while a game is being played and sends are held.
 
 ## What the board sends
 
@@ -32,24 +36,27 @@ POST /hooks/vector HTTP/1.1
 Content-Type: application/json
 X-Vector-Signature: 3f1c...e9   (64 hex characters)
 
-{"machine_id": "a1b2c3d4", "type": "end_of_game", "n": 7, "data": {"plays": [["ABC", 1234560], ["XYZ", 980110]], "game_num": 42}}
+{"machine_id": "a1b2c3d4", "type": "end_of_game", "boot": "9f3a61c2", "n": 7, "data": {"plays": [["ABC", 1234560], ["XYZ", 980110]], "game_num": 42}}
 ```
 
 | Field | Meaning |
 | --- | --- |
 | `machine_id` | The same id as [`/api/machine_id`](routes.md) and Origin messages |
 | `type` | One of the events below |
-| `n` | Counts up from 1 after every boot. A gap means an event was lost; a repeat can be dropped |
+| `boot` | A random id the board picks every time it powers up |
+| `n` | Counts up from 1 after every boot. Within one `boot`, a gap means an event was lost and a repeat can be dropped |
 | `data` | Event details, when the event has any |
 
 | `type` | `data` | Sent when |
 | --- | --- | --- |
-| `reset` | none | The board has started up (usually `n: 1`; a fault raised during boot can come first) |
-| `end_of_game` | `plays`: `[initials, score]` for each player who scored; `game_num` | A game ends |
+| `reset` | `version`: firmware version; `system`: e.g. `"wpc"`; `game`: the game's name | The board has started up (usually `n: 1`; a fault raised during boot can come first) |
 | `fault` | `fault`: the fault text, e.g. `"HDWR02: No Bus Activity"` | A fault is raised |
 | `fault_cleared` | `fault`: the fault code, e.g. `"WIFI02"` | A raised fault clears |
+| `end_of_game` | `plays`: `[initials, score]` for each player who scored; `game_num` | About 10 seconds after a game ends |
+| `switch_health` | `switches`: `[row, column, health, label]` for every switch the game defines; `health` is 0-100, as on the board's switch diagnostics page | About 30 seconds after a game ends |
+| `adjustments_changed` | `profile`: the name of the saved adjustment profile that now matches, or `null` | The machine's adjustments changed, in the machine's own menu or by restoring a profile. Sent once the change has held for 30 seconds |
 
-The live game state is never sent over a webhook.
+The live game state is never sent over a webhook. EM boards have no adjustments or switch matrix to report, so they send neither of the last two events.
 
 ## Verifying a request
 
@@ -65,12 +72,22 @@ def is_from_my_board(raw_body: bytes, signature: str, secret: str) -> bool:
     return hmac.compare_digest(expected, signature)
 ```
 
-The connection is encrypted, but the board has no certificate store to check your server's certificate against. The signature is what proves a request came from your board.
+To refuse a replayed request, remember the highest `n` you have seen for each `boot` and drop anything at or below it.
 
-Because the board does not check the certificate, a device that controls the network path can act as your server. It can read events or stop them. It cannot make or change an event without the secret, and the board never sends the secret. The board also ignores the response body, so a false server cannot control the board.
+## HTTPS or HTTP
+
+Most hosted services (Discord, Slack, Zapier and the like) only accept `https://`. Use `http://` only for a receiver you run yourself.
+
+An `https://` connection is encrypted, but the board has no certificate store to check your server's certificate against. The signature is what proves a request came from your board. A device that controls the network path can act as your server: it can read events or stop them. It cannot make or change an event without the secret, and the board never sends the secret.
+
+An `http://` connection is not encrypted, so anyone on the network path can read the events. They are still signed. In return the board skips the TLS handshake, which is the costly part of a send: it takes about 30 KB of the board's memory and holds its processor for one to six seconds. That is why the board never sends during a game.
+
+Either way the board reads only the status code of the reply, so a false server cannot control the board.
 
 ## Delivery
 
-Delivery is best effort. Events wait in a short queue on the board (4 events; the oldest is dropped when it is full) and are sent one at a time in the background, so a slow server never holds up the game. If a request fails or returns anything other than a 2xx status, the board retries it once about 30 seconds later and then drops it. While the board is off WiFi, events wait in that same queue. A software update drops the events that are waiting.
+Delivery is best effort. Events wait in a short queue on the board (4 events; the oldest is dropped when it is full) and are sent one at a time in the background. If a request fails or returns anything other than a 2xx status, the board retries it once about 30 seconds later and then drops it. While a game is being played, or the board is off WiFi, events wait in that same queue. A software update drops the events that are waiting.
 
-Reply quickly with any 2xx status; the board ignores the response body.
+If the board is short of free memory it does not start a send; that counts as a failed attempt.
+
+Reply quickly with any 2xx status; the board reads the status code and nothing else.
