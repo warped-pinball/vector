@@ -30,16 +30,25 @@ def load_targets(path: Path) -> List[Dict[str, Any]]:
     return json.loads(path.read_text())
 
 
+def smaller_update_files(name: str) -> tuple[str, str]:
+    """Beside the update file `name`: the compressed update, and the bridge file that leads a board to it.
+
+    They are published with every build so they can be tried on real boards,
+    but nothing points boards at them yet.
+    """
+    return str(Path(name).with_suffix(".bin")), str(Path(name).with_suffix(".bridge.json"))
+
+
 def pr_raw_artifact_metadata(targets: Iterable[Dict[str, Any]]) -> List[Dict[str, str]]:
+    """The files a PR build publishes. A file with a label gets a link in the PR comment, in the smaller update's column if it says so."""
     metadata = []
     for target in targets:
-        metadata.append(
-            {
-                "label": target["label"],
-                "source": target["output"],
-                "filename": target.get("raw_filename", target["artifact"]),
-            }
-        )
+        filename = target.get("raw_filename", target["artifact"])
+        metadata.append({"label": target["label"], "source": target["output"], "filename": filename})
+        if not target.get("tiny"):
+            (stream, bridge), (raw_stream, raw_bridge) = smaller_update_files(target["output"]), smaller_update_files(filename)
+            metadata.append({"source": stream, "filename": raw_stream})
+            metadata.append({"label": target["label"], "smaller": True, "source": bridge, "filename": raw_bridge})
     return metadata
 
 
@@ -77,7 +86,7 @@ def determine_versions(
 
     version = f"{base_version}{suffix}"
     target_versions = {key: f"{value}{suffix}" for key, value in target_base_versions.items()}
-    release_files = "\n".join(target["output"] for target in targets)
+    release_files = "\n".join(name for target in targets for name in (target["output"],) + (() if target.get("tiny") else smaller_update_files(target["output"])))
 
     return DetermineResult(
         version=version,
@@ -130,7 +139,14 @@ def build_updates(
     build_dir: str,
     sign: bool,
     private_key: str | None,
+    smaller_update_url: str,
 ) -> None:
+    """Build every target's update file, and with it the compressed update and its bridge file.
+
+    `smaller_update_url` is where the compressed update will be served from,
+    with {id} for the target and {raw} for its PR file name. The bridge file
+    is signed with that address inside, so it has to be known here.
+    """
     for target in targets:
         target_id = target["id"]
         hardware_id = target.get("hardware_id", target_id)
@@ -151,6 +167,10 @@ def build_updates(
 
         if target.get("tiny"):
             base_command.append("--tiny")
+        else:
+            stream, bridge = smaller_update_files(target["output"])
+            raw = smaller_update_files(target.get("raw_filename", target["artifact"]))[0]
+            base_command += ["--stream-output", stream, "--bridge-output", bridge, "--url", smaller_update_url.format(id=target_id, raw=raw)]
 
         if sign and private_key:
             with tempfile.NamedTemporaryFile("w", delete=False) as key_file:
@@ -167,11 +187,12 @@ def build_updates(
 def prepare_pr_artifacts(targets: Iterable[Dict[str, Any]], artifact_dir: Path) -> None:
     artifact_dir.mkdir(parents=True, exist_ok=True)
     for target in targets:
-        source = Path(target["output"])
-        if not source.exists():
-            continue
-        destination = artifact_dir / target["artifact"]
-        shutil.copy2(source, destination)
+        files = [(target["output"], target["artifact"])]
+        if not target.get("tiny"):
+            files += zip(smaller_update_files(target["output"]), smaller_update_files(target["artifact"]))
+        for source, name in files:
+            if Path(source).exists():
+                shutil.copy2(source, artifact_dir / name)
 
 
 def render_versions_section(
@@ -245,6 +266,7 @@ def parse_args() -> argparse.Namespace:
     build.add_argument("--build-dir", default="build")
     build.add_argument("--sign", action="store_true")
     build.add_argument("--private-key-env")
+    build.add_argument("--smaller-update-url", required=True, help="where the compressed update will be served from; {id} is the target, {raw} its PR file name")
 
     pr_artifacts = subparsers.add_parser("prepare-pr-artifacts")
     pr_artifacts.add_argument("--targets", type=Path, required=True)
@@ -325,6 +347,7 @@ def main() -> None:
             build_dir=args.build_dir,
             sign=args.sign,
             private_key=key,
+            smaller_update_url=args.smaller_update_url,
         )
 
     elif args.command == "prepare-pr-artifacts":

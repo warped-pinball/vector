@@ -52,10 +52,21 @@ jobs:
           PRIVATE_KEY: ${{ secrets.WARPED_PINBALL_PRIVATE_KEY }}
         run: |
           VERSIONS_JSON='${{ env.TARGET_VERSIONS }}'
+          # Beside each update file the build publishes the same update in the
+          # smaller compressed format, and a bridge file that leads a board to
+          # it. The bridge file is signed with the address of the compressed
+          # update inside, so the build has to know where that will be: beside
+          # this PR's raw files, or on the site that mirrors a release.
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            SMALLER_UPDATE_URL="https://raw.githubusercontent.com/${{ github.repository }}/pr-update-artifacts/pr-artifacts/pr-${{ github.event.pull_request.number }}/{raw}"
+          else
+            SMALLER_UPDATE_URL="http://software.warpedpinball.com/vector/{id}/updates/${{ env.VERSION }}/update.bin"
+          fi
           ARGS=(
             --targets dev/ci/targets.json
             --versions-json "$VERSIONS_JSON"
             --build-dir build
+            --smaller-update-url "$SMALLER_UPDATE_URL"
           )
           if [ "$SHOULD_SIGN" = "true" ] && [ -n "$PRIVATE_KEY" ]; then
             ARGS+=(--sign --private-key-env PRIVATE_KEY)
@@ -164,7 +175,7 @@ jobs:
               for (const file of files) {
                 let contents;
                 try {
-                  contents = await fs.readFile(file.source, 'utf8');
+                  contents = await fs.readFile(file.source);
                 } catch (error) {
                   if (error.code === 'ENOENT') {
                     core.warning(`Skipping ${file.source} because it was not found.`);
@@ -175,26 +186,30 @@ jobs:
 
                 const repoPath = `${basePath}/${file.filename}`;
 
-                // the checksum the board checks, from the file's last line
-                let sha256 = null;
-                try {
-                  const lastLine = contents.trimEnd().split('\n').pop();
-                  sha256 = JSON.parse(lastLine).sha256 || null;
-                } catch (error) {
-                  core.warning(`Could not read the checksum of ${file.source}.`);
-                }
+                // the compressed update is binary, so every file goes up as a blob
+                const { data: blob } = await github.rest.git.createBlob({
+                  owner,
+                  repo,
+                  content: contents.toString('base64'),
+                  encoding: 'base64',
+                });
 
                 treeEntries.push({
                   path: repoPath,
                   mode: '100644',
                   type: 'blob',
-                  content: contents,
+                  sha: blob.sha,
                 });
+
+                // a file a board is never pointed at gets no link
+                if (!file.label) {
+                  continue;
+                }
 
                 links.push({
                   name: file.label,
+                  smaller: Boolean(file.smaller),
                   url: `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${repoPath}`,
-                  sha256,
                 });
               }
 
@@ -289,24 +304,24 @@ jobs:
                 return;
               }
 
-              const bodyLines = [marker, '', 'Developer build links:'];
-
+              // one row per target: its update file, and the smaller update's bridge file
+              const rows = new Map();
               for (const link of rawLinks) {
-                bodyLines.push(`**${link.name}**`);
-                bodyLines.push('```text');
-                bodyLines.push(link.url);
-                bodyLines.push('```');
-                if (link.sha256) {
-                  bodyLines.push('sha256 (optional when uploading):');
-                  bodyLines.push('```text');
-                  bodyLines.push(link.sha256);
-                  bodyLines.push('```');
-                }
-                bodyLines.push('');
+                const row = rows.get(link.name) || {};
+                row[link.smaller ? 'smaller' : 'usual'] = `[link](${link.url})`;
+                rows.set(link.name, row);
               }
 
-              if (bodyLines[bodyLines.length - 1] === '') {
-                bodyLines.pop();
+              const bodyLines = [
+                marker,
+                '',
+                'Developer build links. Right click a link and copy its address to give it to a board.',
+                '',
+                '| Board | Update | Smaller update (not in use yet) |',
+                '|---|---|---|',
+              ];
+              for (const [name, row] of rows) {
+                bodyLines.push(`| ${name} | ${row.usual || ''} | ${row.smaller || ''} |`);
               }
 
               const body = bodyLines.join('\n');

@@ -83,11 +83,11 @@ def build(src: Path, out: Path) -> None:
         name = target["id"]
         build_dir = out / name
         subprocess.run([sys.executable, "dev/build.py", "--build-dir", str(build_dir), "--target_hardware", name], cwd=src, check=True, stdout=subprocess.DEVNULL)
-        subprocess.run(
-            [sys.executable, "dev/build_update.py", "--build-dir", str(build_dir), "--output", str(out / f"{name}.update.json"), "--version", "0.0.0", "--target_hardware", name],
-            cwd=src,
-            check=True,
-        )
+        command = [sys.executable, "dev/build_update.py", "--build-dir", str(build_dir), "--output", str(out / f"{name}.update.json"), "--version", "0.0.0", "--target_hardware", name]
+        # the same update in the compressed format, where this tree builds it
+        if "--stream-output" in (src / "dev" / "build_update.py").read_text():
+            command += ["--stream-output", str(out / f"{name}.update.bin"), "--bridge-output", str(out / f"{name}.update.bridge.json"), "--url", "http://example.invalid/update.bin"]
+        subprocess.run(command, cwd=src, check=True)
         print(f"built {name}")
     (out / "targets.json").write_text(json.dumps(targets))
 
@@ -198,10 +198,12 @@ def replay_update(blocks: int, old: dict[str, bytes], new: dict[str, bytes], upd
 
             if meta.get("execute"):
                 if path == "/remove_extra_files.py":
+                    # updates built since the compressed format came in leave update.json alone here
+                    kept = set(new) | ({"/update.json"} if b"'/update.json'" in b"".join(chunks) else set())
                     for root, _dirs, names in list(fs.walk("/")):
                         for name in names:
                             extra = root.rstrip("/") + "/" + name
-                            if extra not in new:
+                            if extra not in kept:
                                 fs.remove(extra)
                                 update_removed = update_removed or extra == "/update.json"
                 elif path == "/remove_update_file.py":
@@ -270,7 +272,13 @@ def load_side(directory: Path | None) -> dict:
     side = {}
     for target in json.loads((directory / "targets.json").read_text()):
         update = (directory / f"{target['id']}.update.json").read_bytes()
-        side[target["id"]] = {**target, "files": build_files(directory / target["id"]), "update": update + b" " * SIGNATURE_EXTRA_BYTES}
+        smaller = directory / f"{target['id']}.update.bin"
+        side[target["id"]] = {
+            **target,
+            "files": build_files(directory / target["id"]),
+            "update": update + b" " * SIGNATURE_EXTRA_BYTES,
+            "smaller_update_bytes": smaller.stat().st_size + SIGNATURE_EXTRA_BYTES if smaller.exists() else None,
+        }
     return side
 
 
@@ -284,6 +292,7 @@ def measure_target(head: dict, base: dict | None, boards: dict) -> dict:
         "blocks": installed_blocks(files),
         "directories": directories(files),
         "update_bytes": len(head["update"]),
+        "smaller_update_bytes": head.get("smaller_update_bytes"),
         "categories": {name: sum(file_blocks(len(c)) for p, c in files.items() if category(p) == name) for name in CATEGORIES},
         "picos": {},
     }
@@ -410,16 +419,17 @@ def render_storage(data: dict) -> str:
 
     lines += ["", "<details><summary>Update file, file counts and where the space goes</summary>", ""]
     lines += [
-        "| Target | Update file | vs base | Files | vs base | Lost to blocks and directories | " + " | ".join(c.capitalize() for c in CATEGORIES) + " |",
-        "|---|--:|--:|--:|--:|--:|" + "--:|" * len(CATEGORIES),
+        "| Target | Update file | vs base | Compressed update (not in use yet) | Files | vs base | Lost to blocks and directories | " + " | ".join(c.capitalize() for c in CATEGORIES) + " |",
+        "|---|--:|--:|--:|--:|--:|--:|" + "--:|" * len(CATEGORIES),
     ]
     for target in data["targets"].values():
         base = target.get("base")
         rounding = target["blocks"] * BLOCK - target["bytes"]
         files_delta = "new" if not base else f"{target['files'] - base['files']:+d}" if target["files"] != base["files"] else "no change"
+        smaller = kb(target["smaller_update_bytes"], 1) if target.get("smaller_update_bytes") else "-"
         cells = [f"{kb(target['categories'][c])} ({delta(target['categories'][c], base and base['categories'][c])})" for c in CATEGORIES]
         lines.append(
-            f"| {target['label']} | {kb(target['update_bytes'], 1)} | {delta(target['update_bytes'], base and base['update_bytes'], 1)} | {target['files']} | {files_delta} | {kb(rounding, 1)} | "
+            f"| {target['label']} | {kb(target['update_bytes'], 1)} | {delta(target['update_bytes'], base and base['update_bytes'], 1)} | {smaller} | {target['files']} | {files_delta} | {kb(rounding, 1)} | "
             + " | ".join(cells)
             + " |"
         )

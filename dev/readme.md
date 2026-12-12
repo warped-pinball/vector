@@ -85,6 +85,35 @@ The script packages files from `build/<hardware>` by default and writes
 you point it at the root `build` directory the script automatically selects the
 appropriate hardware subfolder.
 
+### The compressed update and its bridge file
+
+Every build also publishes the same update in a smaller format, which nothing
+points boards at yet:
+
+```bash
+python dev/build_update.py --version 1.2.3 --target_hardware sys11 \
+  --stream-output update.bin --bridge-output update.bridge.json \
+  --url http://example.com/update.bin
+```
+
+- `update.bin` is every file of the build as raw bytes in one zlib stream,
+  behind a header line of JSON and in front of the signature line. A board
+  checks the signature and then decompresses the stream straight onto its
+  flash, so it needs room for the compressed file only. The stream uses a 512
+  byte window (`WINDOW_BITS` in `dev/build_update.py`), which is what the
+  board holds in RAM; the stream itself says which window it needs, so that
+  can change without a new updater on the boards. It always holds the whole
+  build, because installing it removes every file it does not list.
+- `update.bridge.json` is a small file in the usual format, so every release
+  since 1.0.0 can read it. A board on an older updater installs the current
+  updater from it and runs it, and that downloads and installs the update at
+  `--url`. A board whose updater knows the compressed format reads the
+  address from the bridge file's first line and goes straight there.
+
+To try it, give a board the bridge file's address as its update link.
+`dev/tests/test_update_install.py` runs the updater of every release since
+1.0.0 through a bridge file.
+
 ## Flash and RAM report
 
 Every pull request that touches the firmware gets one comment saying what it
