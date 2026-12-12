@@ -324,18 +324,11 @@
     return Math.min(SCORE_REELS_MAX, Math.max(SCORE_REELS_MIN, parsed));
   }
 
-<<<<<<< HEAD
-  checkForUpdates();
-  loadConfiguredSsidSignal();
-  window.initWebhook();
-}
-=======
   function clampDummyReels(value) {
     const parsed = parseInt(value, 10);
     if (!Number.isFinite(parsed)) return DUMMY_REELS_MIN;
     return Math.min(DUMMY_REELS_MAX, Math.max(DUMMY_REELS_MIN, parsed));
   }
->>>>>>> origin/main
 
   function clampPause(value) {
     const parsed = parseInt(value, 10);
@@ -901,6 +894,7 @@
 
     checkForUpdates();
     loadConfiguredSsidSignal();
+    window.initWebhook();
   }
 
   initializeAdminPage();
