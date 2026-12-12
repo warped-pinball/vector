@@ -368,7 +368,7 @@ function config_form_problem() {
     return "Select your game and ROM version.";
   }
   if (!vector_password && !saved_passwords.vector) {
-    return "Set an admin password. It protects the admin page, and Origin needs it to connect.";
+    return "An admin password is required. Type one to continue.";
   }
   if (byte_length(vector_password) > ADMIN_PASSWORD_MAX_BYTES) {
     return `The admin password is too long. Use ${ADMIN_PASSWORD_MAX_BYTES} characters or fewer.`;
