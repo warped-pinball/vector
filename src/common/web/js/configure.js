@@ -100,9 +100,16 @@ function keeps_wifi_password() {
   return saved_passwords.wifi && saved_ssid !== null && selected_ssid() === saved_ssid;
 }
 
+// The admin password as typed, without spaces at either end: the login prompt
+// trims what is typed there, so a password saved with them could never match.
+function typed_admin_password() {
+  return document.querySelector('input[name="vector_password"]').value.trim();
+}
+
 // For the confirmation dialog: what saving does to one password
 function password_change(input_name, kept) {
-  if (document.querySelector(`input[name="${input_name}"]`).value) {
+  const input = document.querySelector(`input[name="${input_name}"]`);
+  if (input_name === "vector_password" ? typed_admin_password() : input.value) {
     return "Updated";
   }
   return kept ? "Unchanged" : "None";
@@ -305,9 +312,7 @@ async function set_vector_config() {
   const wifi_password = document.querySelector(
     'input[name="wifi_password"]',
   ).value;
-  const vector_password = document.querySelector(
-    'input[name="vector_password"]',
-  ).value;
+  const vector_password = typed_admin_password();
   const game_config = window.getDropDownValue("game_config_select");
 
   data = {
@@ -348,9 +353,7 @@ function config_form_problem() {
   const wifi_password = document.querySelector(
     'input[name="wifi_password"]',
   ).value;
-  const vector_password = document.querySelector(
-    'input[name="vector_password"]',
-  ).value;
+  const vector_password = typed_admin_password();
 
   if (!ssid) {
     return "Select a WiFi network, or type in the name of a hidden one.";

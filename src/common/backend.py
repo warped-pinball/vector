@@ -2411,7 +2411,8 @@ def add_ap_mode_routes():
         # Setup needs an admin password, typed now or saved before. A board
         # already running without one keeps working; it is only asked for one
         # the next time it is set up.
-        vector_password = data["vector_password"] or saved["Gpassword"]
+        # Spaces at either end are dropped: the login prompt trims what is typed.
+        vector_password = data["vector_password"].strip() or saved["Gpassword"]
         if not vector_password:
             return json_dumps({"error": "Invalid vector_password: a password is required"}), 400
 
