@@ -165,7 +165,20 @@ jobs:
         id: flash_check
         if: contains(inputs.stages || 'all', 'all') || contains(inputs.stages || '', 'flash-check')
         continue-on-error: true
-        run: python dev/hil/flash_and_check.py
+        env:
+          HIL_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python dev/hil/flash_and_check.py --resources "$RUNNER_TEMP/hil-resources.json"
+
+      # RAM and flash use as each board reported it, for the Resources job
+      # and, from a run on main, as the baseline later pull requests are
+      # compared with.
+      - name: Upload RAM and flash measurements
+        if: always() && steps.flash_check.outcome != 'skipped'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: hil-resources
+          path: ${{ runner.temp }}/hil-resources.json
+          if-no-files-found: ignore
 
       # The WarpedPinball-1 security fixes, over HTTP against the firmware
       # flash-check just put on the boards. Before the matrix, which changes
@@ -240,6 +253,73 @@ jobs:
             [ "$outcome" = "failure" ] && failed=1
           done
           exit "$failed"
+
+  # RAM and flash in use on the boards, against what main measured, in the job
+  # summary and on the pull request's size comment (size-report.yml starts
+  # that comment with the flash estimate). On a GitHub-hosted runner: the
+  # bench job holds no token that can write.
+  resources:
+    name: Resources
+    needs: bench
+    if: always() && needs.bench.result != 'skipped' && needs.bench.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.run_id }}
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Collect the measurements
+        id: collect
+        run: |
+          mkdir -p measured/head
+          if ! gh run download "$RUN_ID" --repo "$REPO" --name hil-resources --dir measured/head; then
+            echo "this run measured no board"
+            exit 0
+          fi
+          echo "found=true" >> "$GITHUB_OUTPUT"
+
+          fetch() {
+            gh api "repos/$REPO/actions/artifacts/$1/zip" > "$2.zip" && mkdir -p "$2" && unzip -q -o "$2.zip" -d "$2"
+          }
+
+          # Main's bench runs, newest first. A run only covers the boards its
+          # change reached, so several are read and the newest wins per board.
+          n=0
+          for id in $(gh api "repos/$REPO/actions/artifacts?name=hil-resources&per_page=50" \
+              --jq ".artifacts[] | select(.expired == false and .workflow_run.head_branch == \"main\" and .workflow_run.id != $RUN_ID) | .id" | head -8); do
+            n=$((n + 1))
+            fetch "$id" "measured/base-$(printf '%02d' "$n")" || true
+          done
+
+          # The flash estimate of this same commit, to check it against.
+          id=$(gh api "repos/$REPO/actions/artifacts?name=size-estimate&per_page=50" \
+              --jq "[.artifacts[] | select(.expired == false and .workflow_run.head_sha == \"$HEAD_SHA\")][0].id // empty")
+          if [ -n "$id" ]; then fetch "$id" measured/estimate || true; fi
+
+      - name: Report
+        if: steps.collect.outputs.found == 'true'
+        run: |
+          python3 dev/ci/size_report.py bench-report \
+            --head measured/head/hil-resources.json \
+            --base $(ls measured/base-*/hil-resources.json 2>/dev/null) \
+            --estimate measured/estimate/estimate.json \
+            --markdown bench.md
+          cat bench.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Comment on the pull request
+        if: steps.collect.outputs.found == 'true' && github.event_name == 'pull_request'
+        run: |
+          python3 dev/ci/size_report.py comment --repo "$REPO" --pr "$PR" --section bench --markdown bench.md \
+            || echo "::warning::could not comment on the pull request (a fork's token is read-only); the report is in this job's summary"
 
   # GitHub has no queue timeout for self-hosted jobs, so this stands in for
   # one: it watches the bench job from a GitHub-hosted runner and cancels the
