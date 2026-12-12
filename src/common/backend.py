@@ -1245,8 +1245,10 @@ def app_setScoreCap(request):
     json_data = request.data
     record = ds_read_record("extras", 0)
     if "on-machine" in json_data:
+        _webhook_setting("enter_initials_on_game", record.get("enter_initials_on_game"), bool(json_data["on-machine"]))
         record["enter_initials_on_game"] = bool(json_data["on-machine"])
     if "web-ui" in json_data:
+        _webhook_setting("claim_scores", record.get("claim_scores"), bool(json_data["web-ui"]))
         record["claim_scores"] = bool(json_data["web-ui"])
     ds_write_record("extras", record, 0)
 
@@ -1292,6 +1294,7 @@ def app_setTournamentMode(request):
     json_data = request.data
     if "tournament_mode" in json_data:
         info = ds_read_record("extras", 0)
+        _webhook_setting("tournament_mode", info.get("tournament_mode"), bool(json_data["tournament_mode"]))
         info["tournament_mode"] = bool(json_data["tournament_mode"])
         ds_write_record("extras", info, 0)
 
@@ -1335,6 +1338,7 @@ def app_setShowIP(request):
     """
     data = request.data
     info = ds_read_record("extras", 0)
+    _webhook_setting("show_ip_address", info.get("show_ip_address"), bool(data["show_ip"]))
     info["show_ip_address"] = bool(data["show_ip"])
     ds_write_record("extras", info, 0)
     import displayMessage
@@ -1413,6 +1417,8 @@ def app_setMidnightMadness(request):
     """
     data = request.data
     info = ds_read_record("extras", 0)
+    _webhook_setting("midnight_madness_always", info.get("MM_Always"), bool(data["always"]))
+    _webhook_setting("midnight_madness_enabled", info.get("WPCTimeOn"), bool(data["enabled"]))
     info["MM_Always"] = bool(data["always"])
     info["WPCTimeOn"] = bool(data["enabled"])
     ds_write_record("extras", info, 0)
@@ -1909,6 +1915,14 @@ def app_origin_target(request):
     return
 
 
+def _webhook_setting(name, old, new):
+    """Tell the webhook, if one is registered, that a board setting went from ``old`` to ``new``."""
+    if old != new:
+        from webhook import send as webhook_send
+
+        webhook_send("settings_changed", {"setting": name, "value": new})
+
+
 @add_route("/api/webhook/target", auth=True)
 def app_webhook_target(request):
     """
@@ -1938,9 +1952,10 @@ def app_webhook_target(request):
     @end
 
     Off unless registered.  Sends a reset after boot, a fault raised or
-    cleared, the end of a game, a change to the adjustments and the switch
-    health after a game -- never the live game state, and nothing while a
-    game is being played.  Each request carries X-Vector-Signature: hex HMAC-SHA256(secret, body).  The
+    cleared, the end of a game, a change to the adjustments or settings, the
+    switch health after a game, software updates and a daily heartbeat --
+    never the live game state or scores, and nothing while a game is being
+    played.  Each request carries X-Vector-Signature: hex HMAC-SHA256(secret, body).  The
     registration is saved in FRAM, so it survives reboots and updates.
     """
     import webhook
@@ -2182,6 +2197,7 @@ def app_set_current_format(request):
     if not set_active_format(format_id, data.get("Options", {})):
         return {"error": f"Invalid format: {format_id}"}, 400
 
+    _webhook_setting("score_format", None, format_id)
     return
 
 
@@ -2281,9 +2297,14 @@ def app_updates_available(request):
     from update import fetch_latest_release
 
     try:
-        return fetch_latest_release()
+        release = fetch_latest_release()
     except Exception as e:
         return json_dumps({"error": f"Could not verify update information: {e}"}), 502, "application/json"
+
+    from webhook import update_available
+
+    update_available(release.get("version"))
+    return release
 
 
 @add_route("/api/update/apply", auth=True, finish_on_disconnect=True)

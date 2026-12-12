@@ -1,6 +1,6 @@
 # Webhooks
 
-A webhook lets a service off your local network hear about a few board events: the board starting up, a fault being raised or cleared, the end of a game, a change to the machine's adjustments, and the switch health after a game. The board POSTs each event to one URL you choose.
+A webhook lets a service off your local network hear about a few board events: the board starting up, a fault being raised or cleared, a game being played, a change to the machine's adjustments or the board's settings, the switch health after a game, a software update, and a daily heartbeat. The board POSTs each event to one URL you choose.
 
 Nothing is sent while a game is being played. Events raised during a game wait until it is over.
 
@@ -56,7 +56,12 @@ X-Vector-Signature: 3f1c...e9   (64 hex characters)
 | `switch_health` | `switches`: `[row, column, health, label]` for every switch the game defines; `health` is 0-100, as on the board's switch diagnostics page | About 30 seconds after a game ends |
 | `adjustments_changed` | `profile`: the name of the saved adjustment profile that now matches, or `null` | The machine's adjustments changed, in the machine's own menu or by restoring a profile. Sent once the change has held for 30 seconds |
 
-The live game state is never sent over a webhook, and neither are scores or initials. EM boards have no adjustments or switch matrix to report, so they send neither of the last two events.
+| `settings_changed` | `setting` and its new `value`. Settings: `tournament_mode`, `score_format` (the format id), `show_ip_address`, `claim_scores`, `enter_initials_on_game`, `midnight_madness_enabled`, `midnight_madness_always` | A setting is changed from the board's web pages or API |
+| `update_available` | `version`: the running firmware; `available`: the newer one | An update check finds a newer version. The board only checks when someone opens its Admin page, and reports each version once per boot |
+| `update_installed` | `version`: the running firmware; `previous`: the one it replaced | The board has restarted after a software update |
+| `heartbeat` | `uptime_s`; `free_memory` in bytes; `wifi_rssi` in dBm; `games`: games played since boot; `faults`: codes of the faults raised now | Every 24 hours of uptime. If a day passes with no heartbeat, the board is off, off WiFi, or cannot reach you |
+
+The live game state is never sent over a webhook, and neither are scores or initials. A change to the WiFi network or the board password is not reported: those are set in setup mode, which ends in a restart, and the board keeps no record of the old values to compare against. EM boards have no adjustments or switch matrix to report, so they send neither of the last two events.
 
 ## Verifying a request
 
@@ -86,7 +91,7 @@ Either way the board reads only the status code of the reply, so a false server 
 
 ## Delivery
 
-Delivery is best effort. Events wait in a short queue on the board (4 events; the oldest is dropped when it is full) and are sent one at a time in the background. If a request fails or returns anything other than a 2xx status, the board retries it once about 30 seconds later and then drops it. While a game is being played, or the board is off WiFi, events wait in that same queue. A software update drops the events that are waiting.
+Delivery is best effort. Events wait in a short queue on the board (6 events; the oldest is dropped when it is full) and are sent one at a time in the background. If a request fails or returns anything other than a 2xx status, the board retries it once about 30 seconds later and then drops it. While a game is being played, or the board is off WiFi, events wait in that same queue. A software update drops the events that are waiting.
 
 If the board is short of free memory it does not start a send; that counts as a failed attempt.
 

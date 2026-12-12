@@ -343,6 +343,14 @@ def apply_update(url, skip_signature_check=False, expected_sha256=None):
             "percent": 100,
         }
 
+        # lets the next boot report which version this update replaced
+        try:
+            from webhook import note_update
+
+            note_update()
+        except Exception as e:
+            print("Unable to note the update for the webhook:", e)
+
         from machine import reset as machine_reset
         from reset_control import reset as reset_control
 

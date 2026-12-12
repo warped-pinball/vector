@@ -369,3 +369,88 @@ def test_boards_without_adjustments_or_switches_send_neither(webhook, board, mon
     board.game_active = False
     board.run_for(180000)
     assert webhook._queue == []
+
+
+@pytest.fixture
+def system_config(monkeypatch):
+    config = types.ModuleType("systemConfig")
+    config.SystemVersion = "2.0.7"
+    config.vectorSystem = "wpc"
+    monkeypatch.setitem(sys.modules, "systemConfig", config)
+    return config
+
+
+def queued(webhook):
+    import json
+
+    return [(body["type"], body.get("data")) for body in (json.loads(entry[0]) for entry in webhook._queue)]
+
+
+@pytest.mark.parametrize("found,reported", [("2.0.8", True), ("2.0.10", True), ("2.1.0", True), ("2.0.7", False), ("2.0.6", False), ("1.9.9", False), ("nightly", False), (None, False)])
+def test_update_available_reports_only_a_newer_version(webhook, system_config, found, reported):
+    webhook.set_target("https://example.com/hook", "s3cret")
+    webhook.update_available(found)
+    assert queued(webhook) == ([("update_available", {"version": "2.0.7", "available": found})] if reported else [])
+
+
+def test_update_available_reports_each_version_once(webhook, system_config):
+    webhook.set_target("https://example.com/hook", "s3cret")
+    webhook.update_available("2.0.8")
+    webhook.update_available("2.0.8")
+    webhook.update_available("2.0.9")
+    assert [data["available"] for _, data in queued(webhook)] == ["2.0.8", "2.0.9"]
+
+
+def test_update_installed_is_reported_on_the_boot_after_an_update(webhook, system_config, tmp_path):
+    webhook.set_target("https://example.com/hook", "s3cret")
+
+    # A boot that did not follow an update
+    webhook.report_update()
+    assert queued(webhook) == []
+
+    # The update notes the version it replaces, the new firmware boots and reports it once
+    webhook.note_update()
+    system_config.SystemVersion = "2.0.8"
+    webhook.report_update()
+    assert queued(webhook) == [("update_installed", {"version": "2.0.8", "previous": "2.0.7"})]
+    assert list(tmp_path.iterdir()) == []
+    webhook.report_update()
+    assert len(webhook._queue) == 1
+
+
+def test_an_update_leaves_nothing_behind_without_a_webhook(webhook, system_config, tmp_path):
+    webhook.note_update()
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_heartbeat_is_sent_once_a_day(webhook, board, monkeypatch):
+    shared_state = types.ModuleType("SharedState")
+    shared_state.faults = ["WIFI02: No Wifi Signal - weak"]
+    shared_state.game_status = {}
+    monkeypatch.setitem(sys.modules, "SharedState", shared_state)
+    adjustments = types.ModuleType("Adjustments")
+    adjustments._get_range_from_gamedef = lambda: None
+    monkeypatch.setitem(sys.modules, "Adjustments", adjustments)
+    switches = types.ModuleType("Switches")
+    switches.get_diagnostics = lambda: []
+    monkeypatch.setitem(sys.modules, "Switches", switches)
+    webhook.set_target("https://example.com/hook", "s3cret")
+    board.wifi = False
+    board.free = 123456
+
+    # One game on the first day
+    board.game_active = True
+    board.run_for(60000)
+    board.game_active = False
+    board.run_for(webhook._HEARTBEAT_S * 1000 - 120000)
+    assert queued(webhook) == []
+
+    board.run_for(120000)
+    events = queued(webhook)
+    assert [event for event, _ in events] == ["heartbeat"]
+    data = events[0][1]
+    assert abs(data.pop("uptime_s") - webhook._HEARTBEAT_S) <= 60
+    assert data == {"free_memory": 123456, "wifi_rssi": None, "games": 1, "faults": ["WIFI02"]}
+
+    board.run_for(webhook._HEARTBEAT_S * 1000)
+    assert [event for event, _ in queued(webhook)] == ["heartbeat", "heartbeat"]

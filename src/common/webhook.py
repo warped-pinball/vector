@@ -4,7 +4,8 @@
 # network and hears every game event over UDP; a webhook lives somewhere on
 # the internet and only hears the events worth a round trip: the board
 # starting up, a fault raised or cleared, the end of a game, a change to the
-# machine's adjustments, and the switch health after a game.  The live game
+# machine's adjustments or the board's settings, the switch health after a
+# game, a software update found or installed, and a daily heartbeat.  The live game
 # state, scores and initials never go over a webhook, and nothing at all is
 # sent while a game is being played: a TLS handshake holds the processor for
 # seconds.
@@ -51,9 +52,9 @@ _REGISTERED = const(0x57)
 MAX_URL_LENGTH = const(160)
 MAX_SECRET_LENGTH = const(64)
 # Events waiting to be sent; the oldest is dropped when a new one arrives on a full queue.
-# A boot sends three (fault, fault_cleared, reset) and a game sends two
-# (end_of_game, switch_health).
-_MAX_QUEUE = const(4)
+# A boot sends up to four (fault, fault_cleared, reset, update_installed) and
+# a game sends two (end_of_game, switch_health).
+_MAX_QUEUE = const(6)
 # Attempts per event before it is dropped
 _MAX_ATTEMPTS = const(2)
 # Wait before retrying a failed send
@@ -73,6 +74,11 @@ _QUIET_AFTER_GAME_MS = const(10000)
 _SWITCH_HEALTH_DELAY_MS = const(30000)
 # How often the adjustments are checked for a change while no game is active
 _ADJUSTMENTS_CHECK_MS = const(30000)
+# Seconds between heartbeats.  The first is sent this long after boot; "reset" covers the start.
+_HEARTBEAT_S = const(86400)
+# Written by an update just before it reboots, read and removed on the next
+# boot.  Holds the version the update replaced.
+_UPDATE_MARKER = "updated_from"
 
 _url = None
 _secret = None
@@ -89,6 +95,12 @@ _switch_health_due = False
 # crc32 of the adjustments last reported (or first seen), and of the last check
 _adjustments_reported = None
 _adjustments_seen = None
+# Milliseconds since the delivery task started, and the uptime the next heartbeat is due at
+_uptime_ms = 0
+_next_heartbeat_s = _HEARTBEAT_S
+_games_since_boot = 0
+# Newest version already reported by "update_available"
+_update_reported = None
 
 
 def _write_record(url, secret):
@@ -255,6 +267,85 @@ def boot_data():
     return data
 
 
+def _version_key(version):
+    """ "2.0.10" -> (2, 0, 10), so versions compare as numbers.  None when it is not three numbers."""
+    try:
+        parts = tuple(int(part) for part in version.split("."))
+        return parts if len(parts) == 3 else None
+    except Exception:
+        return None
+
+
+def update_available(version):
+    """Queue "update_available" the first time an update check finds a version newer than the one running."""
+    global _update_reported
+
+    try:
+        from systemConfig import SystemVersion
+
+        found, running = _version_key(version), _version_key(SystemVersion)
+        if found is None or running is None or found <= running or version == _update_reported:
+            return
+        _update_reported = version
+        send("update_available", {"version": SystemVersion, "available": version})
+    except Exception as e:
+        print("Error queueing webhook update notice:", e)
+
+
+def note_update():
+    """Called by an update just before it reboots: leave the running version where the next boot finds it."""
+    _load()
+    if _url is None:
+        return
+    try:
+        # systemConfig was imported before the update replaced its file, so this is still the old version
+        from systemConfig import SystemVersion
+
+        with open(_UPDATE_MARKER, "w") as f:
+            f.write(SystemVersion)
+    except Exception as e:
+        print("Error noting update for webhook:", e)
+
+
+def report_update():
+    """Called once after boot: queue "update_installed" when the last boot ended in an update."""
+    try:
+        from os import remove
+
+        try:
+            with open(_UPDATE_MARKER) as f:
+                previous = f.read().strip()
+        except OSError:
+            return
+        remove(_UPDATE_MARKER)
+
+        from systemConfig import SystemVersion
+
+        if previous and previous != SystemVersion:
+            send("update_installed", {"version": SystemVersion, "previous": previous})
+    except Exception as e:
+        print("Error queueing webhook update report:", e)
+
+
+def _send_heartbeat():
+    """Queue "heartbeat": proof the board is alive, and how it is doing."""
+    try:
+        from gc import mem_free
+
+        import SharedState as S
+
+        rssi = None
+        try:
+            import network
+
+            rssi = network.WLAN(network.STA_IF).status("rssi")
+        except Exception:
+            pass
+        send("heartbeat", {"uptime_s": _uptime_ms // 1000, "free_memory": mem_free(), "wifi_rssi": rssi, "games": _games_since_boot, "faults": [f.split(":", 1)[0] for f in S.faults or []]})
+    except Exception as e:
+        print("Error queueing webhook heartbeat:", e)
+
+
 def _game_active():
     """True while a game is being played.  Nothing is sent then."""
     try:
@@ -369,6 +460,7 @@ async def _post(body):
 async def run():
     """Background task: watch for the events this module raises itself and deliver the queue, one event at a time."""
     global _last_status, _last_error, _game_ended_at, _game_was_active, _switch_health_due, _adjustments_reported
+    global _uptime_ms, _next_heartbeat_s, _games_since_boot
     from time import ticks_add, ticks_diff, ticks_ms
 
     import phew.server
@@ -377,9 +469,15 @@ async def run():
 
     # The machine is still filling its RAM right after power up; look at the adjustments once it has settled
     next_adjustments_check = ticks_add(ticks_ms(), _ADJUSTMENTS_CHECK_MS)
+    last_tick = ticks_ms()
 
     while True:
         await uasyncio.sleep_ms(1000)
+
+        # ticks_ms wraps every 12 days, so uptime is added up a second at a time
+        now = ticks_ms()
+        _uptime_ms += ticks_diff(now, last_tick)
+        last_tick = now
 
         _load()
         # An update halts the schedule to free memory; a TLS handshake would undo that
@@ -389,7 +487,6 @@ async def run():
             continue
 
         # Nothing is sent, checked or queued by this task while a game is being played
-        now = ticks_ms()
         if _game_active():
             _game_was_active = True
             continue
@@ -397,6 +494,7 @@ async def run():
             _game_was_active = False
             _game_ended_at = now
             _switch_health_due = True
+            _games_since_boot += 1
         if _game_ended_at is not None:
             since_game = ticks_diff(now, _game_ended_at)
             if since_game < _QUIET_AFTER_GAME_MS:
@@ -408,6 +506,10 @@ async def run():
         if ticks_diff(now, next_adjustments_check) >= 0:
             next_adjustments_check = ticks_add(now, _ADJUSTMENTS_CHECK_MS)
             _check_adjustments()
+
+        if _uptime_ms // 1000 >= _next_heartbeat_s:
+            _next_heartbeat_s = _uptime_ms // 1000 + _HEARTBEAT_S
+            _send_heartbeat()
 
         if not _queue:
             continue
