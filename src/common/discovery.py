@@ -8,6 +8,8 @@
 import socket
 from random import choice
 
+import wifi_health
+
 from micropython import const
 
 
@@ -205,9 +207,22 @@ def _get_local_name_bytes():
 def _send(msg, addr=("255.255.255.255", _DISCOVERY_PORT)):
     # print(f"DISCOVERY: Sending message to {addr}: {msg}")
 
+    return send_bytes(msg.encode(), addr)
+
+
+def send_bytes(data, addr):
+    """Send one datagram. Returns False, without raising, when it could not go out."""
     global send_sock
-    _setup_sockets()
-    send_sock.sendto(msg.encode(), addr)
+    try:
+        # remaking the sockets after a radio restart can fail the same way a send does
+        _setup_sockets()
+        send_sock.sendto(data, addr)
+    except OSError as e:
+        wifi_health.note_send_error(e)
+        print("DISCOVERY: send failed:", e)
+        return False
+    wifi_health.note_send_ok()
+    return True
 
 
 def broadcast_hello():
@@ -295,8 +310,8 @@ def handle_message(msg, ip_str):
             # known_devices = [d for d in known_devices if not d.startswith(off_ip)]
 
             # ping the supposedly offline device
-            _send(DiscoveryMessage.ping(), (bytes_to_ip(off_ip), _DISCOVERY_PORT))
-            pending_ping = off_ip
+            if _send(DiscoveryMessage.ping(), (bytes_to_ip(off_ip), _DISCOVERY_PORT)):
+                pending_ping = off_ip
 
         # expect the registry to re-broadcast the full list
         registry_should_broadcast()
@@ -392,5 +407,5 @@ def ping_random_peer():
         return
 
     ip_bytes = choice(known_devices)[:4]
-    _send(DiscoveryMessage.ping(), (bytes_to_ip(ip_bytes), _DISCOVERY_PORT))
-    pending_ping = ip_bytes
+    if _send(DiscoveryMessage.ping(), (bytes_to_ip(ip_bytes), _DISCOVERY_PORT)):
+        pending_ping = ip_bytes

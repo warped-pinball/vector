@@ -64,7 +64,7 @@ Create a `dev/config.json` file so the sync script can configure Wi‑Fi and gam
   "ssid": "Your WiFi SSID",
   "password": "Your WiFi Password",
   "gamename": "GenericSystem11",
-  "Gpassword": ""
+  "Gpassword": "Your admin password"
 }
 ```
 

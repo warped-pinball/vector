@@ -124,7 +124,7 @@ After connection the game operates normally while the Vector board provides NVRA
 4. On the configuration screen:
    - Select your local WiFi **SSID** and enter the password (case sensitive).
    - Choose your **game** from the dropdown (use `GenericDataEast` if not listed; incorrect selection can cause erratic behavior).
-   - Optionally set an **Admin Password** to protect actions like erasing scores and leaderboards.
+   - Set an **Admin Password** to protect actions like erasing scores and leaderboards.
    - If Vector previously joined a network, the assigned IP address is shown at the bottom.
 
 
