@@ -52,10 +52,19 @@ jobs:
           PRIVATE_KEY: ${{ secrets.WARPED_PINBALL_PRIVATE_KEY }}
         run: |
           VERSIONS_JSON='${{ env.TARGET_VERSIONS }}'
+          # Each update link is a small bridge file that sends the board on to
+          # the update itself, so the build has to know where that will be:
+          # beside this PR's raw files, or on the site that mirrors a release.
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            PAYLOAD_URL="https://raw.githubusercontent.com/${{ github.repository }}/pr-update-artifacts/pr-artifacts/pr-${{ github.event.pull_request.number }}/{raw}"
+          else
+            PAYLOAD_URL="http://software.warpedpinball.com/vector/{id}/updates/${{ env.VERSION }}/update.bin"
+          fi
           ARGS=(
             --targets dev/ci/targets.json
             --versions-json "$VERSIONS_JSON"
             --build-dir build
+            --payload-url "$PAYLOAD_URL"
           )
           if [ "$SHOULD_SIGN" = "true" ] && [ -n "$PRIVATE_KEY" ]; then
             ARGS+=(--sign --private-key-env PRIVATE_KEY)
@@ -164,7 +173,7 @@ jobs:
               for (const file of files) {
                 let contents;
                 try {
-                  contents = await fs.readFile(file.source, 'utf8');
+                  contents = await fs.readFile(file.source);
                 } catch (error) {
                   if (error.code === 'ENOENT') {
                     core.warning(`Skipping ${file.source} because it was not found.`);
@@ -175,21 +184,34 @@ jobs:
 
                 const repoPath = `${basePath}/${file.filename}`;
 
-                // the checksum the board checks, from the file's last line
-                let sha256 = null;
-                try {
-                  const lastLine = contents.trimEnd().split('\n').pop();
-                  sha256 = JSON.parse(lastLine).sha256 || null;
-                } catch (error) {
-                  core.warning(`Could not read the checksum of ${file.source}.`);
-                }
+                // the update itself is binary, so every file goes up as a blob
+                const { data: blob } = await github.rest.git.createBlob({
+                  owner,
+                  repo,
+                  content: contents.toString('base64'),
+                  encoding: 'base64',
+                });
 
                 treeEntries.push({
                   path: repoPath,
                   mode: '100644',
                   type: 'blob',
-                  content: contents,
+                  sha: blob.sha,
                 });
+
+                // only the bridge file, the one a board is pointed at, gets a link
+                if (!file.label) {
+                  continue;
+                }
+
+                // the checksum the board checks, from the file's last line
+                let sha256 = null;
+                try {
+                  const lastLine = contents.toString('utf8').trimEnd().split('\n').pop();
+                  sha256 = JSON.parse(lastLine).sha256 || null;
+                } catch (error) {
+                  core.warning(`Could not read the checksum of ${file.source}.`);
+                }
 
                 links.push({
                   name: file.label,

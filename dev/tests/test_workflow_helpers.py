@@ -92,8 +92,32 @@ def test_pr_raw_artifact_metadata_prefers_raw_name(tmp_path: Path) -> None:
             "label": "Sys11",
             "source": "update.json",
             "filename": "sys11-update.json",
-        }
+        },
+        # the update itself, which the bridge file above sends the board to
+        {"source": "update.bin", "filename": "sys11-update.bin"},
     ]
+
+
+def test_build_updates_builds_the_update_and_the_bridge_that_points_at_it(tmp_path: Path, monkeypatch) -> None:
+    targets, _ = build_targets(tmp_path)
+    commands = []
+    monkeypatch.setattr(wh, "_run_command", commands.append)
+
+    wh.build_updates(targets, target_versions={"sys11": "1.0.0"}, build_dir="build", sign=False, private_key=None, payload_url="http://site/{id}/1.0.0/update.bin")
+    update = commands[1]
+    assert update[update.index("--output") + 1] == "update.bin"
+    assert update[update.index("--bridge-output") + 1] == "update.json"
+    assert update[update.index("--url") + 1] == "http://site/sys11/1.0.0/update.bin"
+
+    commands.clear()
+    wh.build_updates(targets, target_versions={"sys11": "1.0.0"}, build_dir="build", sign=False, private_key=None, payload_url="https://raw/pr-7/{raw}")
+    assert commands[1][commands[1].index("--url") + 1] == "https://raw/pr-7/sys11-update.bin"
+
+
+def test_release_carries_both_files_of_every_target(tmp_path: Path) -> None:
+    targets, shared_state = build_targets(tmp_path)
+    result = wh.determine_versions(targets, event_name="release", run_number="", pr_number="", shared_state_path=shared_state)
+    assert result.release_files.split() == ["update.json", "update.bin"]
 
 
 def test_emit_output_generates_delimiter_and_appends_newline(tmp_path: Path) -> None:

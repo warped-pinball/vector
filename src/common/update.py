@@ -172,8 +172,8 @@ def _unload_signature_code():
     gc_collect()
 
 
-def validate_signature(skip_signature_check=False, expected_sha256=None):
-    hash_bytes, expected_hash, signature = get_check_data("update.json")
+def validate_signature(skip_signature_check=False, expected_sha256=None, path="update.json"):
+    hash_bytes, expected_hash, signature = get_check_data(path)
     if hash_bytes != expected_hash:
         raise Exception(f"Hash mismatch - expected {expected_hash.hex()}, got {hash_bytes.hex()}")
 
@@ -196,7 +196,7 @@ def validate_signature(skip_signature_check=False, expected_sha256=None):
         raise Exception(f"Signature invalid! {result}")
 
 
-def download_update(url):
+def download_update(url, path="update.json"):
     from mrequests.mrequests import get
 
     response = get(
@@ -219,7 +219,7 @@ def download_update(url):
 
         percent = start_percent
 
-        with open("update.json", "wb") as f:
+        with open(path, "wb") as f:
             while True:
                 chunk = response.read(buffer_size)
                 if not chunk:
@@ -231,6 +231,30 @@ def download_update(url):
                 yield {"percent": percent}
     finally:
         response.close()
+
+
+def read_header(path="update.json"):
+    """The first line of an update file: what it is for and how it is packed"""
+    from json import loads as json_loads
+
+    with open(path, "rb") as f:
+        return json_loads(f.readline())
+
+
+def check_compatible(header):
+    """Raise unless the update is for this Pico, this MicroPython and this system"""
+    from sys import implementation
+
+    if header.get("update_file_format") != "2.0":
+        raise Exception("Update file format not supported")
+    pico = "2w" if "RP2350" in implementation._machine else "1w"
+    micropython = ".".join([str(i) for i in implementation.version])
+    try:
+        from systemConfig import vectorSystem
+    except Exception:
+        vectorSystem = None
+    if [pico, micropython] not in header["compatible"] or vectorSystem not in (None, header["system"]):
+        raise Exception(f"Update not supported on this board: {pico} / {micropython} / {vectorSystem}")
 
 
 class LowMemoryMode:
@@ -281,11 +305,11 @@ class LowMemoryMode:
         return False  # don't suppress exceptions
 
 
-def _remove_update_file():
+def _remove_update_file(path="update.json"):
     from os import remove
 
     try:
-        remove("update.json")
+        remove(path)
     except OSError:
         pass
 
@@ -306,6 +330,18 @@ def apply_update(url, skip_signature_check=False, expected_sha256=None):
 
             yield {"log": "Validating signature and checksum", "percent": 30}
             validate_signature(skip_signature_check=skip_signature_check, expected_sha256=expected_sha256)
+            header = read_header()
+
+            # A release is published as a small file in the old format, for boards still on the old
+            # updater (see bridge below). It is signed, and names the update itself and its checksum.
+            following = header.get("next")
+            if following:
+                yield {"log": "Downloading update files", "percent": 2}
+                yield from download_update(following["url"])
+                gc_collect()
+                validate_signature(skip_signature_check=True, expected_sha256=following["sha256"])
+                header = read_header()
+            check_compatible(header)
         except Exception:
             # a refused or partial download is never used, so don't leave it taking up flash
             _remove_update_file()
@@ -327,6 +363,7 @@ def apply_update(url, skip_signature_check=False, expected_sha256=None):
                     "percent": 40,
                 }
                 return
+        _remove_update_file()
         gc_collect()
 
         yield {"log": "Update complete, Device will now reboot", "percent": 99}
@@ -343,105 +380,88 @@ def apply_update(url, skip_signature_check=False, expected_sha256=None):
         machine_reset()
 
 
-def write_files():
-    from binascii import a2b_base64
-    from json import loads as json_loads
-    from os import remove
+def write_files(path="update.json"):
+    """Install the files of an update, decompressing them straight onto the flash.
 
-    last_line_len = len(read_last_significant_line("update.json"))
-    end_of_content = 0
-    with open("update.json", "rb") as f:
+    After the header line the file is one zlib stream: the path of every file, one per line, then a
+    blank line, then for each file its size on a line followed by that many bytes. The stream says
+    how big a window it needs, so the build chooses how much RAM this takes.
+    """
+    from os import listdir, mkdir, remove, stat
+
+    import deflate
+
+    with open(path, "rb") as f:
         f.seek(0, 2)
-        end_of_content = f.tell() - last_line_len - 1
-
-    start_percent = 40
-    end_percent = 98
-    percent_per_byte = (end_percent - start_percent) / end_of_content
-
-    # remove_extra_files.py{"checksum":"04D9","bytes":1827,"log":"Removing extra files","execute":true}aW1wb3J0IG9zCgpr
-    with open("update.json", "r") as f:
-        # Skip the first line (metadata)
+        size = f.tell()
+        f.seek(0)
         f.readline()
+        stream = deflate.DeflateIO(f, deflate.ZLIB)
 
-        # loop until we reach the end of the files section
-        while f.tell() < end_of_content:
-            # read character by character to the first { to get the path
-            path = ""
-            while c := f.read(1):
-                if c == "{":
-                    break
-                path += c
+        names = []
+        while True:
+            name = stream.readline().decode().strip()
+            if not name:
+                break
+            names.append(name)
 
-            # if path doesn't start with a / add it
-            if not path.startswith("/"):
-                path = "/" + path
+        # remove files left over from the version being replaced, to make room first
+        def remove_extra_files(top):
+            for entry in listdir(top):
+                found = top + entry
+                if stat(found)[0] & 0x4000:
+                    remove_extra_files(found + "/")
+                elif found not in names and found not in ("/update.json", "/update.bin"):
+                    remove(found)
 
-            # create the folder structure if it doesn't exist
-            from os import mkdir
+        remove_extra_files("/")
 
-            parts = path.strip("/").split("/")[:-1]
+        buffer = memoryview(bytearray(512))
+        for name in names:
+            yield {"log": f"Writing {name}", "percent": 40 + 58 * f.tell() / size}
+
             current = ""
-            for part in parts:
+            for part in name.split("/")[1:-1]:
                 current += "/" + part
                 try:
                     mkdir(current)
                 except OSError:
                     pass
 
-            # yield a percent update
-            percent = f.tell() * percent_per_byte + start_percent
-            yield {"log": f"Writing {path}", "percent": percent}
-
-            # read in json until the end of the object
-            json_str = c
-            while c := f.read(1):
-                json_str += c
-                if c == "}":
-                    break
-            metadata = json_loads(json_str)
-
-            # delete the original file if it exists
+            # delete the original first so the two never take up flash together
             try:
-                remove(path)
+                remove(name)
             except OSError:
                 pass
 
-            # write the file
-            with open(path, "wb") as out_f:
-                while True:
-                    # I tried using a buufer here, but it's very tricky
-                    chunk = f.readline(200)
-                    if not chunk:
-                        break
-                    if chunk.endswith("\n"):
-                        out_f.write(a2b_base64(chunk[:-1]))
-                        break
-                    else:
-                        out_f.write(a2b_base64(chunk))
-
-            # if execute is true, run the file
-            if metadata.get("execute", False):
-                execute_file(path, remove_after=True)
+            left = int(stream.readline())
+            with open(name, "wb") as out_f:
+                while left:
+                    count = stream.readinto(buffer[: min(left, 512)])
+                    if not count:
+                        raise Exception("Update file ended early")
+                    out_f.write(buffer[:count])
+                    left -= count
 
 
-def execute_file(path, remove_after=True):
+def bridge():
+    """Run by a board on the old updater, to move it onto this one.
+
+    The old updater only reads the old file format, so a release is published as a small file in that
+    format. It holds this module under another name and one line that runs this. The real update is
+    the file named in its header, checked here against the checksum beside it, which the old updater
+    has already verified the signature of.
+    """
+    from gc import collect as gc_collect
+
+    following = read_header()["next"]
     try:
-        #  build what the import statement would look like
-        module_path = path.replace("/", ".").replace(".py", "")
-        if module_path.startswith("."):
-            module_path = module_path[1:]
-        imported_module = __import__(module_path)
-
-        # if the module has a main function, execute it
-        if hasattr(imported_module, "main"):
-            imported_module.main()
-
-        if remove_after:
-            try:
-                from os import remove
-
-                remove(path)  # execute once then remove
-            except OSError:
-                pass  # if the file doesn't exist, that's fine
-    except Exception as e:
-        raise Exception(f"Failed to execute {path}: {e}")
+        for _ in download_update(following["url"], "update.bin"):
+            pass
+        gc_collect()
+        validate_signature(skip_signature_check=True, expected_sha256=following["sha256"], path="update.bin")
+        check_compatible(read_header("update.bin"))
+        for _ in write_files("update.bin"):
+            pass
+    finally:
+        _remove_update_file("update.bin")

@@ -10,7 +10,7 @@ import os
 
 import pytest
 
-from dev.build_update import build_update_file
+from dev.build_update import build_bridge_file, build_update_file
 from dev.ci import size_report
 from dev.hil import bench
 
@@ -57,6 +57,17 @@ def test_update_fails_on_a_flash_too_small_for_firmware_and_update_together(tmp_
     size_report.replay_update(smallest, files, files, update)
     with pytest.raises(size_report.UpdateFailed):
         size_report.replay_update(smallest - 1, files, files, update)
+
+
+def test_board_on_the_old_updater_needs_room_for_the_bridge_too(tmp_path):
+    files, update = make_build(tmp_path, "a", {"update.mpy": 9000, "a.mpy": 30000})
+    bridge = tmp_path / "bridge.json"
+    build_bridge_file(str(tmp_path / "a"), str(bridge), "1.0.0", None, "sys11", "http://example/update.bin", "00")
+
+    direct = size_report.replay_update(64, files, files, update)
+    through_bridge = size_report.replay_update(64, files, files, update, bridge.read_bytes())
+    # the bridge file (which carries the updater) and the updater it unpacked
+    assert direct["free_after_download"] - through_bridge["free_after_download"] == size_report.file_blocks(len(bridge.read_bytes())) + 3
 
 
 def test_report_shows_growth_against_the_base(tmp_path, monkeypatch):

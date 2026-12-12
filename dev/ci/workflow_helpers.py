@@ -30,16 +30,18 @@ def load_targets(path: Path) -> List[Dict[str, Any]]:
     return json.loads(path.read_text())
 
 
+def payload_of(name: str) -> str:
+    """The update itself, beside the bridge file `name` that boards are sent to first."""
+    return str(Path(name).with_suffix(".bin"))
+
+
 def pr_raw_artifact_metadata(targets: Iterable[Dict[str, Any]]) -> List[Dict[str, str]]:
+    """The files a PR build publishes. Only the bridge file has a label, and so a link in the PR comment."""
     metadata = []
     for target in targets:
-        metadata.append(
-            {
-                "label": target["label"],
-                "source": target["output"],
-                "filename": target.get("raw_filename", target["artifact"]),
-            }
-        )
+        filename = target.get("raw_filename", target["artifact"])
+        metadata.append({"label": target["label"], "source": target["output"], "filename": filename})
+        metadata.append({"source": payload_of(target["output"]), "filename": payload_of(filename)})
     return metadata
 
 
@@ -77,7 +79,7 @@ def determine_versions(
 
     version = f"{base_version}{suffix}"
     target_versions = {key: f"{value}{suffix}" for key, value in target_base_versions.items()}
-    release_files = "\n".join(target["output"] for target in targets)
+    release_files = "\n".join(name for target in targets for name in (target["output"], payload_of(target["output"])))
 
     return DetermineResult(
         version=version,
@@ -130,11 +132,17 @@ def build_updates(
     build_dir: str,
     sign: bool,
     private_key: str | None,
+    payload_url: str,
 ) -> None:
+    """Build every target's update and the bridge file that sends boards to it.
+
+    `payload_url` is where the update will be served from, with {id} for the
+    target and {raw} for its PR file name. The bridge file is signed with that
+    address inside, so it has to be known here.
+    """
     for target in targets:
         target_id = target["id"]
-        hardware_id = target.get("hardware_id", target_id)
-        _run_command(["python", "dev/build.py", "--build-dir", build_dir, "--target_hardware", hardware_id])
+        _run_command(["python", "dev/build.py", "--build-dir", build_dir, "--target_hardware", target_id])
 
         base_command = [
             "python",
@@ -142,15 +150,16 @@ def build_updates(
             "--build-dir",
             build_dir,
             "--output",
+            payload_of(target["output"]),
+            "--bridge-output",
             target["output"],
+            "--url",
+            payload_url.format(id=target_id, raw=payload_of(target.get("raw_filename", target["artifact"]))),
             "--version",
             target_versions[target_id],
             "--target_hardware",
-            hardware_id,
+            target_id,
         ]
-
-        if target.get("tiny"):
-            base_command.append("--tiny")
 
         if sign and private_key:
             with tempfile.NamedTemporaryFile("w", delete=False) as key_file:
@@ -167,11 +176,9 @@ def build_updates(
 def prepare_pr_artifacts(targets: Iterable[Dict[str, Any]], artifact_dir: Path) -> None:
     artifact_dir.mkdir(parents=True, exist_ok=True)
     for target in targets:
-        source = Path(target["output"])
-        if not source.exists():
-            continue
-        destination = artifact_dir / target["artifact"]
-        shutil.copy2(source, destination)
+        for source, name in ((target["output"], target["artifact"]), (payload_of(target["output"]), payload_of(target["artifact"]))):
+            if Path(source).exists():
+                shutil.copy2(source, artifact_dir / name)
 
 
 def render_versions_section(
@@ -245,6 +252,7 @@ def parse_args() -> argparse.Namespace:
     build.add_argument("--build-dir", default="build")
     build.add_argument("--sign", action="store_true")
     build.add_argument("--private-key-env")
+    build.add_argument("--payload-url", required=True, help="where the update will be served from; {id} is the target, {raw} its PR file name")
 
     pr_artifacts = subparsers.add_parser("prepare-pr-artifacts")
     pr_artifacts.add_argument("--targets", type=Path, required=True)
@@ -325,6 +333,7 @@ def main() -> None:
             build_dir=args.build_dir,
             sign=args.sign,
             private_key=key,
+            payload_url=args.payload_url,
         )
 
     elif args.command == "prepare-pr-artifacts":
