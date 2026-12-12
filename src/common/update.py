@@ -254,6 +254,17 @@ class LowMemoryMode:
         except Exception as e:
             print("Unable to shut down discovery sockets:", e)
 
+        # drop queued webhook events; the update ends in a reboot anyway
+        try:
+            from origin import webhook_registered
+
+            if webhook_registered():
+                from webhook import release_memory
+
+                release_memory()
+        except Exception as e:
+            print("Unable to release webhook memory:", e)
+
         from gc import collect as gc_collect
 
         gc_collect()
@@ -334,6 +345,17 @@ def apply_update(url, skip_signature_check=False, expected_sha256=None):
             "log": "This page should automatically reload in ~30 seconds, if not please do so manually",
             "percent": 100,
         }
+
+        # lets the next boot report which version this update replaced
+        try:
+            from origin import webhook_registered
+
+            if webhook_registered():
+                from webhook import update_installed
+
+                update_installed(rebooting=True)
+        except Exception as e:
+            print("Unable to note the update for the webhook:", e)
 
         from machine import reset as machine_reset
         from reset_control import reset as reset_control

@@ -1245,8 +1245,10 @@ def app_setScoreCap(request):
     json_data = request.data
     record = ds_read_record("extras", 0)
     if "on-machine" in json_data:
+        _webhook_setting("enter_initials_on_game", record.get("enter_initials_on_game"), bool(json_data["on-machine"]))
         record["enter_initials_on_game"] = bool(json_data["on-machine"])
     if "web-ui" in json_data:
+        _webhook_setting("claim_scores", record.get("claim_scores"), bool(json_data["web-ui"]))
         record["claim_scores"] = bool(json_data["web-ui"])
     ds_write_record("extras", record, 0)
 
@@ -1292,6 +1294,7 @@ def app_setTournamentMode(request):
     json_data = request.data
     if "tournament_mode" in json_data:
         info = ds_read_record("extras", 0)
+        _webhook_setting("tournament_mode", info.get("tournament_mode"), bool(json_data["tournament_mode"]))
         info["tournament_mode"] = bool(json_data["tournament_mode"])
         ds_write_record("extras", info, 0)
 
@@ -1335,6 +1338,7 @@ def app_setShowIP(request):
     """
     data = request.data
     info = ds_read_record("extras", 0)
+    _webhook_setting("show_ip_address", info.get("show_ip_address"), bool(data["show_ip"]))
     info["show_ip_address"] = bool(data["show_ip"])
     ds_write_record("extras", info, 0)
     import displayMessage
@@ -1413,6 +1417,8 @@ def app_setMidnightMadness(request):
     """
     data = request.data
     info = ds_read_record("extras", 0)
+    _webhook_setting("midnight_madness_always", info.get("MM_Always"), bool(data["always"]))
+    _webhook_setting("midnight_madness_enabled", info.get("WPCTimeOn"), bool(data["enabled"]))
     info["MM_Always"] = bool(data["always"])
     info["WPCTimeOn"] = bool(data["enabled"])
     ds_write_record("extras", info, 0)
@@ -1438,6 +1444,7 @@ def app_factoryReset(request):
     from machine import reset
     from SPI_DataStore import blankAll as D_blank
     from SPI_Store import write_16_fram
+    from origin import webhook_registered
 
     Log = logger_instance
 
@@ -1446,6 +1453,10 @@ def app_factoryReset(request):
     Log.delete_log()
     D_blank()
     A_blank()
+    if webhook_registered():
+        from webhook import clear_target as webhook_clear
+
+        webhook_clear()
     Log.log("BKD: Factory Reset")
 
     # corrupt adjustments to force game factory reset on next boot
@@ -1907,6 +1918,107 @@ def app_origin_target(request):
     return
 
 
+def _webhook_setting(name, old, new):
+    """Tell the webhook, if one is registered, that a board setting went from ``old`` to ``new``."""
+    if old != new:
+        from origin import push_webhook
+
+        push_webhook("settings_changed", {"setting": name, "value": new})
+
+
+@add_route("/api/webhook/target", auth=True)
+def app_webhook_target(request):
+    """
+    @api
+    summary: Register a URL this board POSTs its rare events to
+    auth: true
+    request:
+      body:
+        - name: enable
+          type: boolean
+          required: false
+          description: True to register a webhook (default), false to stop sending and forget it
+        - name: url
+          type: string
+          required: false
+          description: https:// or http:// URL to POST events to; required when enabling
+        - name: secret
+          type: string
+          required: false
+          description: Shared secret every request body is signed with; required when enabling
+    response:
+      status_codes:
+        - code: 200
+          description: Webhook updated
+        - code: 400
+          description: Missing or invalid url, or a missing/oversized secret
+    @end
+
+    Off unless registered.  Sends a reset after boot, a fault raised or
+    cleared, the end of a game, a change to the adjustments or settings, the
+    switch health after a game, software updates and a daily heartbeat.
+    Each request carries X-Vector-Signature: hex HMAC-SHA256(secret, body).  The
+    registration is saved in FRAM, so it survives reboots and updates.
+    """
+    import webhook
+
+    data = request.data
+    if not data.get("enable", True):
+        webhook.clear_target()
+        return
+
+    max_url = '{"error":"an https:// or http:// url is required, with at most %d characters after the //"}' % webhook.MAX_URL_LENGTH
+
+    url = data.get("url")
+    if not url or not isinstance(url, str) or len(url) > webhook.MAX_URL_LENGTH + 8:
+        return max_url, 400
+    try:
+        url.encode("ascii")
+        webhook.parse_url(url)
+    except Exception:
+        return max_url, 400
+
+    secret = data.get("secret")
+    if not secret or not isinstance(secret, str) or len(secret) > webhook.MAX_SECRET_LENGTH:
+        return '{"error":"a secret of 1-%d characters is required"}' % webhook.MAX_SECRET_LENGTH, 400
+    try:
+        secret.encode("ascii")
+    except Exception:
+        return '{"error":"secret must be ASCII"}', 400
+
+    try:
+        webhook.set_target(url, secret)
+    except ValueError:
+        return max_url, 400
+    return
+
+
+@add_route("/api/webhook/status", auth=True)
+def app_webhook_status(request):
+    """
+    @api
+    summary: Show the registered webhook URL and how delivery is going
+    auth: true
+    response:
+      status_codes:
+        - code: 200
+          description: Webhook status returned
+      body:
+        description: The registered URL (null when none), events waiting, and the last attempt's HTTP status or error
+        example: {"url": "https://example.com/hook", "queued": 0, "last_status": 200, "last_error": null}
+    @end
+    """
+    from origin import webhook_registered
+
+    # webhook.py stays unloaded on a board that has no webhook
+    if not webhook_registered():
+        return {"url": None, "queued": 0, "last_status": None, "last_error": None}
+
+    import webhook
+
+    return webhook.get_status()
+
+
 #
 # Address Read / Write API
 #
@@ -2098,6 +2210,7 @@ def app_set_current_format(request):
     if not set_active_format(format_id, data.get("Options", {})):
         return {"error": f"Invalid format: {format_id}"}, 400
 
+    _webhook_setting("score_format", None, format_id)
     return
 
 
@@ -2197,9 +2310,17 @@ def app_updates_available(request):
     from update import fetch_latest_release
 
     try:
-        return fetch_latest_release()
+        release = fetch_latest_release()
     except Exception as e:
         return json_dumps({"error": f"Could not verify update information: {e}"}), 502, "application/json"
+
+    from origin import webhook_registered
+
+    if webhook_registered():
+        from webhook import update_available
+
+        update_available(release.get("version"))
+    return release
 
 
 @add_route("/api/update/apply", auth=True, finish_on_disconnect=True)

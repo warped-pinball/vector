@@ -355,6 +355,63 @@
       </label>
     </fieldset>
   </section>
+  <section>
+    <h3>Webhook</h3>
+    <p>
+      Send board events to a web address of your choice: startups, faults,
+      games played, adjustment and setting changes, switch health, software
+      updates, and a daily heartbeat. Off unless you set it.
+      Each request is signed with your secret.
+      <a href="https://docs.warpedpinball.com/webhooks/" target="_blank"
+        >How webhooks work</a
+      >
+    </p>
+    <form id="webhook-form">
+      <label>
+        URL
+        <input
+          id="webhook-url"
+          type="url"
+          name="webhook-url"
+          placeholder="http://example.com/hook"
+          maxlength="136"
+          required
+        />
+        <small>
+          Use an http:// address if your receiver accepts one. It is much
+          lighter on the board than https://, and requests are signed either
+          way. Many hosted services only accept https://.
+        </small>
+      </label>
+      <label>
+        Secret
+        <input
+          id="webhook-secret"
+          type="password"
+          name="webhook-secret"
+          maxlength="32"
+          autocomplete="off"
+          required
+        />
+      </label>
+      <div class="grid">
+        <button id="webhook-save" type="submit">Save Webhook</button>
+        <button id="webhook-clear" type="button" class="secondary">
+          Turn Off Webhook
+        </button>
+      </div>
+    </form>
+    <div class="grid">
+      <div>
+        <button id="webhook-status-button" class="secondary">
+          Check Status
+        </button>
+      </div>
+      <div>
+        <p id="webhook-status">Status not checked yet.</p>
+      </div>
+    </div>
+  </section>
   <h2>Actions</h2>
   <hr />
   <section>

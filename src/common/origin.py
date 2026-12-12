@@ -46,6 +46,10 @@ _target_ip = None
 _target_secret = None
 _counter = 0
 
+# Whether a webhook is registered: None until FRAM has been asked.  webhook.py
+# keeps it up to date when a webhook is registered or cleared.
+_webhook_registered = None
+
 
 def get_machine_id():
     global _cached_machine_id
@@ -110,6 +114,33 @@ def send_origin_message(message_type, data=None):
         print("Error sending origin message:", e)
 
 
+def webhook_registered():
+    """True when the owner has registered a webhook.
+
+    Every webhook event goes through this first, so a board without a webhook
+    never loads webhook.py: the answer is one marker byte of FRAM, read once.
+    """
+    global _webhook_registered
+    if _webhook_registered is None:
+        try:
+            import SPI_Store as fram
+            from SPI_DataStore import memory_map
+
+            # 0x57 marks an https:// webhook, 0x58 an http:// one
+            _webhook_registered = fram.read(memory_map["webhook"]["start"], 1)[0] in (0x57, 0x58)
+        except Exception:
+            _webhook_registered = False
+    return _webhook_registered
+
+
+def push_webhook(message_type, data=None):
+    """Queue an event for the registered webhook, if there is one."""
+    if webhook_registered():
+        from webhook import send
+
+        send(message_type, data)
+
+
 def push_game_state(game_report):
     send_origin_message("game_state", game_report)
 
@@ -132,6 +163,19 @@ def push_end_of_game(game, try_count):
 
     send_origin_message("end_of_game", {"plays": plays, "try": try_count, "game_num": game[0]})
 
+    # Origin's UDP needs the retransmits; a webhook hears once that a game was played and retries on its own
+    if try_count == 1 and webhook_registered():
+        from webhook import game_ended
+
+        game_ended(game[0], len(plays))
+
 
 def push_reset():
     send_origin_message("reset")
+
+    if webhook_registered():
+        from webhook import boot_data, send, start, update_installed
+
+        start()
+        send("reset", boot_data())
+        update_installed()

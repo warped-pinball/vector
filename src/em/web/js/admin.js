@@ -894,6 +894,7 @@
 
     checkForUpdates();
     loadConfiguredSsidSignal();
+    window.initWebhook();
   }
 
   initializeAdminPage();

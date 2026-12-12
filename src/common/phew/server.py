@@ -355,9 +355,7 @@ def unschedule_by_name(name):
     creation) without keeping a reference to them anywhere.
     """
     global _scheduled_tasks
-    _scheduled_tasks = [
-        t for t in _scheduled_tasks if getattr(t[0], "__name__", None) != name
-    ]
+    _scheduled_tasks = [t for t in _scheduled_tasks if getattr(t[0], "__name__", None) != name]
 
 
 async def run_scheduled():
@@ -467,7 +465,6 @@ def run(ap_mode: bool, host="0.0.0.0", port=80):
     loop.create_task(uasyncio.start_server(_handle_request, host, port, backlog=5))
     create_schedule(ap_mode)
     loop.create_task(run_scheduled())
-
     print("Server: Loop Forever")
     loop.run_forever()
     from faults import SFTW02, raise_fault
