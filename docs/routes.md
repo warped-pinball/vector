@@ -1662,7 +1662,7 @@ No structured response documented.
 
 - `ssid` string required - Wi-Fi network name
 - `wifi_password` string required - Wi-Fi network password; blank keeps the saved one when the ssid is unchanged
-- `vector_password` string required - Password for authenticated API access; blank keeps the saved one
+- `vector_password` string required - Password for authenticated API access. Required; blank keeps the saved one, and is refused when none is saved
 - `game_config_filename` string required - Game configuration filename to load
 
 ### Response
@@ -1679,7 +1679,7 @@ No structured response documented.
 <a id="api-available_ssids"></a>
 ## `/api/available_ssids`
 
-- **Handler:** [`app_getAvailableSSIDs`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2431)
+- **Handler:** [`app_getAvailableSSIDs`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2438)
 
 
 [AP Mode Only] Scan for nearby Wi-Fi networks

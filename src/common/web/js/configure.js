@@ -90,7 +90,9 @@ function update_password_hints() {
     wifi.placeholder = keeps_wifi_password() ? keep : "WiFi password";
   }
   if (vector) {
-    vector.placeholder = saved_passwords.vector ? keep : "Admin Password";
+    vector.placeholder = saved_passwords.vector
+      ? keep
+      : "Admin password (required)";
   }
 }
 
@@ -361,6 +363,9 @@ function config_form_problem() {
   }
   if (!window.getDropDownValue("game_config_select")) {
     return "Select your game and ROM version.";
+  }
+  if (!vector_password && !saved_passwords.vector) {
+    return "Set an admin password. It protects the admin page, and Origin needs it to connect.";
   }
   if (byte_length(vector_password) > ADMIN_PASSWORD_MAX_BYTES) {
     return `The admin password is too long. Use ${ADMIN_PASSWORD_MAX_BYTES} characters or fewer.`;

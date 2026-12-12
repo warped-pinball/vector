@@ -2370,7 +2370,7 @@ def add_ap_mode_routes():
             - name: vector_password
               type: string
               required: true
-              description: Password for authenticated API access; blank keeps the saved one
+              description: Password for authenticated API access. Required; blank keeps the saved one, and is refused when none is saved
             - name: game_config_filename
               type: string
               required: true
@@ -2408,12 +2408,19 @@ def add_ap_mode_routes():
         if not wifi_password and data["ssid"] == saved["ssid"]:
             wifi_password = saved["password"]
 
+        # Setup needs an admin password, typed now or saved before. A board
+        # already running without one keeps working; it is only asked for one
+        # the next time it is set up.
+        vector_password = data["vector_password"] or saved["Gpassword"]
+        if not vector_password:
+            return json_dumps({"error": "Invalid vector_password: a password is required"}), 400
+
         ds_write_record(
             "configuration",
             {
                 "ssid": data["ssid"],
                 "password": wifi_password,
-                "Gpassword": data["vector_password"] or saved["Gpassword"],
+                "Gpassword": vector_password,
                 "gamename": data["game_config_filename"],
             },
         )
