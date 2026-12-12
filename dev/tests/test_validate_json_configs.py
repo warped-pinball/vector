@@ -12,6 +12,8 @@ import json
 import shutil
 from pathlib import Path
 
+import pytest
+
 import dev.ci.validate_json_configs as validator
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -43,3 +45,17 @@ def test_validator_fails_broken_configs(tmp_path, monkeypatch, capsys) -> None:
     assert "HighScores.Type" in out
     assert "LinkTo target" in out
     assert "broken.json: invalid JSON" in out
+
+
+@pytest.mark.parametrize("abbrev", ["TNG", "BK2K", "8B", "HS2", "A-B"])
+def test_abbrev_accepts_what_the_firmware_keeps(abbrev):
+    assert validator.validate_abbrev({"GameInfo": {"Abbrev": abbrev}}) == []
+
+
+@pytest.mark.parametrize("abbrev", ["tng", "G'N'R", "-TNG", "", "X" * 30, "T N G"])
+def test_abbrev_rejects_what_the_firmware_would_change(abbrev):
+    assert validator.validate_abbrev({"GameInfo": {"Abbrev": abbrev}})
+
+
+def test_abbrev_is_optional():
+    assert validator.validate_abbrev({"GameInfo": {"GameName": "Generic"}}) == []
