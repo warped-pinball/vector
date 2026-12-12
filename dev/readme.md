@@ -84,3 +84,25 @@ The script packages files from `build/<hardware>` by default and writes
 `update.json` to the repository root. Supplying `--build-dir` is optional; if
 you point it at the root `build` directory the script automatically selects the
 appropriate hardware subfolder.
+
+## Flash and RAM report
+
+Every pull request that touches the firmware gets one comment saying what it
+costs, per target and per Pico:
+
+- **Flash**, from the *Size report* workflow: the firmware as it sits on the
+  board's filesystem in 4 KB blocks, the change against the base, and how much
+  room is left for a board to download an update next to the firmware it is
+  running. Run it by hand with:
+
+  ```bash
+  python dev/ci/size_report.py build --src . --out /tmp/head
+  python dev/ci/size_report.py report --head /tmp/head
+  ```
+
+- **RAM**, from the HIL bench, because only a real board can say: heap in use
+  after boot, the largest free block, stack, and the flash the board itself
+  reports, each against what main measured.
+
+`dev/ci/boards.json` holds the flash size of each Pico, as read off the bench
+boards.

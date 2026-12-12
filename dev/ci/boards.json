@@ -1,0 +1,4 @@
+{
+  "1w": {"label": "Pico W", "flash_blocks": 212},
+  "2w": {"label": "Pico 2 W", "flash_blocks": 640}
+}
