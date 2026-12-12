@@ -56,13 +56,9 @@ from bench import (  # noqa: E402
     board_map_instructions,
     boot_and_watch,
     build,
-<<<<<<< HEAD
-    check_bench_complete,
     check_hostname,
     config_abbrev,
-=======
     each_board_at_once,
->>>>>>> origin/main
     endgroup,
     ensure_tools_on_path,
     flash_boards,
@@ -73,6 +69,7 @@ from bench import (  # noqa: E402
     log,
     parse_board_map,
     prime_usb,
+    reset_board,
     source_version,
     wait_out_post_flash_boot,
 )
@@ -322,8 +319,8 @@ def check_network_name_override(board):
 
         client.close()
         board["client"] = None
-        reset_board_with_drain(port)
-        connection, _boot_log = wait_for_server(port)
+        reset_board(port)
+        connection, _boot_log = boot_and_watch(port)
         prime_usb(connection)
         client = board["client"] = UsbApiClient(connection)
 
@@ -486,15 +483,8 @@ def main():
             else:
                 health_check_http(b)
                 log("    HTTP API OK")
-<<<<<<< HEAD
 
             check_network_name_override(b)
-        except CheckFailure as exc:
-            log(f"::error::{exc}")
-            _dump_boot_log(b)
-            failures.append(f"{b['port']} ({b['target']}): {exc}")
-=======
->>>>>>> origin/main
         except Exception as exc:
             log(f"::error::{exc if isinstance(exc, CheckFailure) else f'unexpected error: {exc}'}")
             _dump_boot_log(b)

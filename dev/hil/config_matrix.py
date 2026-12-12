@@ -66,12 +66,9 @@ from bench import (  # noqa: E402
     CheckFailure,
     UsbApiClient,
     _dump_boot_log,
-<<<<<<< HEAD
+    boot_and_watch,
     check_hostname,
     config_abbrev,
-=======
-    boot_and_watch,
->>>>>>> origin/main
     drain_port,
     endgroup,
     get,

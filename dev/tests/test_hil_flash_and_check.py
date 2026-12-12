@@ -174,8 +174,24 @@ def test_reset_board_never_raises_an_empty_reason(monkeypatch):
     monkeypatch.setattr(bench, "mpremote", lambda *a, **kw: types.SimpleNamespace(returncode=2, stdout="", stderr=""))
 
     with pytest.raises(bench.CheckFailure, match="without saying why"):
-<<<<<<< HEAD
-        bench.reset_board("/dev/ttyFAKE")
+        bench._reset("/dev/ttyFAKE")
+
+
+def test_an_empty_config_list_is_asked_for_again(monkeypatch):
+    # The Pico 2 W lookup failure, caught while running: the board answers {}
+    # once and the full list the next time.
+    answers = [{}, {"Generic_WPC": {}}]
+    monkeypatch.setattr(bench.time, "sleep", lambda _s: None)
+
+    assert bench.configs_list(lambda: answers.pop(0), "wpc") == {"Generic_WPC": {}}
+
+
+def test_a_config_list_that_stays_empty_is_returned_empty(monkeypatch):
+    calls = []
+    monkeypatch.setattr(bench.time, "sleep", lambda _s: None)
+
+    assert bench.configs_list(lambda: calls.append(1) or {}, "wpc") == {}
+    assert len(calls) == bench.CONFIGS_LIST_TRIES
 
 
 class FakeBoardApi:
@@ -211,8 +227,8 @@ class FakeClient:
 
 def _wire(monkeypatch, api):
     monkeypatch.setattr(fac, "get", api.get)
-    monkeypatch.setattr(fac, "reset_board_with_drain", lambda _port: api.restart())
-    monkeypatch.setattr(fac, "wait_for_server", lambda _port: (object(), ""))
+    monkeypatch.setattr(fac, "reset_board", lambda _port: api.restart())
+    monkeypatch.setattr(fac, "boot_and_watch", lambda _port: (object(), ""))
     monkeypatch.setattr(fac, "prime_usb", lambda _connection: None)
     monkeypatch.setattr(fac, "UsbApiClient", FakeClient)
     monkeypatch.setattr(fac, "report_router_name", lambda *_args: None)
@@ -236,23 +252,3 @@ def test_network_name_override_that_does_not_apply_fails_and_is_still_cleared(mo
         fac.check_network_name_override({"port": "/dev/ttyACM0", "client": FakeClient(), "ip": None})
 
     assert api.stored == ""
-=======
-        bench._reset("/dev/ttyFAKE")
-
-
-def test_an_empty_config_list_is_asked_for_again(monkeypatch):
-    # The Pico 2 W lookup failure, caught while running: the board answers {}
-    # once and the full list the next time.
-    answers = [{}, {"Generic_WPC": {}}]
-    monkeypatch.setattr(bench.time, "sleep", lambda _s: None)
-
-    assert bench.configs_list(lambda: answers.pop(0), "wpc") == {"Generic_WPC": {}}
-
-
-def test_a_config_list_that_stays_empty_is_returned_empty(monkeypatch):
-    calls = []
-    monkeypatch.setattr(bench.time, "sleep", lambda _s: None)
-
-    assert bench.configs_list(lambda: calls.append(1) or {}, "wpc") == {}
-    assert len(calls) == bench.CONFIGS_LIST_TRIES
->>>>>>> origin/main
