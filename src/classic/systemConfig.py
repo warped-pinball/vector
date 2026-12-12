@@ -1,8 +1,11 @@
 vectorSystem = "classic"
 updatesURL = "http://software.warpedpinball.com/vector/classic/latest.json"
 
+# Where the reset clip goes on this board, linked from the HDWR01 fault
+resetClipDocsURL = "https://docs.warpedpinball.com/guides/classic/manual/#reset-clip"
+
 # Firmware version for the Classic build
-SystemVersion = "0.1.7"
+SystemVersion = "2.0.4"
 
 
 # System specific scheduled tasks

@@ -1,8 +1,7 @@
 {
   "GameInfo": {
       "GameName": "Cirqus Voltaire",
-      "System": "WPC",
-      "FileVer": 1
+      "System": "WPC"
   },
   "BallInPlay": {
       "Type": 1,
@@ -127,5 +126,28 @@
       ["Volt Right", 60],
       ["Volt Left", 60]
     ]
+  },
+  "Formats": {
+    "Standard": {
+      "Id": 0
+    },
+    "Limbo": {
+      "Id": 1
+    },
+    "LowBall": {
+      "Id": 2
+    },
+    "Practice": {
+      "Id": 4
+    },
+    "Decay": {
+      "Id": 5
+    },
+    "LongestBall": {
+      "Id": 6
+    },
+    "OneBall": {
+      "Id": 7
+    }
   }
 }

@@ -56,7 +56,7 @@ def fake_repo(tmp_path, monkeypatch):
 
 
 def args(**overrides) -> Namespace:
-    defaults = {"configs": None, "limit": None, "changed_since": None}
+    defaults = {"configs": None, "limit": None}
     defaults.update(overrides)
     return Namespace(**defaults)
 
@@ -64,10 +64,31 @@ def args(**overrides) -> Namespace:
 def test_source_configs_reads_names_and_adjustments(fake_repo):
     configs = cm.source_configs("wpc")
 
-    assert configs["AttackMars_11"] == {"name": "Attack from Mars", "adjustments": True}
+    assert configs["AttackMars_11"] == {"name": "Attack from Mars", "adjustments": True, "switches": False}
     # Taxi_L4 declares no Adjustments section, which is what decides whether
     # /api/adjustments/status is held to 200 on the bench.
-    assert configs["Taxi_L4"] == {"name": "Taxi", "adjustments": False}
+    assert configs["Taxi_L4"] == {"name": "Taxi", "adjustments": False, "switches": False}
+
+
+def test_source_configs_records_switch_definitions(fake_repo):
+    write_config(
+        fake_repo / "src" / "wpc" / "config",
+        "SwitchGame",
+        "Switch Game",
+        Switches={"Type": 20, "Names": [["Start button", 50]]},
+    )
+
+    assert cm.source_configs("wpc")["SwitchGame"]["switches"] is True
+
+
+def test_source_configs_does_not_require_diagnostics_for_unsupported_or_undefined_switches(fake_repo):
+    write_config(fake_repo / "src" / "wpc" / "config", "NoSwitchSupport", "No Switch Support", Switches={"Type": 0, "Length": 23})
+    write_config(fake_repo / "src" / "wpc" / "config", "NoSwitchNames", "No Switch Names", Switches={"Type": 10, "Length": 72})
+
+    configs = cm.source_configs("wpc")
+
+    assert configs["NoSwitchSupport"]["switches"] is False
+    assert configs["NoSwitchNames"]["switches"] is False
 
 
 def test_source_configs_rejects_a_config_with_no_game_name(fake_repo):
@@ -110,25 +131,6 @@ def test_select_configs_applies_the_limit(fake_repo):
     names, _ = cm.select_configs("wpc", args(limit=2))
 
     assert names == ["AttackMars_11", "Generic_WPC"]
-
-
-def test_select_configs_runs_changed_configs_first(fake_repo, monkeypatch):
-    monkeypatch.setattr(cm, "changed_configs", lambda target, ref: ["Taxi_L4"])
-
-    names, _ = cm.select_configs("wpc", args(changed_since="origin/main"))
-
-    assert names[0] == "Taxi_L4"
-    assert sorted(names) == ["AttackMars_11", "Generic_WPC", "Taxi_L4"]
-
-
-def test_order_configs_ignores_names_that_are_not_under_test():
-    ordered = cm.order_configs(["a", "b", "c"], ["c", "deleted"])
-
-    assert ordered == ["c", "a", "b"]
-
-
-def test_order_configs_is_a_no_op_without_changes():
-    assert cm.order_configs(["a", "b"], []) == ["a", "b"]
 
 
 def test_gamename_field_width_comes_from_the_firmware_source():
@@ -191,6 +193,7 @@ def healthy(config="AttackMars_11", name="Attack from Mars"):
         "/api/game/name": name,
         "/api/leaders": [],
         "/api/adjustments/status": {"profiles": [], "adjustments_support": True},
+        "/api/diagnostics/switches": [],
     }
 
 
@@ -200,6 +203,21 @@ def test_check_booted_config_passes_when_the_board_reports_the_configured_game(m
     name = cm.check_booted_config(FakeClient(), "wpc", "AttackMars_11", {"name": "Attack from Mars", "adjustments": True})
 
     assert name == "Attack from Mars"
+
+
+def test_check_booted_config_requires_switch_records_when_config_declares_switches(monkeypatch):
+    monkeypatch.setattr(cm, "get", responder(healthy(config="Hook_501", name="Hook")))
+
+    with pytest.raises(bench.CheckFailure, match="no switch records"):
+        cm.check_booted_config(FakeClient(), "data_east", "Hook_501", {"name": "Hook", "adjustments": True, "switches": True})
+
+
+def test_check_booted_config_accepts_valid_switch_records_for_configured_switches(monkeypatch):
+    responses = healthy(config="StarTrek_201", name="Star Trek")
+    responses["/api/diagnostics/switches"] = [{"row": 3, "col": 2, "val": 100, "label": "Switch 18"}]
+    monkeypatch.setattr(cm, "get", responder(responses))
+
+    assert cm.check_booted_config(FakeClient(), "data_east", "StarTrek_201", {"name": "Star Trek", "adjustments": True, "switches": True}) == "Star Trek"
 
 
 def test_check_booted_config_catches_a_silent_fallback_to_the_generic_config(monkeypatch):
@@ -351,12 +369,12 @@ def run_board(monkeypatch, fake_repo, session, check=None, **arg_overrides):
         def check(_client, _target, _config, expected):
             return expected["name"]
 
-    monkeypatch.setattr(cm, "Session", lambda port, boot_timeout=None: session)
+    monkeypatch.setattr(cm, "Session", lambda port, boot_timeout=None, build_dir=None: session)
     monkeypatch.setattr(cm, "check_bundle", lambda *a, **k: None)
     monkeypatch.setattr(cm, "check_booted_config", check)
     monkeypatch.setattr(cm, "restore_default", lambda s, _target: setattr(s, "restored", True))
 
-    defaults = {"configs": None, "limit": None, "changed_since": None, "keep_going": True, "boot_timeout": 90, "config_timeout": 60}
+    defaults = {"configs": None, "limit": None, "keep_going": True, "boot_timeout": 90, "config_timeout": 60}
     just_flashed = defaults.pop("just_flashed", False)
     defaults.update(arg_overrides)
     just_flashed = defaults.pop("just_flashed", just_flashed)
@@ -676,7 +694,7 @@ def test_session_start_resets_then_waits(monkeypatch):
     """start() is a reset plus a wait, in that order."""
     order = []
     monkeypatch.setattr(bench, "reset_board", lambda port: order.append(f"reset {port}"))
-    monkeypatch.setattr(cm, "wait_for_server", lambda port, timeout=None: (order.append("wait"), (types.SimpleNamespace(close=lambda: None), []))[1])
+    monkeypatch.setattr(bench, "wait_for_server", lambda port, timeout=None: (order.append("wait"), (types.SimpleNamespace(close=lambda: None), []))[1])
     monkeypatch.setattr(cm, "prime_usb", lambda _connection: None)
     monkeypatch.setattr(cm, "UsbApiClient", lambda _connection: FakeClient())
 
@@ -796,8 +814,8 @@ def test_wait_for_boot_retries_once_past_a_crash(monkeypatch):
             raise bench.BootCrash("crashed on the way up", CRASHED_BOOT)
         return types.SimpleNamespace(close=lambda: None), HEALTHY_BOOT
 
-    monkeypatch.setattr(cm, "wait_for_server", flaky)
-    monkeypatch.setattr(cm, "reset_board", lambda _port: None)
+    monkeypatch.setattr(bench, "wait_for_server", flaky)
+    monkeypatch.setattr(bench, "reset_board", lambda _port: None)
     monkeypatch.setattr(cm, "prime_usb", lambda _connection: None)
     monkeypatch.setattr(cm, "UsbApiClient", lambda _connection: FakeClient())
 
@@ -813,14 +831,84 @@ def test_wait_for_boot_gives_up_after_a_second_crash(monkeypatch):
     def always_crashes(_port, timeout=None):
         raise bench.BootCrash("crashed on the way up", CRASHED_BOOT)
 
-    monkeypatch.setattr(cm, "wait_for_server", always_crashes)
-    monkeypatch.setattr(cm, "reset_board", lambda _port: None)
+    monkeypatch.setattr(bench, "wait_for_server", always_crashes)
+    monkeypatch.setattr(bench, "reset_board", lambda _port: None)
 
     session = cm.Session("/dev/ttyFAKE")
     with pytest.raises(bench.BootCrash):
         session.wait_for_boot()
 
     assert len(session.crashes) == 2
+
+
+LOOKUP_CRASH = "dropped to the REPL 6.5s into boot\n      ImportError: no module named 'Time'"
+
+
+def lookup_crash_setup(monkeypatch, tmp_path, probe, crashes_before_boot):
+    """A board whose boots die on a missing module until one finally works."""
+    (tmp_path / "Time.mpy").write_text("")
+    (tmp_path / "main.py").write_text("")
+    attempts = []
+
+    def boot(_port, timeout=None):
+        attempts.append(1)
+        if len(attempts) <= crashes_before_boot:
+            raise bench.BootCrash(LOOKUP_CRASH, CRASHED_BOOT)
+        return types.SimpleNamespace(close=lambda: None), HEALTHY_BOOT
+
+    monkeypatch.setattr(bench, "wait_for_server", boot)
+    monkeypatch.setattr(bench, "reset_board", lambda _port: None)
+    monkeypatch.setattr(bench, "probe_crashed_board", lambda _port, _text: probe)
+    monkeypatch.setattr(bench.time, "sleep", lambda _seconds: None)
+    return attempts
+
+
+def test_a_lookup_that_fails_on_a_file_that_is_there_gets_more_boots(monkeypatch, tmp_path):
+    """The Pico 2 W burst: the same import failing several boots in a row."""
+    attempts = lookup_crash_setup(monkeypatch, tmp_path, ["files 2 Time.mpy main.py", "again ok"], crashes_before_boot=4)
+    crashes = []
+
+    bench.boot_and_watch("/dev/ttyFAKE", build_dir=tmp_path, crashes=crashes)
+
+    assert len(attempts) == 5
+    assert len(crashes) == 4
+    assert "this is the lookup failing, not the build" in crashes[0]
+    assert "probe: again ok" in crashes[0]
+
+
+def test_a_lookup_flake_that_never_clears_still_fails(monkeypatch, tmp_path):
+    attempts = lookup_crash_setup(monkeypatch, tmp_path, ["files 2 Time.mpy main.py"], crashes_before_boot=99)
+
+    with pytest.raises(bench.BootCrash):
+        bench.boot_and_watch("/dev/ttyFAKE", build_dir=tmp_path)
+
+    assert len(attempts) == bench.LOOKUP_FLAKE_BOOTS
+
+
+def test_a_module_the_build_really_lost_keeps_the_strict_rule(monkeypatch, tmp_path):
+    """Time.mpy is in the build but not on the board: that is a real failure."""
+    attempts = lookup_crash_setup(monkeypatch, tmp_path, ["files 1 main.py"], crashes_before_boot=99)
+
+    with pytest.raises(bench.BootCrash):
+        bench.boot_and_watch("/dev/ttyFAKE", build_dir=tmp_path)
+
+    assert len(attempts) == bench.OTHER_CRASH_BOOTS
+
+
+def test_a_board_that_will_not_answer_the_probe_keeps_the_strict_rule(monkeypatch, tmp_path):
+    attempts = lookup_crash_setup(monkeypatch, tmp_path, [], crashes_before_boot=99)
+
+    with pytest.raises(bench.BootCrash):
+        bench.boot_and_watch("/dev/ttyFAKE", build_dir=tmp_path)
+
+    assert len(attempts) == bench.OTHER_CRASH_BOOTS
+
+
+def test_the_crash_probe_is_valid_python_and_names_the_module():
+    compile(bench.CRASH_PROBE % ("Time",), "probe", "exec")
+    compile(bench.CRASH_PROBE % (None,), "probe", "exec")
+    assert bench.missing_module(LOOKUP_CRASH) == "Time"
+    assert bench.missing_module("OSError: [Errno 2] ENOENT") is None
 
 
 def test_recovered_crashes_are_reported_not_buried(tmp_path, monkeypatch):
@@ -877,41 +965,33 @@ def test_server_is_answering_is_false_when_the_board_is_silent(monkeypatch):
     assert bench._server_is_answering(object()) is False
 
 
-def test_start_drains_and_retries_a_board_that_will_not_reset(monkeypatch):
-    """A board wedged on its own undrained output comes back when read.
-
-    This is what took out data_east 36 minutes into a run: reading the console
-    is the remedy, and it costs seconds against a whole board's matrix.
-    """
+def test_a_board_that_will_not_reset_gets_the_recovery_steps_and_one_more_try(monkeypatch):
     attempts = []
-    drained = []
+    repaired = []
 
     def reset(port):
         attempts.append(port)
         if len(attempts) == 1:
             raise subprocess.TimeoutExpired(cmd="mpremote", timeout=30)
 
-    monkeypatch.setattr(bench, "reset_board", reset)
-    monkeypatch.setattr(bench, "drain_port", lambda port, **kw: drained.append(port))
-    monkeypatch.setattr(cm, "wait_for_server", lambda port, timeout=None: (types.SimpleNamespace(close=lambda: None), []))
-    monkeypatch.setattr(cm, "prime_usb", lambda _connection: None)
-    monkeypatch.setattr(cm, "UsbApiClient", lambda _connection: FakeClient())
+    monkeypatch.setattr(bench, "_reset", reset)
+    monkeypatch.setattr(bench, "repair_board", lambda port: repaired.append(port) or "power cycle the hub port")
 
-    cm.Session("/dev/ttyFAKE").start()
+    bench.reset_board("/dev/ttyFAKE")
 
     assert len(attempts) == 2
-    assert drained == ["/dev/ttyFAKE"]
+    assert repaired == ["/dev/ttyFAKE"]
 
 
-def test_start_gives_up_if_the_retry_also_fails(monkeypatch):
+def test_a_reset_gives_up_when_recovery_does_not_bring_the_board_back(monkeypatch):
     def always_times_out(_port):
         raise subprocess.TimeoutExpired(cmd="mpremote", timeout=30)
 
-    monkeypatch.setattr(bench, "reset_board", always_times_out)
-    monkeypatch.setattr(bench, "drain_port", lambda port, **kw: None)
+    monkeypatch.setattr(bench, "_reset", always_times_out)
+    monkeypatch.setattr(bench, "repair_board", lambda port: None)
 
-    with pytest.raises(subprocess.TimeoutExpired):
-        cm.Session("/dev/ttyFAKE").start()
+    with pytest.raises(bench.CheckFailure, match="stopped answering"):
+        bench.reset_board("/dev/ttyFAKE")
 
 
 def test_each_board_is_flashed_immediately_before_its_own_matrix(monkeypatch, fake_repo, tmp_path):
@@ -1131,7 +1211,7 @@ def test_drain_port_interrupts_only_after_it_has_read(monkeypatch):
     monkeypatch.setattr(bench, "open_serial", lambda port, **kw: connection)
     monkeypatch.setattr(bench, "DRAIN_QUIET_SECONDS", 0.05)
 
-    assert bench.drain_port("/dev/ttyFAKE", seconds=5) == len(b"backlog")
+    assert bench.drain_port("/dev/ttyFAKE", seconds=5) == (len(b"backlog"), True)
     assert order[0] == "read"
     assert "write" in order
     assert connection.closed
@@ -1177,8 +1257,8 @@ def test_a_session_whose_boot_failed_is_repaired_before_the_next_config(monkeypa
 
     session = cm.Session("/dev/ttyFAKE")
     monkeypatch.setattr(cm, "drain_port", lambda port, **kw: drained.append(port))
-    monkeypatch.setattr(cm, "reset_board", lambda port: resets.append(port))
-    monkeypatch.setattr(cm, "wait_for_server", lambda port, timeout=None: (types.SimpleNamespace(close=lambda: None), []))
+    monkeypatch.setattr(bench, "reset_board", lambda port: resets.append(port))
+    monkeypatch.setattr(bench, "wait_for_server", lambda port, timeout=None: (types.SimpleNamespace(close=lambda: None), []))
     monkeypatch.setattr(cm, "prime_usb", lambda _connection: None)
     monkeypatch.setattr(cm, "UsbApiClient", lambda _connection: FakeClient())
 
@@ -1201,7 +1281,7 @@ def test_ensure_connected_leaves_a_live_session_alone(monkeypatch):
         raise AssertionError("a connected session must not be reset")
 
     monkeypatch.setattr(cm, "drain_port", fail)
-    monkeypatch.setattr(cm, "reset_board", fail)
+    monkeypatch.setattr(bench, "reset_board", fail)
 
     assert session.ensure_connected() is session.client
 
@@ -1242,3 +1322,136 @@ def test_a_board_process_that_dies_is_reported_not_lost(monkeypatch, tmp_path):
     for _board, passed, failures in results:
         assert passed == []
         assert "exit code 3" in failures[0][1]
+
+
+def test_the_runs_plan_picks_the_configs_and_the_boards(fake_repo, monkeypatch):
+    monkeypatch.setenv("HIL_PLAN", json.dumps({"run": True, "depth": "lite", "reason": "", "targets": {"wpc": ["Taxi_L4", "NotInTheBuild"]}}))
+
+    names, _configs = cm.select_configs("wpc", Namespace(configs=None, limit=None))
+
+    assert names == ["Taxi_L4"]
+    assert bench.selected_targets() == {"wpc"}
+    assert bench.selected_targets(["sys11"]) == {"sys11"}
+
+
+def test_a_run_for_one_board_does_not_fail_on_another_being_absent(monkeypatch):
+    monkeypatch.delenv("VECTOR_HIL_REQUIRED_TARGETS", raising=False)
+    boards = [{"target": "wpc", "port": "/dev/ttyACM0"}]
+
+    assert bench.check_bench_complete(boards, {"wpc"}) == []
+    assert "sys11" in bench.check_bench_complete(boards, None)
+
+
+def test_boards_checked_at_once_keep_their_logs_apart(capsys):
+    def work(board):
+        bench.group(f"check {board['target']}")
+        bench.log(f"line from {board['target']}")
+        time.sleep(0.05 if board["target"] == "wpc" else 0)
+        bench.endgroup()
+        if board["target"] == "sys11":
+            raise bench.CheckFailure("sys11 is broken")
+
+    boards = [{"target": "wpc", "port": "a"}, {"target": "sys11", "port": "b"}]
+    errors = bench.each_board_at_once(boards, work)
+
+    out = capsys.readouterr().out
+    assert list(errors) == ["b"]
+    assert out.index("::group::check sys11") < out.index("line from sys11") < out.index("::group::check wpc") < out.index("line from wpc")
+
+
+def test_time_limit_does_nothing_off_the_main_thread():
+    # Recovery uses it, and recovery now also runs from the stages that check
+    # every board at once, each in its own thread.
+    import threading
+
+    errors = []
+
+    def work():
+        try:
+            with bench.time_limit(5, "a step"):
+                pass
+        except Exception as exc:  # noqa: BLE001
+            errors.append(exc)
+
+    thread = threading.Thread(target=work)
+    thread.start()
+    thread.join()
+
+    assert errors == []
+
+
+def test_an_inner_time_limit_hands_the_outer_one_back():
+    import signal
+
+    with bench.time_limit(100, "outer"):
+        with bench.time_limit(5, "inner"):
+            pass
+        remaining = signal.alarm(0)
+
+    assert 90 <= remaining <= 100
+
+
+def test_a_port_that_left_usb_ends_the_wait_early(monkeypatch):
+    """Not the full boot timeout for a board that lost power."""
+
+    def no_port(_port, **_kw):
+        raise OSError("No such file or directory")
+
+    monkeypatch.setattr(bench, "open_serial", no_port)
+    monkeypatch.setattr(bench, "PORT_GONE_SECONDS", 0.2)
+    real_sleep = time.sleep
+    monkeypatch.setattr(bench.time, "sleep", lambda _s: real_sleep(0.05))
+
+    started = time.monotonic()
+    with pytest.raises(bench.BoardGone, match="dropped off USB"):
+        bench.wait_for_server("/dev/serial/by-id/not-there", timeout=60)
+    assert time.monotonic() - started < 5
+
+
+def test_a_board_that_left_usb_is_recovered_once_and_watched_again(monkeypatch):
+    calls = []
+
+    def boot(_port, timeout=None):
+        calls.append("wait")
+        if calls.count("wait") == 1:
+            raise bench.BoardGone("gone")
+        return "connection", []
+
+    monkeypatch.setattr(bench, "wait_for_server", boot)
+    monkeypatch.setattr(bench, "repair_board", lambda _port: calls.append("repair") or "power cycle the hub port")
+    monkeypatch.setattr(bench, "reset_board", lambda _port: calls.append("reset"))
+    monkeypatch.setattr(bench, "summary", lambda _line: None)
+
+    assert bench.boot_and_watch("/dev/ttyFAKE") == ("connection", [])
+    assert calls == ["wait", "repair", "reset", "wait"]
+
+
+def test_a_board_that_keeps_leaving_usb_fails(monkeypatch):
+    def boot(_port, timeout=None):
+        raise bench.BoardGone("gone")
+
+    monkeypatch.setattr(bench, "wait_for_server", boot)
+    monkeypatch.setattr(bench, "repair_board", lambda _port: "power cycle the hub port")
+    monkeypatch.setattr(bench, "reset_board", lambda _port: None)
+    monkeypatch.setattr(bench, "summary", lambda _line: None)
+
+    with pytest.raises(bench.BoardGone):
+        bench.boot_and_watch("/dev/ttyFAKE")
+
+
+def test_boards_left_out_of_a_run_are_started_again(monkeypatch):
+    """The survey stops every board's app; a --target run must not leave the others stopped."""
+    boards = [{"port": "/dev/a", "chip_id": "aa", "responsive": True}, {"port": "/dev/b", "chip_id": "bb", "responsive": True}]
+    resets = []
+    monkeypatch.setattr(bench, "ensure_tools_on_path", lambda: None)
+    monkeypatch.setitem(sys.modules, "trench_coat", types.SimpleNamespace(rescue_bootsel=lambda *_a: None))
+    monkeypatch.setattr(bench, "inventory", lambda _map: boards)
+    monkeypatch.setattr(bench, "resolve_targets", lambda bs, _map: [dict(b, target=t) for b, t in zip(bs, ("wpc", "sys11"))])
+    monkeypatch.setattr(bench, "check_bench_complete", lambda _boards, _only: [])
+    monkeypatch.setattr(bench, "_reset", resets.append)
+    monkeypatch.delenv("VECTOR_HIL_TARGETS", raising=False)
+
+    chosen, _missing, _map = bench.prepare_bench(["wpc"])
+
+    assert [b["target"] for b in chosen] == ["wpc"]
+    assert resets == ["/dev/b"]

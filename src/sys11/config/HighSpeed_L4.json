@@ -4,14 +4,13 @@
         "System": "11"
     },
     "BallInPlay": {
-        "Type": 2,
+        "Type": 3,
         "Address": 56
     },
     "DisplayMessage": {
         "Type": 1,
         "Address": 1972,
         "Length": 7,
-        "Number": 6,
         "EnableByteAddress": 1968
     },
     "Adjustments": {
@@ -64,8 +63,8 @@
                 "Target": {
                     "Name": "Target Switch Number",
                     "Type": "Fixed",
-                    "Value": 32,
-                    "Text": "Comet Ramp"
+                    "Value": 42,
+                    "Text": "Right Ramp"
                 }
             }
         },
@@ -82,6 +81,9 @@
         },
         "LongestBall": {
             "Id": 6
+        },
+        "OneBall": {
+            "Id": 7
         }
     }
 }

@@ -1,8 +1,7 @@
 {
   "GameInfo": {
       "GameName": "Bram Stokers Dracula",
-      "System": "WPC",
-      "FileVer": 1
+      "System": "WPC"
   },
   "BallInPlay": {
       "Type": 1,
@@ -138,5 +137,28 @@
       ["Middle 3 Bank Middle", 60],
       ["Middle 3 Bank Right", 60]
     ]
+  },
+  "Formats": {
+    "Standard": {
+      "Id": 0
+    },
+    "Limbo": {
+      "Id": 1
+    },
+    "LowBall": {
+      "Id": 2
+    },
+    "Practice": {
+      "Id": 4
+    },
+    "Decay": {
+      "Id": 5
+    },
+    "LongestBall": {
+      "Id": 6
+    },
+    "OneBall": {
+      "Id": 7
+    }
   }
 }

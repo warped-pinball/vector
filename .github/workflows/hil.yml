@@ -1,14 +1,24 @@
 name: HIL
 
-# Flashes every board on the bench Pi with this PR's firmware and boots it
-# against every game config. Recovery first, then flash + health check, then
-# the config matrix (dev/hil/DESIGN.md §7).
+# Flashes the bench boards with this change's firmware and checks them:
+# recovery first, then flash + health check, the security checks, and booting
+# game configs (dev/hil/DESIGN.md).
 #
-# A plain pull_request workflow, so the result is this PR's own "HIL / Bench"
-# check. Nothing touches the Pi until a person presses run: every push to a
-# PR that is ready for review (drafts are skipped) queues a run that waits on
+# How much runs depends on the change (dev/hil/plan.py, the Plan job):
+#   pull request   lite: only the boards whose firmware the change reaches,
+#                  and on each the configs the change touched plus one config
+#                  of every shape. A change that reaches no firmware and no
+#                  harness skips the bench altogether.
+#   push to main   full: every config on every board, so main is known good
+#                  before a release is cut from it.
+#   Run workflow   full by default, on any branch; lite on request.
+#
+# A pull request's result is its own "HIL / Bench" check. Nothing touches the
+# bench until a person presses run: every push to a PR that is ready for
+# review (drafts are skipped) and needs the bench queues a run that waits on
 # the `hardware-lab` environment, and a maintainer starts it with "Review
-# deployments" on the run page. Waiting costs no runner time.
+# deployments" on the run page. Waiting costs no runner time. Pushes to main
+# and manual runs are already a maintainer's doing and do not wait.
 #
 # A pull_request run executes the PR's own copy of this file and dev/hil/**,
 # so read a fork PR's diff, .github/ and dev/hil/ especially, before
@@ -20,10 +30,18 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 
+  push:
+    branches: [main]
+
   workflow_dispatch:
     inputs:
+      depth:
+        description: "full = every config on every board; lite = what a pull request gets"
+        type: choice
+        options: [full, lite]
+        default: full
       stages:
-        description: "Which stages to run: all, recover, flash-check, config-matrix"
+        description: "Which stages to run: all, recover, flash-check, security, config-matrix"
         type: string
         default: "all"
       target:
@@ -58,13 +76,49 @@ env:
   PICKUP_TIMEOUT_MINUTES: 15
 
 jobs:
+  # Works out what this change needs from the bench, on a GitHub-hosted
+  # runner, before anyone is asked to approve anything.
+  plan:
+    name: Plan
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.plan.outputs.run }}
+      plan: ${{ steps.plan.outputs.plan }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+          DEPTH: ${{ inputs.depth }}
+        run: |
+          case "$EVENT" in
+            pull_request)
+              python3 dev/hil/plan.py --depth lite --base "origin/$BASE_REF" ;;
+            push)
+              # A first push has no "before" commit to diff against.
+              if git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+                python3 dev/hil/plan.py --depth full --base "$BEFORE"
+              else
+                python3 dev/hil/plan.py --depth full
+              fi ;;
+            *)
+              python3 dev/hil/plan.py --depth "${DEPTH:-full}" ;;
+          esac
+
   # The "press run" button. `hardware-lab` has required reviewers (repo
   # Settings > Environments), so this sits as "Waiting" until a maintainer
-  # approves it from the run page. workflow_dispatch is already a person
-  # pressing run, so it skips this.
+  # approves it from the run page. A manual run or a push to main is already
+  # a maintainer's doing, so those skip this.
   approve:
     name: Approve bench run
-    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    needs: plan
+    if: github.event_name == 'pull_request' && needs.plan.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: hardware-lab
@@ -73,15 +127,19 @@ jobs:
 
   bench:
     name: Bench
-    needs: approve
+    needs: [plan, approve]
     if: >-
-      !cancelled() &&
+      !cancelled() && needs.plan.outputs.run == 'true' &&
       (needs.approve.result == 'success' ||
-       (github.event_name == 'workflow_dispatch' && needs.approve.result == 'skipped'))
+       (github.event_name != 'pull_request' && needs.approve.result == 'skipped'))
     runs-on: [self-hosted, vector-hil]
 
-    # A healthy run is about 50 minutes; this only catches a wedged one.
+    # A lite run is under ten minutes and a full one about half an hour; this
+    # only catches a wedged one.
     timeout-minutes: 90
+
+    env:
+      HIL_PLAN: ${{ needs.plan.outputs.plan }}
 
     steps:
       # Shallow: a full-history fetch is the step that hung on the Zero 2 W.
@@ -93,8 +151,8 @@ jobs:
           test -x "$VECTOR_HIL_VENV/bin/python" || { echo "bench venv missing"; exit 1; }
           echo "$VECTOR_HIL_VENV/bin" >> "$GITHUB_PATH"
 
-      # DESIGN.md's G1-G3. Self-healing recovery, then a USB+HTTP health
-      # check, then every game config on every board.
+      # Recovery, then a USB+HTTP health check, the security checks, and
+      # the planned game configs on every board.
       - name: Recover any wedged board
         timeout-minutes: 15
         id: recover
@@ -108,6 +166,16 @@ jobs:
         if: contains(inputs.stages || 'all', 'all') || contains(inputs.stages || '', 'flash-check')
         continue-on-error: true
         run: python dev/hil/flash_and_check.py
+
+      # The WarpedPinball-1 security fixes, over HTTP against the firmware
+      # flash-check just put on the boards. Before the matrix, which changes
+      # each board's game config.
+      - name: Security checks on every board
+        timeout-minutes: 20
+        id: security
+        if: contains(inputs.stages || 'all', 'all') || contains(inputs.stages || '', 'security')
+        continue-on-error: true
+        run: python dev/hil/security_checks.py
 
       - name: Boot every config on every board
         timeout-minutes: 70
@@ -130,7 +198,7 @@ jobs:
 
       - name: Board serial logs on failure
         timeout-minutes: 5
-        if: failure() || steps.flash_check.outcome == 'failure' || steps.config_matrix.outcome == 'failure'
+        if: failure() || steps.flash_check.outcome == 'failure' || steps.security.outcome == 'failure' || steps.config_matrix.outcome == 'failure'
         run: |
           # stty raw -echo first, both under `timeout`: a tty re-echoes once
           # every handle closes, and opening one can block on carrier.
@@ -146,6 +214,7 @@ jobs:
         env:
           RECOVER: ${{ steps.recover.outcome }}
           FLASH_CHECK: ${{ steps.flash_check.outcome }}
+          SECURITY: ${{ steps.security.outcome }}
           CONFIG_MATRIX: ${{ steps.config_matrix.outcome }}
         run: |
           {
@@ -155,34 +224,36 @@ jobs:
             echo "|---|---|"
             echo "| recover | ${RECOVER:-skipped} |"
             echo "| flash + health check | ${FLASH_CHECK:-skipped} |"
+            echo "| security checks | ${SECURITY:-skipped} |"
             echo "| config matrix | ${CONFIG_MATRIX:-skipped} |"
           } >> "$GITHUB_STEP_SUMMARY"
 
           echo "recover:       ${RECOVER:-skipped}"
           echo "flash-check:   ${FLASH_CHECK:-skipped}"
+          echo "security:      ${SECURITY:-skipped}"
           echo "config-matrix: ${CONFIG_MATRIX:-skipped}"
 
           # Every stage runs even after an earlier failure, so the verdict is
           # taken here rather than at the first one.
           failed=0
-          for outcome in "$RECOVER" "$FLASH_CHECK" "$CONFIG_MATRIX"; do
+          for outcome in "$RECOVER" "$FLASH_CHECK" "$SECURITY" "$CONFIG_MATRIX"; do
             [ "$outcome" = "failure" ] && failed=1
           done
           exit "$failed"
 
   # GitHub has no queue timeout for self-hosted jobs, so this stands in for
   # one: it watches the bench job from a GitHub-hosted runner and cancels the
-  # run if the Pi has not picked it up in time. The bench check then reads
+  # run if the bench has not picked it up in time. The bench check then reads
   # "cancelled" instead of sitting queued for a day. A bench job running for
-  # another PR proves the Pi is online, so that also ends the watch: this
+  # another PR proves the bench is online, so that also ends the watch: this
   # run is just waiting its turn.
   pickup-watchdog:
     name: Bench pickup watchdog
-    needs: approve
+    needs: [plan, approve]
     if: >-
-      !cancelled() &&
+      !cancelled() && needs.plan.outputs.run == 'true' &&
       (needs.approve.result == 'success' ||
-       (github.event_name == 'workflow_dispatch' && needs.approve.result == 'skipped'))
+       (github.event_name != 'pull_request' && needs.approve.result == 'skipped'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -200,7 +271,7 @@ jobs:
               --jq '.jobs[] | select(.name == "Bench") | .status' 2>/dev/null || true
           }
 
-          # True when another HIL run has its bench job on the Pi right now.
+          # True when another HIL run has its bench job on the runner right now.
           bench_busy_elsewhere() {
             local id attempt
             while read -r id attempt; do
@@ -221,7 +292,7 @@ jobs:
                 ;;
             esac
             if bench_busy_elsewhere; then
-              echo "the Pi is running another HIL job, so it is online; this run is queued behind it"
+              echo "the bench is running another HIL job, so it is online; this run is queued behind it"
               exit 0
             fi
             if [ "$(date +%s)" -ge "$deadline" ]; then

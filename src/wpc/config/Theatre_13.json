@@ -1,8 +1,7 @@
 {
   "GameInfo": {
       "GameName": "Theatre of Magic",
-      "System": "WPC",
-      "FileVer": 1
+      "System": "WPC"
   },
   "BallInPlay": {
       "Type": 1,
@@ -137,5 +136,28 @@
       ["Right Lane Exit", 60],
       ["Left Lane Exit", 60]
     ]
+  },
+  "Formats": {
+    "Standard": {
+      "Id": 0
+    },
+    "Limbo": {
+      "Id": 1
+    },
+    "LowBall": {
+      "Id": 2
+    },
+    "Practice": {
+      "Id": 4
+    },
+    "Decay": {
+      "Id": 5
+    },
+    "LongestBall": {
+      "Id": 6
+    },
+    "OneBall": {
+      "Id": 7
+    }
   }
 }

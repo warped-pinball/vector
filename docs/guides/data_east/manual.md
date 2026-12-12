@@ -180,7 +180,9 @@ Most Data East games display the IP address in attract mode with spaces separati
 ![Data East admin bottom web page](../../img/data_east/EL_admin_bottom.png)
 
 - Use the WiFi status to determine if you have a strong connection.
-- **Data East does not currently support switch diagnostics** — the admin page will show "Switch diagnostics are not yet supported for this title" instead of the switch grid seen on other platforms.
+- **Switch diagnostics (Data East software 2.0.2 and later):** the end of the admin page shows a grid of colors with one square per switch, the same as on WPC and System 11 games. Green means the switch is good, yellow is a warning, and red means it needs attention. Hover over or tap a square to see the switch name.
+- **This is new for Data East.** These games never had switch health, not even in the coin door menus. Vector adds it: it reads the switch activity the game keeps in its memory and turns it into a health check you can see from your phone.
+- To see which Data East titles have switch diagnostics, open the [compatibility search filtered to Data East games with switch diagnostics](https://warpedpinball.com/compatibility.html?mpu=DataEast&feature=switch_diagnostics). On other titles the admin page shows "Switch diagnostics are not yet supported for this title" for now.
 
 ![Data East admin end web page](../../img/data_east/DE_admin_end.png)
 

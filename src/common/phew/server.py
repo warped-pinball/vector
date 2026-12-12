@@ -114,14 +114,60 @@ async def _read_request(reader):
     return request
 
 
+# Routes whose streamed response is real work (applying an update) rather
+# than a transfer. That work must reach its end even when nobody is left
+# reading the progress, or a WiFi blip leaves the job half done.
+_finish_on_disconnect = set()
+
+
+def finish_on_disconnect(path):
+    _finish_on_disconnect.add(path)
+
+
+async def _settle_abandoned_stream(path, body, writer):
+    """The client is gone part way through a streamed response.
+
+    MicroPython never runs a generator's pending finally/with blocks when it
+    is simply dropped, so do one of two things on purpose: run the generator
+    to its end (routes in _finish_on_disconnect), or close it so its cleanup
+    runs now.
+    """
+    if path in _finish_on_disconnect:
+        # give the dead socket back first, the rest of the job may need the memory.
+        # The stream only lets go of it in wait_closed(), close() alone is not enough.
+        try:
+            writer.close()
+            await uasyncio.wait_for_ms(writer.wait_closed(), _RESPONSE_DRAIN_TIMEOUT_MS)
+        except Exception:
+            pass
+        logging.info(f"Client left {path}, finishing without it")
+        try:
+            for _ in body:
+                await uasyncio.sleep_ms(0)
+        except Exception as e:
+            logging.error(f"{path} failed after the client left: {e}")
+        return
+
+    try:
+        body.close()
+    except Exception as e:
+        logging.error(f"Cleanup after truncated {path} failed: {e}")
+
+
 # handle an incoming request to the web server
 async def _handle_request(reader, writer):
+    request = None
     try:
         response = None
 
         request_start_time = time.ticks_ms()
 
-        request = await uasyncio.wait_for_ms(_read_request(reader), _REQUEST_READ_TIMEOUT_MS)
+        try:
+            request = await uasyncio.wait_for_ms(_read_request(reader), _REQUEST_READ_TIMEOUT_MS)
+        except uasyncio.TimeoutError:
+            # usually a connection the browser opened ahead of time and never used
+            logging.info("Request not received in time, closing the connection")
+            return
         if request is None:
             return
 
@@ -188,6 +234,7 @@ async def _handle_request(reader, writer):
                 # the path so truncated asset transfers are identifiable,
                 # then re-raise; the finally below still closes the socket.
                 logging.error(f"Truncated streamed response for {request.path}: {e}")
+                await _settle_abandoned_stream(request.path, response.body, writer)
                 raise
         else:
             # string/bytes
@@ -198,7 +245,9 @@ async def _handle_request(reader, writer):
         logging.info(f"> {request.method} {request.path} ({response.status}) [{processing_time}ms]")
     except Exception as e:
         # last line of defense to keep server from crashing
-        logging.error(f"Error handling request: {e}")
+        # some exceptions (e.g. TimeoutError) have no message, so name the type and path
+        path = request.path if request else "?"
+        logging.error(f"Error handling request {path}: {type(e).__name__} {e}")
     finally:
         # Always close the writer on every path (empty/malformed request, read
         # timeout, handler exception, mid-stream drop) so we don't leak the

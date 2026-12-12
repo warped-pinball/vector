@@ -1,12 +1,11 @@
 {
   "GameInfo": {
       "GameName": "Popeye Saves the Earth",
-      "System": "WPC",
-      "FileVer": 1
+      "System": "WPC"
   },
   "BallInPlay": {
       "Type": 1,
-      "Address": 950
+      "Address": 1040
   },
   "DisplayMessage": {
       "Type": 10,
@@ -138,5 +137,28 @@
       ["Lock Up Kicker", 60],
       ["Upper Shot Exit", 60]
     ]
+  },
+  "Formats": {
+    "Standard": {
+      "Id": 0
+    },
+    "Limbo": {
+      "Id": 1
+    },
+    "LowBall": {
+      "Id": 2
+    },
+    "Practice": {
+      "Id": 4
+    },
+    "Decay": {
+      "Id": 5
+    },
+    "LongestBall": {
+      "Id": 6
+    },
+    "OneBall": {
+      "Id": 7
+    }
   }
 }

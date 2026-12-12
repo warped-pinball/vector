@@ -1,8 +1,7 @@
 {
   "GameInfo": {
       "GameName": "Fun House",
-      "System": "WPC",
-      "FileVer": 1
+      "System": "WPC"
   },
   "BallInPlay": {
       "Type": 1,
@@ -175,6 +174,9 @@
       },
       "LongestBall": {
           "Id": 6
+      },
+      "OneBall": {
+          "Id": 7
       }
   }
 }

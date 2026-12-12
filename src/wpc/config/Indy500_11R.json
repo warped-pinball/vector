@@ -1,8 +1,7 @@
 {
   "GameInfo": {
       "GameName": "Indianapolis 500",
-      "System": "WPC",
-      "FileVer": 1
+      "System": "WPC"
   },
   "BallInPlay": {
       "Type": 1,
@@ -127,5 +126,28 @@
       ["Right Ramp Enter", 60],
       ["Right Ramp Made", 60]
     ]
+  },
+  "Formats": {
+    "Standard": {
+      "Id": 0
+    },
+    "Limbo": {
+      "Id": 1
+    },
+    "LowBall": {
+      "Id": 2
+    },
+    "Practice": {
+      "Id": 4
+    },
+    "Decay": {
+      "Id": 5
+    },
+    "LongestBall": {
+      "Id": 6
+    },
+    "OneBall": {
+      "Id": 7
+    }
   }
 }
