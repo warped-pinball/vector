@@ -71,10 +71,17 @@ def hostname_override():
 
 
 def set_hostname_override(name):
-    """Store a name set by hand, cleaned; blank (or nothing usable) goes back to automatic. Returns what was stored."""
+    """Store a name set by hand, cleaned; blank goes back to automatic. Returns what was stored.
+
+    A name with nothing usable in it ("!!!") stores nothing and returns "",
+    so the caller can refuse it without the saved name being lost.
+    """
     from SPI_DataStore import read_record, write_record
 
-    name = _clean_hostname(name)[:_NAME_MAX]
+    raw = str(name).strip()
+    name = _clean_hostname(raw)[:_NAME_MAX]
+    if raw and not name:
+        return ""  # nothing usable: keep the stored name rather than wiping it
     info = read_record("extras", 0)
     info["message"] = _NAME_MARK + name if name else ""
     write_record("extras", info, 0)
