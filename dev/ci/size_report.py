@@ -374,8 +374,8 @@ def render_storage(data: dict) -> str:
         "",
         "Built from this change and from its base, then laid out in a littlefs image like the board's, in 4 KB blocks.",
         "",
-        "| Board | Firmware on flash | vs base | Flash used | Free once an update is downloaded | Firmware can still grow by | vs base |",
-        "|---|--:|--:|--:|--:|--:|--:|",
+        "| Board | Firmware on flash | vs base | Flash used | Free once an update is downloaded | Firmware can still grow by |",
+        "|---|--:|--:|--:|--:|--:|",
     ]
     warnings = []
     for target in data["targets"].values():
@@ -394,17 +394,16 @@ def render_storage(data: dict) -> str:
             # both have to fit, so spare flash buys less growth than its size.
             share = 1 + target["update_bytes"] / (target["blocks"] * BLOCK)
             grow = f"{kb(max(spare, 0) / share)}"
-            grow_delta = delta(row["spare_next"] / share, row["base_spare_next"] / share, good="up") if base else "new"
             lines.append(
-                f"| {name} | {kb(target['blocks'])} | {delta(target['blocks'], base and base['blocks'])} | {row['used_percent']:.0f}% of {kb(row['flash_blocks'])} | {free} | {grow} | {grow_delta} |"
+                f"| {name} | {kb(target['blocks'])} | {delta(target['blocks'], base and base['blocks'])} | {row['used_percent']:.0f}% of {kb(row['flash_blocks'])} | {free} | {grow} |"
             )
     lines += [
         "",
         "**Free once an update is downloaded** is for a board on the base downloading this change's update file, before it rewrites any file. "
-        "**Firmware can still grow by** is how much bigger the firmware on flash could get before a board can no longer update itself, and the column after it is how this change moved that. "
+        "**Firmware can still grow by** is how much bigger the firmware on flash could get before a board can no longer update itself, "
         "It comes from replaying the update on smaller and smaller flash until it fails, for this update and for the next one of the same size.",
         "",
-        "In every **vs base** column the triangle points the way the number moved, and it is green when that leaves more room and red when it leaves less.",
+        "In a **vs base** column the triangle points the way the number moved, and it is green when that leaves more room and red when it leaves less.",
     ]
     if warnings:
         lines = ["> [!CAUTION]"] + [f"> {w}" for w in warnings] + [""] + lines

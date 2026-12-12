@@ -73,8 +73,6 @@ def test_report_shows_growth_against_the_base(tmp_path, monkeypatch):
 
     text = size_report.render_storage({"targets": {"sys11": target}})
     assert "| Sys11, Pico W | 44 KB | $\\color{red}{\\blacktriangle}$ 8 KB |" in text
-    # less room to grow is bad news, so its falling triangle is red too
-    assert text.count("$\\color{red}{\\blacktriangledown}$") == 1
     assert "`new.mpy` (new)" in text
 
 
