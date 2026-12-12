@@ -5,8 +5,9 @@
 # the internet and only hears the events worth a round trip: the board
 # starting up, a fault raised or cleared, the end of a game, a change to the
 # machine's adjustments, and the switch health after a game.  The live game
-# state never goes over a webhook, and nothing at all is sent while a game is
-# being played: a TLS handshake holds the processor for seconds.
+# state, scores and initials never go over a webhook, and nothing at all is
+# sent while a game is being played: a TLS handshake holds the processor for
+# seconds.
 #
 # It is strictly opt-in.  The owner registers a URL and shared secret over
 # the authenticated /api/webhook/target route; with nothing registered this

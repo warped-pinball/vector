@@ -132,11 +132,12 @@ def push_end_of_game(game, try_count):
 
     send_origin_message("end_of_game", {"plays": plays, "try": try_count, "game_num": game[0]})
 
-    # Origin's UDP needs the retransmits; a webhook gets the game once and retries on its own
+    # Origin's UDP needs the retransmits; a webhook gets the game once and retries on its own.
+    # Scores and initials stay on the local network: a webhook only hears that a game was played.
     if try_count == 1:
         from webhook import send as webhook_send
 
-        webhook_send("end_of_game", {"plays": plays, "game_num": game[0]})
+        webhook_send("end_of_game", {"game_num": game[0], "players": len(plays)})
 
 
 def push_reset():

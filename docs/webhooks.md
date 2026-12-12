@@ -36,7 +36,7 @@ POST /hooks/vector HTTP/1.1
 Content-Type: application/json
 X-Vector-Signature: 3f1c...e9   (64 hex characters)
 
-{"machine_id": "a1b2c3d4", "type": "end_of_game", "boot": "9f3a61c2", "n": 7, "data": {"plays": [["ABC", 1234560], ["XYZ", 980110]], "game_num": 42}}
+{"machine_id": "a1b2c3d4", "type": "end_of_game", "boot": "9f3a61c2", "n": 7, "data": {"game_num": 42, "players": 2}}
 ```
 
 | Field | Meaning |
@@ -52,11 +52,11 @@ X-Vector-Signature: 3f1c...e9   (64 hex characters)
 | `reset` | `version`: firmware version; `system`: e.g. `"wpc"`; `game`: the game's name | The board has started up (usually `n: 1`; a fault raised during boot can come first) |
 | `fault` | `fault`: the fault text, e.g. `"HDWR02: No Bus Activity"` | A fault is raised |
 | `fault_cleared` | `fault`: the fault code, e.g. `"WIFI02"` | A raised fault clears |
-| `end_of_game` | `plays`: `[initials, score]` for each player who scored; `game_num` | About 10 seconds after a game ends |
+| `end_of_game` | `game_num`; `players`: how many players scored. No scores or initials | About 10 seconds after a game ends |
 | `switch_health` | `switches`: `[row, column, health, label]` for every switch the game defines; `health` is 0-100, as on the board's switch diagnostics page | About 30 seconds after a game ends |
 | `adjustments_changed` | `profile`: the name of the saved adjustment profile that now matches, or `null` | The machine's adjustments changed, in the machine's own menu or by restoring a profile. Sent once the change has held for 30 seconds |
 
-The live game state is never sent over a webhook. EM boards have no adjustments or switch matrix to report, so they send neither of the last two events.
+The live game state is never sent over a webhook, and neither are scores or initials. EM boards have no adjustments or switch matrix to report, so they send neither of the last two events.
 
 ## Verifying a request
 
