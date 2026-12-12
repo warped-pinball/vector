@@ -95,7 +95,7 @@ def test_pr_raw_artifact_metadata_prefers_raw_name(tmp_path: Path) -> None:
         },
         # the same update in the compressed format, and the bridge file that leads a board to it
         {"source": "update.bin", "filename": "sys11-update.bin"},
-        {"label": "Sys11 (smaller update, through its bridge file)", "source": "update.bridge.json", "filename": "sys11-update.bridge.json"},
+        {"label": "Sys11", "smaller": True, "source": "update.bridge.json", "filename": "sys11-update.bridge.json"},
     ]
 
 

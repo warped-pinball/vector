@@ -40,7 +40,7 @@ def smaller_update_files(name: str) -> tuple[str, str]:
 
 
 def pr_raw_artifact_metadata(targets: Iterable[Dict[str, Any]]) -> List[Dict[str, str]]:
-    """The files a PR build publishes. A file with a label gets a link in the PR comment."""
+    """The files a PR build publishes. A file with a label gets a link in the PR comment, in the smaller update's column if it says so."""
     metadata = []
     for target in targets:
         filename = target.get("raw_filename", target["artifact"])
@@ -48,7 +48,7 @@ def pr_raw_artifact_metadata(targets: Iterable[Dict[str, Any]]) -> List[Dict[str
         if not target.get("tiny"):
             (stream, bridge), (raw_stream, raw_bridge) = smaller_update_files(target["output"]), smaller_update_files(filename)
             metadata.append({"source": stream, "filename": raw_stream})
-            metadata.append({"label": f"{target['label']} (smaller update, through its bridge file)", "source": bridge, "filename": raw_bridge})
+            metadata.append({"label": target["label"], "smaller": True, "source": bridge, "filename": raw_bridge})
     return metadata
 
 
