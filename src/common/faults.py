@@ -72,9 +72,13 @@ def raise_fault(fault, msg=None):
     Log.log(f"Fault raised: {full_fault}")
     update_led_sequence()
 
-    from webhook import send as webhook_send
+    # a fault can be raised before the rest of the board is up; reporting it must never add a second failure
+    try:
+        from origin import push_webhook
 
-    webhook_send("fault", {"fault": full_fault})
+        push_webhook("fault", {"fault": full_fault})
+    except Exception as e:
+        print("Unable to report fault to webhook:", e)
 
 
 def fault_is_raised(fault):
@@ -111,9 +115,12 @@ def clear_fault(fault):
 
     # clear_fault runs on every WiFi check; only report a fault that was actually up
     if was_raised:
-        from webhook import send as webhook_send
+        try:
+            from origin import push_webhook
 
-        webhook_send("fault_cleared", {"fault": fault_code})
+            push_webhook("fault_cleared", {"fault": fault_code})
+        except Exception as e:
+            print("Unable to report cleared fault to webhook:", e)
 
 
 #

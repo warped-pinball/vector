@@ -465,12 +465,6 @@ def run(ap_mode: bool, host="0.0.0.0", port=80):
     loop.create_task(uasyncio.start_server(_handle_request, host, port, backlog=5))
     create_schedule(ap_mode)
     loop.create_task(run_scheduled())
-    if not ap_mode:
-        from webhook import run as webhook_run
-
-        # delivers queued webhook events; idle unless a webhook is registered
-        loop.create_task(webhook_run())
-
     print("Server: Loop Forever")
     loop.run_forever()
     from faults import SFTW02, raise_fault

@@ -5,12 +5,12 @@
 # the internet and only hears the events worth a round trip: the board
 # starting up, a fault raised or cleared, the end of a game, a change to the
 # machine's adjustments or the board's settings, the switch health after a
-# game, a software update found or installed, and a daily heartbeat.  Sends
-# wait for the end of a game: a TLS handshake holds the processor for seconds.
+# game, a software update found or installed, and a daily heartbeat.
 #
 # It is strictly opt-in.  The owner registers a URL and shared secret over
-# the authenticated /api/webhook/target route; with nothing registered this
-# module sends nothing and opens no connections.
+# the authenticated /api/webhook/target route.  With nothing registered this
+# module is never imported: origin.push_webhook() is the door every event
+# comes through, and it looks at one byte of FRAM before it loads this file.
 #
 # Each request is:
 #
@@ -33,113 +33,42 @@
 # and re-register the way Origin does.  FRAM survives updates; a factory reset
 # blanks the record.
 #
-# Delivery is best effort.  Events wait in a short RAM queue and are sent by
-# a background task, never from the code that raised them, so a slow or
-# unreachable server cannot stall score tracking.  The task holds everything
-# back while a game is active and for a few seconds after it.  A failed send
-# is retried once; after that the event is dropped.
+# Nothing here runs unless an event asks for it.  An event is queued by the
+# code that raised it, and queueing it puts deliver() on the server's
+# scheduler.  deliver() starts one send, and the send puts deliver() back on
+# the scheduler only if more is waiting.  Sends wait for the end of a game:
+# a TLS handshake holds the processor for seconds.  Delivery is best effort:
+# a failed send is retried once, then the event is dropped.
+
+from os import urandom
 
 from micropython import const
+from ubinascii import hexlify
 
-# The FRAM record is a marker byte, the URL and the secret, both null padded
-_RECORD_FORMAT = "<B160s64s"
-# Marker byte of a saved registration.  Anything else, including FRAM that has
-# never held this record, reads as "no webhook".
-_REGISTERED = const(0x57)
-# Longest URL and secret the record holds, in bytes
-MAX_URL_LENGTH = const(160)
-MAX_SECRET_LENGTH = const(64)
-# Events waiting to be sent; the oldest is dropped when a new one arrives on a full queue.
-# A boot sends up to four (fault, fault_cleared, reset, update_installed) and
-# a game sends two (end_of_game, switch_health).
-_MAX_QUEUE = const(6)
-# Attempts per event before it is dropped
-_MAX_ATTEMPTS = const(2)
-# Wait before retrying a failed send
-_RETRY_DELAY_MS = const(30000)
-# Give up on a single request after this long
-_REQUEST_TIMEOUT_S = const(15)
-# Free heap a send needs before it starts.  A TLS handshake peaks near 35 KB
-# and fails outright below about 28 KB free; a plain http send needs very little.
-_MIN_FREE_TLS = const(64000)
-_MIN_FREE_PLAIN = const(16000)
-# Bytes of the reply that are read: b"HTTP/1.1 200".  Nothing after the status
-# code is needed, and an unbounded read lets a server fill the heap.
-_STATUS_HEAD_LENGTH = const(12)
-# After a game ends, wait this long before sending anything
-_QUIET_AFTER_GAME_MS = const(10000)
-# After a game ends, wait this long before reporting the switch health
-_SWITCH_HEALTH_DELAY_MS = const(30000)
-# How often the adjustments are checked for a change while no game is active
-_ADJUSTMENTS_CHECK_MS = const(30000)
-# Seconds between heartbeats.  The first is sent this long after boot; "reset" covers the start.
-_HEARTBEAT_S = const(86400)
-# Written by an update just before it reboots, read and removed on the next
-# boot.  Holds the version the update replaced.
-_UPDATE_MARKER = "updated_from"
+# The FRAM record: a marker byte, the URL without its scheme, and the secret, both null padded.
+# The marker says which scheme the URL has; any other value, including FRAM
+# that has never held this record, reads as "no webhook".
+_RECORD_FORMAT = "<B128s32s"
+_MARKER_HTTPS = const(0x57)
+_MARKER_HTTP = const(0x58)
+# Longest URL (not counting https:// or http://) and secret the record holds, in bytes
+MAX_URL_LENGTH = const(128)
+MAX_SECRET_LENGTH = const(32)
 
-_url = None
-_secret = None
-_loaded = False
-_counter = 0
+# (url, secret as bytes) of the registered webhook, None when there is none, False until FRAM has been read
+_target = False
+# Events waiting to be sent, oldest first: [body, attempts so far]
 _queue = []
-_last_status = None
-_last_error = None
-_boot_id = None
-# ticks_ms when the last game ended, or None when no game has ended since boot
-_game_ended_at = None
-_game_was_active = False
-_switch_health_due = False
-# crc32 of the adjustments last reported (or first seen), and of the last check
-_adjustments_reported = None
-_adjustments_seen = None
-# Milliseconds since the delivery task started, and the uptime the next heartbeat is due at
-_uptime_ms = 0
-_next_heartbeat_s = _HEARTBEAT_S
-_games_since_boot = 0
-# Newest version already reported by "update_available"
-_update_reported = None
-
-
-def _write_record(url, secret):
-    """Save the registration to FRAM, or blank the record when ``url`` is None."""
-    from struct import pack
-
-    import SPI_Store as fram
-    from SPI_DataStore import memory_map
-
-    if url is None:
-        data = pack(_RECORD_FORMAT, 0, b"", b"")
-    else:
-        data = pack(_RECORD_FORMAT, _REGISTERED, url.encode("utf-8"), secret.encode("utf-8"))
-    fram.write(memory_map["webhook"]["start"], data)
-
-
-def _load():
-    """Read the saved registration once, on first use."""
-    global _url, _secret, _loaded
-    if _loaded:
-        return
-    _loaded = True
-    _url = None
-    _secret = None
-    try:
-        from struct import unpack
-
-        import SPI_Store as fram
-        from SPI_DataStore import memory_map
-
-        record = memory_map["webhook"]
-        marker, url, secret = unpack(_RECORD_FORMAT, fram.read(record["start"], record["size"]))
-        if marker != _REGISTERED:
-            return
-        url = url.rstrip(b"\0").decode("utf-8")
-        parse_url(url)
-        _url = url
-        _secret = secret.rstrip(b"\0")
-    except Exception:
-        _url = None
-        _secret = None
+# True while a request is out
+_sending = False
+# Messages queued since boot, sent as "n"
+_counter = 0
+# What the last attempt came to: an HTTP status code, or the text of the error
+_last_result = None
+# Random id of this power up, sent as "boot"
+_boot_id = hexlify(urandom(4)).decode()
+# Games finished since boot, for the heartbeat
+_games = 0
 
 
 def parse_url(url):
@@ -167,33 +96,83 @@ def parse_url(url):
     return secure, host, port, path
 
 
+def _write_record(url, secret):
+    """Save the registration to FRAM, or blank the record when ``url`` is None."""
+    from struct import pack
+
+    import SPI_Store as fram
+    from SPI_DataStore import memory_map
+
+    if url is None:
+        data = pack(_RECORD_FORMAT, 0, b"", b"")
+    else:
+        # The scheme lives in the marker byte, which leaves its 8 bytes for the rest of the URL
+        secure = parse_url(url)[0]
+        data = pack(_RECORD_FORMAT, _MARKER_HTTPS if secure else _MARKER_HTTP, url[8 if secure else 7 :].encode("utf-8"), secret.encode("utf-8"))
+    fram.write(memory_map["webhook"]["start"], data)
+
+
+def _load():
+    """The registered (url, secret), or None.  FRAM is read once."""
+    global _target
+    if _target is False:
+        _target = None
+        try:
+            from struct import unpack
+
+            import SPI_Store as fram
+            from SPI_DataStore import memory_map
+
+            record = memory_map["webhook"]
+            marker, rest, secret = unpack(_RECORD_FORMAT, fram.read(record["start"], record["size"]))
+            if marker in (_MARKER_HTTPS, _MARKER_HTTP):
+                url = ("https://" if marker == _MARKER_HTTPS else "http://") + rest.rstrip(b"\0").decode("utf-8")
+                parse_url(url)
+                _target = (url, secret.rstrip(b"\0"))
+        except Exception:
+            _target = None
+    return _target
+
+
+def _registered(target):
+    """Remember a new registration (or None) everywhere it is cached and start from a clean slate."""
+    global _target, _counter, _last_result
+    import origin
+    from phew.server import unschedule
+
+    _target = target
+    origin._webhook_registered = target is not None
+    _counter = 0
+    _last_result = None
+    _queue.clear()
+    unschedule(check_adjustments)
+    unschedule(heartbeat)
+    if target is not None:
+        start()
+
+
+def start():
+    """Put the two timed events on the server's scheduler.  Called at boot and when a webhook is registered."""
+    from phew.server import schedule
+
+    # The operator's menu raises no event, so the adjustments are looked at every five minutes
+    schedule(check_adjustments, 60000, 300000)
+    schedule(heartbeat, 86400000, 86400000)
+
+
 def set_target(url, secret):
     """Send webhook messages to ``url``, signed with ``secret``, and save the registration."""
-    global _url, _secret, _loaded, _counter, _last_status, _last_error
-
-    parse_url(url)
-    if len(url.encode("utf-8")) > MAX_URL_LENGTH or len(secret.encode("utf-8")) > MAX_SECRET_LENGTH:
+    secure = parse_url(url)[0]
+    if len(url.encode("utf-8")) - (8 if secure else 7) > MAX_URL_LENGTH or len(secret.encode("utf-8")) > MAX_SECRET_LENGTH:
         raise ValueError("url or secret is too long")
     _write_record(url, secret)
-    _url = url
-    _secret = secret.encode("utf-8")
-    _loaded = True
-    _counter = 0
-    _queue.clear()
-    _last_status = None
-    _last_error = None
+    _registered((url, secret.encode("utf-8")))
 
 
 def clear_target():
     """Stop sending webhook messages and forget the saved registration."""
-    global _url, _secret, _loaded, _counter
-
     _write_record(None, None)
-    _url = None
-    _secret = None
-    _loaded = True
-    _counter = 0
-    _queue.clear()
+    _registered(None)
 
 
 def release_memory():
@@ -203,50 +182,120 @@ def release_memory():
 
 def get_status():
     """The registered URL and how delivery is going.  Never includes the secret."""
-    _load()
+    target = _load()
+    failed = isinstance(_last_result, str)
     return {
-        "url": _url,
+        "url": target[0] if target else None,
         "queued": len(_queue),
-        "last_status": _last_status,
-        "last_error": _last_error,
+        "last_status": None if failed else _last_result,
+        "last_error": _last_result if failed else None,
     }
 
 
 def send(message_type, data=None):
-    """Queue an event for delivery.  Does nothing when no webhook is registered."""
+    """Queue an event and ask the scheduler to deliver it.  Does nothing when no webhook is registered."""
     global _counter
 
-    _load()
-    if _url is None:
+    if _load() is None:
         return
 
     try:
         from origin import get_machine_id
+        from phew.server import schedule
         from ujson import dumps
 
         _counter += 1
-        message = {"machine_id": get_machine_id(), "type": message_type, "boot": _get_boot_id(), "n": _counter}
+        message = {"machine_id": get_machine_id(), "type": message_type, "boot": _boot_id, "n": _counter}
         if data is not None:
             message["data"] = data
 
-        if len(_queue) >= _MAX_QUEUE:
+        # Six events wait at most; the oldest is dropped for a new one.  A boot
+        # sends up to four (fault, fault_cleared, reset, update_installed) and
+        # a game sends two (end_of_game, switch_health).
+        if len(_queue) >= 6:
             _queue.pop(0)
-        # [body, attempts so far, earliest next attempt in ticks_ms]
-        _queue.append([dumps(message).encode(), 0, 0])
+        _queue.append([dumps(message).encode(), 0])
+        # A queue that was empty has no delivery on the way.  Ten seconds lets
+        # the events of one moment (a boot, the end of a game) gather first.
+        if len(_queue) == 1:
+            schedule(deliver, 10000)
     except Exception as e:
         print("Error queueing webhook message:", e)
 
 
-def _get_boot_id():
-    """A random id picked once per power up, so a receiver can tell one boot's "n" from another's."""
-    global _boot_id
-    if _boot_id is None:
-        from os import urandom
+def game_ended(game_num, players):
+    """Called once when a game is over: report it, and the switch health half a minute later."""
+    global _games
+    from phew.server import schedule
 
-        from ubinascii import hexlify
+    _games += 1
+    send("end_of_game", {"game_num": game_num, "players": players})
+    schedule(send_switch_health, 30000)
 
-        _boot_id = hexlify(urandom(4)).decode()
-    return _boot_id
+
+def send_switch_health():
+    """Queue "switch_health": [row, column, health percent, label] for every switch the game defines."""
+    try:
+        import Switches
+
+        switches = [[s["row"], s["col"], s["val"], s["label"]] for s in Switches.get_diagnostics()]
+        if switches:
+            send("switch_health", {"switches": switches})
+    except Exception as e:
+        print("Error queueing webhook switch health:", e)
+
+
+def check_adjustments(reported=[None]):
+    """Scheduled every five minutes: queue "adjustments_changed" when the machine's adjustments differ from the last look.
+
+    ``reported`` holds the checksum of that last look from one call to the next.
+    """
+    if _game_active():
+        return
+    try:
+        from binascii import crc32
+
+        import Adjustments
+
+        # (start, end, ...) on boards that keep adjustments in shadow RAM, None on the rest
+        adjustment_range = Adjustments._get_range_from_gamedef()
+        if not adjustment_range or not adjustment_range[0] or not adjustment_range[1]:
+            return
+        checksum = crc32(Adjustments.shadowRam[adjustment_range[0] : adjustment_range[1]])
+
+        # The first look since boot is remembered, not reported
+        if reported[0] is not None and checksum != reported[0]:
+            profile = None
+            index = Adjustments.get_active_adjustment()
+            if index is not None:
+                profile = Adjustments.get_names()[index]
+            send("adjustments_changed", {"profile": profile})
+        reported[0] = checksum
+    except Exception as e:
+        print("Error checking adjustments for webhook:", e)
+
+
+def heartbeat(days=[0]):
+    """Scheduled every 24 hours: queue "heartbeat", proof the board is alive and how it is doing.
+
+    ``days`` counts the calls, which is the uptime: ticks_ms wraps too soon to measure it.
+    """
+    try:
+        from gc import mem_free
+
+        import SharedState as S
+
+        days[0] += 1
+        rssi = None
+        try:
+            import network
+
+            rssi = network.WLAN(network.STA_IF).status("rssi")
+        except Exception:
+            pass
+        send("heartbeat", {"uptime_days": days[0], "free_memory": mem_free(), "wifi_rssi": rssi, "games": _games, "faults": [f.split(":", 1)[0] for f in S.faults or []]})
+    except Exception as e:
+        print("Error queueing webhook heartbeat:", e)
 
 
 def boot_data():
@@ -264,87 +313,61 @@ def boot_data():
     return data
 
 
-def _version_key(version):
-    """ "2.0.10" -> (2, 0, 10), so versions compare as numbers.  None when it is not three numbers."""
-    try:
-        parts = tuple(int(part) for part in version.split("."))
-        return parts if len(parts) == 3 else None
-    except Exception:
-        return None
+def update_available(version, reported=[None]):
+    """Queue "update_available" when an update check finds a version newer than the one running.
 
-
-def update_available(version):
-    """Queue "update_available" the first time an update check finds a version newer than the one running."""
-    global _update_reported
-
+    ``reported`` holds the last version reported, so each is reported once per boot.
+    """
+    if not version:
+        return
     try:
         from systemConfig import SystemVersion
 
-        found, running = _version_key(version), _version_key(SystemVersion)
-        if found is None or running is None or found <= running or version == _update_reported:
+        # "2.0.10" -> [2, 0, 10], so versions compare as numbers
+        found = [int(part) for part in version.split(".")]
+        running = [int(part) for part in SystemVersion.split(".")]
+        if len(found) != 3 or found <= running or version == reported[0]:
             return
-        _update_reported = version
+        reported[0] = version
         send("update_available", {"version": SystemVersion, "available": version})
     except Exception as e:
         print("Error queueing webhook update notice:", e)
 
 
-def note_update():
-    """Called by an update just before it reboots: leave the running version where the next boot finds it."""
-    _load()
-    if _url is None:
-        return
-    try:
-        # systemConfig was imported before the update replaced its file, so this is still the old version
-        from systemConfig import SystemVersion
+def update_installed(rebooting=False):
+    """Report the update that the last boot ended in.
 
-        with open(_UPDATE_MARKER, "w") as f:
-            f.write(SystemVersion)
-    except Exception as e:
-        print("Error noting update for webhook:", e)
-
-
-def report_update():
-    """Called once after boot: queue "update_installed" when the last boot ended in an update."""
+    An update calls this with ``rebooting=True`` just before it restarts the
+    board, to leave the version it replaced in a one-line file.  The next boot
+    calls it plainly: the file is read and removed, and "update_installed" is
+    queued when the version has changed.
+    """
     try:
         from os import remove
 
+        # systemConfig was imported before an update replaced its file, so while rebooting this is still the old version
+        from systemConfig import SystemVersion
+
+        if rebooting:
+            if _load() is not None:
+                with open("updated_from", "w") as f:
+                    f.write(SystemVersion)
+            return
+
         try:
-            with open(_UPDATE_MARKER) as f:
+            with open("updated_from") as f:
                 previous = f.read().strip()
         except OSError:
             return
-        remove(_UPDATE_MARKER)
-
-        from systemConfig import SystemVersion
-
+        remove("updated_from")
         if previous and previous != SystemVersion:
             send("update_installed", {"version": SystemVersion, "previous": previous})
     except Exception as e:
-        print("Error queueing webhook update report:", e)
-
-
-def _send_heartbeat():
-    """Queue "heartbeat": proof the board is alive, and how it is doing."""
-    try:
-        from gc import mem_free
-
-        import SharedState as S
-
-        rssi = None
-        try:
-            import network
-
-            rssi = network.WLAN(network.STA_IF).status("rssi")
-        except Exception:
-            pass
-        send("heartbeat", {"uptime_s": _uptime_ms // 1000, "free_memory": mem_free(), "wifi_rssi": rssi, "games": _games_since_boot, "faults": [f.split(":", 1)[0] for f in S.faults or []]})
-    except Exception as e:
-        print("Error queueing webhook heartbeat:", e)
+        print("Error reporting update to webhook:", e)
 
 
 def _game_active():
-    """True while a game is being played.  Nothing is sent then."""
+    """True while a game is being played."""
     try:
         import DataMapper
 
@@ -360,65 +383,23 @@ def _game_active():
         return False
 
 
-def _check_adjustments():
-    """Queue "adjustments_changed" once the machine's adjustments differ from the last report and have settled."""
-    global _adjustments_reported, _adjustments_seen
-
-    try:
-        from binascii import crc32
-
-        import Adjustments
-
-        # (start, end, ...) on boards that keep adjustments in shadow RAM, None on the rest
-        adjustment_range = Adjustments._get_range_from_gamedef()
-        if not adjustment_range or not adjustment_range[0] or not adjustment_range[1]:
-            return
-        checksum = crc32(Adjustments.shadowRam[adjustment_range[0] : adjustment_range[1]])
-
-        if _adjustments_reported is None:
-            # First look since boot or registration: remember it, report nothing
-            _adjustments_reported = checksum
-        elif checksum != _adjustments_reported and checksum == _adjustments_seen:
-            # Changed, and the same on two checks in a row: the operator has left the menu
-            _adjustments_reported = checksum
-            profile = None
-            index = Adjustments.get_active_adjustment()
-            if index is not None:
-                profile = Adjustments.get_names()[index]
-            send("adjustments_changed", {"profile": profile})
-        _adjustments_seen = checksum
-    except Exception as e:
-        print("Error checking adjustments for webhook:", e)
-
-
-def _send_switch_health():
-    """Queue "switch_health": [row, column, health percent, label] for every switch the game defines."""
-    try:
-        import Switches
-
-        switches = [[s["row"], s["col"], s["val"], s["label"]] for s in Switches.get_diagnostics()]
-        if switches:
-            send("switch_health", {"switches": switches})
-    except Exception as e:
-        print("Error queueing webhook switch health:", e)
-
-
 async def _post(body):
     """POST ``body`` to the registered URL and return the HTTP status code."""
     from gc import collect, mem_free
 
     import uasyncio
     from backend import hmac_sha256
-    from ubinascii import hexlify
 
-    secure, host, port, path = parse_url(_url)
+    url, secret = _target
+    secure, host, port, path = parse_url(url)
     host_header = host if port == (443 if secure else 80) else "%s:%d" % (host, port)
-    signature = hexlify(hmac_sha256(_secret, body)).decode()
+    signature = hexlify(hmac_sha256(secret, body)).decode()
 
-    # The TLS handshake needs a large block of free memory.  Starting one
-    # without it fails anyway, and can starve the rest of the board first.
+    # A TLS handshake peaks near 35 KB and fails outright below about 28 KB
+    # free; a plain http send needs very little.  Starting one without the
+    # memory fails anyway, and can starve the rest of the board first.
     collect()
-    if mem_free() < (_MIN_FREE_TLS if secure else _MIN_FREE_PLAIN):
+    if mem_free() < (64000 if secure else 16000):
         raise MemoryError("not enough free memory to send")
 
     context = None
@@ -435,16 +416,18 @@ async def _post(body):
         if hasattr(ssl, "CERT_OPTIONAL"):
             context.verify_mode = ssl.CERT_OPTIONAL
 
-    reader, writer = await uasyncio.wait_for(uasyncio.open_connection(host, port, ssl=context), _REQUEST_TIMEOUT_S)
+    # Each step of the request gets 15 seconds
+    reader, writer = await uasyncio.wait_for(uasyncio.open_connection(host, port, ssl=context), 15)
     try:
         writer.write(
             b"POST %s HTTP/1.1\r\nHost: %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\nX-Vector-Signature: %s\r\nUser-Agent: Vector\r\nConnection: close\r\n\r\n"
             % (path.encode(), host_header.encode(), len(body), signature.encode())
         )
         writer.write(body)
-        await uasyncio.wait_for(writer.drain(), _REQUEST_TIMEOUT_S)
-        # b"HTTP/1.1 200": a fixed, short read.  The rest of the reply is never read.
-        head = await uasyncio.wait_for(reader.readexactly(_STATUS_HEAD_LENGTH), _REQUEST_TIMEOUT_S)
+        await uasyncio.wait_for(writer.drain(), 15)
+        # b"HTTP/1.1 200" is 12 bytes: a fixed, short read.  Nothing after the
+        # status code is needed, and an unbounded read lets a server fill the heap.
+        head = await uasyncio.wait_for(reader.readexactly(12), 15)
         if not head.startswith(b"HTTP/"):
             raise ValueError("reply is not HTTP")
         return int(head[9:12])
@@ -454,81 +437,47 @@ async def _post(body):
         collect()
 
 
-async def run():
-    """Background task: watch for the events this module raises itself and deliver the queue, one event at a time."""
-    global _last_status, _last_error, _game_ended_at, _game_was_active, _switch_health_due, _adjustments_reported
-    global _uptime_ms, _next_heartbeat_s, _games_since_boot
-    from time import ticks_add, ticks_diff, ticks_ms
+def deliver():
+    """Scheduler task: start sending the oldest waiting event, or put it off while a game is on or WiFi is down.
 
-    import phew.server
+    The scheduler only calls plain functions, so the request itself runs as a
+    task of its own and this returns at once.
+    """
+    global _sending
+
+    if not _queue or _sending or _load() is None:
+        return
+
     import uasyncio
     from phew import is_connected_to_wifi
+    from phew.server import schedule
 
-    # The machine is still filling its RAM right after power up; look at the adjustments once it has settled
-    next_adjustments_check = ticks_add(ticks_ms(), _ADJUSTMENTS_CHECK_MS)
-    last_tick = ticks_ms()
+    if _game_active() or not is_connected_to_wifi():
+        schedule(deliver, 10000)
+        return
+    _sending = True
+    uasyncio.create_task(_send_oldest())
 
-    while True:
-        await uasyncio.sleep_ms(1000)
 
-        # ticks_ms wraps every 12 days, so uptime is added up a second at a time
-        now = ticks_ms()
-        _uptime_ms += ticks_diff(now, last_tick)
-        last_tick = now
+async def _send_oldest():
+    """Send the oldest waiting event, then put deliver() back on the scheduler if anything is left."""
+    global _sending, _last_result
+    from phew.server import schedule
 
-        _load()
-        # An update halts the schedule to free memory; a TLS handshake would undo that
-        if _url is None or phew.server._halt_schedule:
-            # Take a fresh look at the adjustments when a webhook is registered later
-            _adjustments_reported = None
-            continue
+    entry = _queue[0]
+    entry[1] += 1
+    try:
+        _last_result = await _post(entry[0])
+        delivered = 200 <= _last_result < 300
+    except Exception as e:
+        _last_result = str(e) or type(e).__name__
+        delivered = False
+    _sending = False
 
-        # Nothing is sent, checked or queued by this task while a game is being played
-        if _game_active():
-            _game_was_active = True
-            continue
-        if _game_was_active:
-            _game_was_active = False
-            _game_ended_at = now
-            _switch_health_due = True
-            _games_since_boot += 1
-        if _game_ended_at is not None:
-            since_game = ticks_diff(now, _game_ended_at)
-            if since_game < _QUIET_AFTER_GAME_MS:
-                continue
-            if _switch_health_due and since_game >= _SWITCH_HEALTH_DELAY_MS:
-                _switch_health_due = False
-                _send_switch_health()
-
-        if ticks_diff(now, next_adjustments_check) >= 0:
-            next_adjustments_check = ticks_add(now, _ADJUSTMENTS_CHECK_MS)
-            _check_adjustments()
-
-        if _uptime_ms // 1000 >= _next_heartbeat_s:
-            _next_heartbeat_s = _uptime_ms // 1000 + _HEARTBEAT_S
-            _send_heartbeat()
-
-        if not _queue:
-            continue
-        entry = _queue[0]
-        if ticks_diff(ticks_ms(), entry[2]) < 0 or not is_connected_to_wifi():
-            continue
-
-        entry[1] += 1
-        try:
-            status = await _post(entry[0])
-            _last_status = status
-            _last_error = None
-            delivered = 200 <= status < 300
-        except Exception as e:
-            _last_status = None
-            _last_error = str(e) or type(e).__name__
-            delivered = False
-
-        # The queue may have been cleared or trimmed while the request was out
-        if not _queue or _queue[0] is not entry:
-            continue
-        if delivered or entry[1] >= _MAX_ATTEMPTS:
-            _queue.pop(0)
-        else:
-            entry[2] = ticks_add(ticks_ms(), _RETRY_DELAY_MS)
+    # The queue may have been cleared or trimmed while the request was out.
+    # An event gets two attempts.
+    if _queue and _queue[0] is entry and (delivered or entry[1] >= 2):
+        _queue.pop(0)
+    if _queue:
+        # Wait half a minute before trying again after a failure
+        schedule(deliver, 0 if delivered else 30000)

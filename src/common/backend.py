@@ -1444,7 +1444,7 @@ def app_factoryReset(request):
     from machine import reset
     from SPI_DataStore import blankAll as D_blank
     from SPI_Store import write_16_fram
-    from webhook import clear_target as webhook_clear
+    from origin import webhook_registered
 
     Log = logger_instance
 
@@ -1453,7 +1453,10 @@ def app_factoryReset(request):
     Log.delete_log()
     D_blank()
     A_blank()
-    webhook_clear()
+    if webhook_registered():
+        from webhook import clear_target as webhook_clear
+
+        webhook_clear()
     Log.log("BKD: Factory Reset")
 
     # corrupt adjustments to force game factory reset on next boot
@@ -1918,9 +1921,9 @@ def app_origin_target(request):
 def _webhook_setting(name, old, new):
     """Tell the webhook, if one is registered, that a board setting went from ``old`` to ``new``."""
     if old != new:
-        from webhook import send as webhook_send
+        from origin import push_webhook
 
-        webhook_send("settings_changed", {"setting": name, "value": new})
+        push_webhook("settings_changed", {"setting": name, "value": new})
 
 
 @add_route("/api/webhook/target", auth=True)
@@ -1964,14 +1967,16 @@ def app_webhook_target(request):
         webhook.clear_target()
         return
 
+    max_url = '{"error":"an https:// or http:// url is required, with at most %d characters after the //"}' % webhook.MAX_URL_LENGTH
+
     url = data.get("url")
-    if not url or not isinstance(url, str) or len(url) > webhook.MAX_URL_LENGTH:
-        return '{"error":"an https:// or http:// url of up to %d characters is required"}' % webhook.MAX_URL_LENGTH, 400
+    if not url or not isinstance(url, str) or len(url) > webhook.MAX_URL_LENGTH + 8:
+        return max_url, 400
     try:
         url.encode("ascii")
         webhook.parse_url(url)
     except Exception:
-        return '{"error":"an https:// or http:// url of up to %d characters is required"}' % webhook.MAX_URL_LENGTH, 400
+        return max_url, 400
 
     secret = data.get("secret")
     if not secret or not isinstance(secret, str) or len(secret) > webhook.MAX_SECRET_LENGTH:
@@ -1981,7 +1986,10 @@ def app_webhook_target(request):
     except Exception:
         return '{"error":"secret must be ASCII"}', 400
 
-    webhook.set_target(url, secret)
+    try:
+        webhook.set_target(url, secret)
+    except ValueError:
+        return max_url, 400
     return
 
 
@@ -2000,6 +2008,12 @@ def app_webhook_status(request):
         example: {"url": "https://example.com/hook", "queued": 0, "last_status": 200, "last_error": null}
     @end
     """
+    from origin import webhook_registered
+
+    # webhook.py stays unloaded on a board that has no webhook
+    if not webhook_registered():
+        return {"url": None, "queued": 0, "last_status": None, "last_error": None}
+
     import webhook
 
     return webhook.get_status()
@@ -2300,9 +2314,12 @@ def app_updates_available(request):
     except Exception as e:
         return json_dumps({"error": f"Could not verify update information: {e}"}), 502, "application/json"
 
-    from webhook import update_available
+    from origin import webhook_registered
 
-    update_available(release.get("version"))
+    if webhook_registered():
+        from webhook import update_available
+
+        update_available(release.get("version"))
     return release
 
 

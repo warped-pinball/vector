@@ -256,9 +256,12 @@ class LowMemoryMode:
 
         # drop queued webhook events; the update ends in a reboot anyway
         try:
-            from webhook import release_memory
+            from origin import webhook_registered
 
-            release_memory()
+            if webhook_registered():
+                from webhook import release_memory
+
+                release_memory()
         except Exception as e:
             print("Unable to release webhook memory:", e)
 
@@ -345,9 +348,12 @@ def apply_update(url, skip_signature_check=False, expected_sha256=None):
 
         # lets the next boot report which version this update replaced
         try:
-            from webhook import note_update
+            from origin import webhook_registered
 
-            note_update()
+            if webhook_registered():
+                from webhook import update_installed
+
+                update_installed(rebooting=True)
         except Exception as e:
             print("Unable to note the update for the webhook:", e)
 
