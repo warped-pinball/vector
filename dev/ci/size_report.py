@@ -346,13 +346,25 @@ def kb(blocks_or_bytes: float, unit: int = BLOCK) -> str:
     return f"{value:,.0f} KB" if unit == BLOCK else f"{value:,.1f} KB"
 
 
-def delta(now: float, before: float | None, unit: int = BLOCK) -> str:
+UP = "$\\color{%s}{\\blacktriangle}$"
+DOWN = "$\\color{%s}{\\blacktriangledown}$"
+
+
+def delta(now: float, before: float | None, unit: int = BLOCK, good: str = "down") -> str:
+    """A change against the base, as a triangle and an amount.
+
+    The triangle points the way the number moved. Its colour says whether
+    that is good news: green when the change leaves more room, red when it
+    leaves less. `good` is the direction that is good news for this number.
+    """
     if before is None:
         return "new"
     change = (now - before) * unit / 1024
-    if change == 0:
-        return "0"
-    return f"{change:+,.0f} KB" if unit == BLOCK else f"{change:+,.1f} KB"
+    amount = f"{abs(change):,.0f} KB" if unit == BLOCK else f"{abs(change):,.1f} KB"
+    if change == 0 or amount.startswith("0 ") or amount.startswith("0.0 "):
+        return "no change"
+    direction = "up" if change > 0 else "down"
+    return f"{(UP if change > 0 else DOWN) % ('green' if direction == good else 'red')} {amount}"
 
 
 def render_storage(data: dict) -> str:
@@ -362,8 +374,8 @@ def render_storage(data: dict) -> str:
         "",
         "Built from this change and from its base, then laid out in a littlefs image like the board's, in 4 KB blocks.",
         "",
-        "| Board | Firmware on flash | vs base | Flash used | Free once an update is downloaded | Firmware can still grow by |",
-        "|---|--:|--:|--:|--:|--:|",
+        "| Board | Firmware on flash | vs base | Flash used | Free once an update is downloaded | Firmware can still grow by | vs base |",
+        "|---|--:|--:|--:|--:|--:|--:|",
     ]
     warnings = []
     for target in data["targets"].values():
@@ -382,14 +394,17 @@ def render_storage(data: dict) -> str:
             # both have to fit, so spare flash buys less growth than its size.
             share = 1 + target["update_bytes"] / (target["blocks"] * BLOCK)
             grow = f"{kb(max(spare, 0) / share)}"
-            if base:
-                grow += f" ({delta(row['spare_next'] / share, row['base_spare_next'] / share)})"
-            lines.append(f"| {name} | {kb(target['blocks'])} | {delta(target['blocks'], base and base['blocks'])} | {row['used_percent']:.0f}% of {kb(row['flash_blocks'])} | {free} | {grow} |")
+            grow_delta = delta(row["spare_next"] / share, row["base_spare_next"] / share, good="up") if base else "new"
+            lines.append(
+                f"| {name} | {kb(target['blocks'])} | {delta(target['blocks'], base and base['blocks'])} | {row['used_percent']:.0f}% of {kb(row['flash_blocks'])} | {free} | {grow} | {grow_delta} |"
+            )
     lines += [
         "",
         "**Free once an update is downloaded** is for a board on the base downloading this change's update file, before it rewrites any file. "
-        "**Firmware can still grow by** is how much bigger the firmware on flash could get before a board can no longer update itself, with the change against the base in brackets. "
+        "**Firmware can still grow by** is how much bigger the firmware on flash could get before a board can no longer update itself, and the column after it is how this change moved that. "
         "It comes from replaying the update on smaller and smaller flash until it fails, for this update and for the next one of the same size.",
+        "",
+        "In every **vs base** column the triangle points the way the number moved, and it is green when that leaves more room and red when it leaves less.",
     ]
     if warnings:
         lines = ["> [!CAUTION]"] + [f"> {w}" for w in warnings] + [""] + lines
@@ -402,7 +417,7 @@ def render_storage(data: dict) -> str:
     for target in data["targets"].values():
         base = target.get("base")
         rounding = target["blocks"] * BLOCK - target["bytes"]
-        files_delta = "new" if not base else f"{target['files'] - base['files']:+d}" if target["files"] != base["files"] else "0"
+        files_delta = "new" if not base else f"{target['files'] - base['files']:+d}" if target["files"] != base["files"] else "no change"
         cells = [f"{kb(target['categories'][c])} ({delta(target['categories'][c], base and base['categories'][c])})" for c in CATEGORIES]
         lines.append(
             f"| {target['label']} | {kb(target['update_bytes'], 1)} | {delta(target['update_bytes'], base and base['update_bytes'], 1)} | {target['files']} | {files_delta} | {kb(rounding, 1)} | "
@@ -459,7 +474,7 @@ def render_bench(head: dict, base: dict, estimate: dict | None = None) -> str:
         heap = now["mem_alloc"] + now["mem_free"]
         lines.append(
             f"| {name}, {pico} | {kb(now['mem_alloc'], 1)} | {delta(now['mem_alloc'], before['mem_alloc'], 1) if before else 'no baseline'} "
-            f"| {100 * now['mem_alloc'] / heap:.0f}% of {kb(heap, 1)} | {kb(now['mem_free'], 1)} | {kb(now['max_free'], 1)} | {delta(now['max_free'], before['max_free'], 1) if before else ''} |"
+            f"| {100 * now['mem_alloc'] / heap:.0f}% of {kb(heap, 1)} | {kb(now['mem_free'], 1)} | {kb(now['max_free'], 1)} | {delta(now['max_free'], before['max_free'], 1, good='up') if before else ''} |"
         )
         known = boards.get(now.get("pico"))
         if known and known["flash_blocks"] != now["flash_blocks"]:
