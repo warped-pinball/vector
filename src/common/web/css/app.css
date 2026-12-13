@@ -523,6 +523,16 @@ progress {
   width: 100%;
   accent-color: var(--accent);
 }
+.lost {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  margin: 0;
+  padding: 0.5rem 1rem;
+  text-align: center;
+  background: var(--raised);
+  border-bottom: 1px solid var(--warn);
+}
 .toast {
   position: fixed;
   z-index: 40;

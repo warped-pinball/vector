@@ -175,6 +175,8 @@ def create_file_handler(file_path):
             # shows the page of the version before.
             "Cache-Control": "no-cache",
             "ETag": etag,
+            # no other site may show the page inside its own and steer clicks
+            "X-Frame-Options": "DENY",
         }
         # Always advertise Content-Length so a truncated transfer is never
         # cached as complete. For gzipped files this is the compressed size

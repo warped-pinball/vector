@@ -1,7 +1,7 @@
 // EM only: what the machine is. An EM has no ROM to read this from.
 
 import { adminCall, get } from "../api.js";
-import { h, segmented, setting, stepper, toast } from "../ui.js";
+import { filled, h, segmented, setting, stepper, toast } from "../ui.js";
 
 export default {
   id: "game",
@@ -9,7 +9,7 @@ export default {
   render(pane) {
     const body = h("div");
     pane.append(body);
-    load(body).catch(console.warn);
+    filled(body, load);
   },
 };
 

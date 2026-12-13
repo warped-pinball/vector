@@ -2,6 +2,7 @@
 
 import { adminCall, get } from "../api.js";
 import {
+  filled,
   formatScore,
   h,
   poll,
@@ -22,7 +23,7 @@ export default {
     const stops = [];
     const body = h("div");
     pane.append(body);
-    load(body, stops).catch(console.warn);
+    filled(body, (part) => load(part, stops));
     return () => {
       stops.gone = true;
       stops.forEach((stop) => stop());

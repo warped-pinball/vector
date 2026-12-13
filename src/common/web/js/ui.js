@@ -129,6 +129,29 @@ export function setting(label, line, control, help) {
   return h("div", { class: "set" }, text, control);
 }
 
+// Fills `body` with `load(body)`. If that fails the part says so and offers
+// another try, where it would otherwise be left blank.
+export function filled(body, load) {
+  load(body).catch((error) => {
+    console.warn(error);
+    body.replaceChildren(
+      h(
+        "p",
+        { class: "muted" },
+        "This part could not be loaded. ",
+        h(
+          "button",
+          {
+            class: "link",
+            onclick: () => (body.replaceChildren(), filled(body, load)),
+          },
+          "Try again",
+        ),
+      ),
+    );
+  });
+}
+
 // An on/off switch. `save(on)` is awaited; the switch goes back if it fails.
 export function toggle(label, checked, save) {
   const input = h("input", {

@@ -1,6 +1,6 @@
 import { adminCall, get } from "../api.js";
 import { features } from "../system.js";
-import { h, setting, toggle } from "../ui.js";
+import { filled, h, setting, toggle } from "../ui.js";
 
 export default {
   id: "network",
@@ -8,7 +8,7 @@ export default {
   render(pane) {
     const body = h("div");
     pane.append(body);
-    load(body).catch(console.warn);
+    filled(body, load);
   },
 };
 

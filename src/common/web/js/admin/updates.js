@@ -53,6 +53,7 @@ async function show(button, line, notes) {
   let current;
   try {
     [latest, current] = [await check(), await version()];
+    if (!latest || !latest.version) throw new Error("no release");
   } catch (error) {
     checking = null;
     button.textContent = "Could not check for updates";

@@ -1,6 +1,8 @@
 #! /usr/bin/env python3
 
 import argparse
+import base64
+import hashlib
 import gzip
 import json
 import zlib
@@ -161,10 +163,28 @@ class Builder:
         # collapse the template's own indentation and comments
         page = re.sub(r"<!--.*?-->", "", page, flags=re.S)
         page = re.sub(r">\s+<", "><", page).strip()
+        # a literal </script> inside the script would end it early
+        script = script.strip().replace("</script", "<\\/script")
+        # The page may run this one script and nothing else, and may only talk
+        # to the board it came from. Text that gets onto the page by mistake
+        # (a player's name, a network's name) can then never run as code or
+        # send the saved admin password anywhere.
+        policy = "; ".join(
+            (
+                "default-src 'none'",
+                "script-src 'sha256-" + base64.b64encode(hashlib.sha256(script.encode()).digest()).decode() + "'",
+                "style-src 'unsafe-inline'",
+                "img-src 'self' data: blob: https:",
+                "connect-src 'self'",
+                "manifest-src 'self'",
+                "base-uri 'none'",
+                "form-action 'none'",
+            )
+        )
         for tag, content in (
+            (r'<meta name="content-security-policy"[^>]*>', f'<meta http-equiv="Content-Security-Policy" content="{policy}">'),
             (r'<link[^>]*href="css/app\.css"[^>]*>', f"<style>{style.strip()}</style>"),
-            # a literal </script> inside the script would end it early
-            (r'<script[^>]*src="js/app\.js"[^>]*></script>', "<script>" + script.strip().replace("</script", "<\\/script") + "</script>"),
+            (r'<script[^>]*src="js/app\.js"[^>]*></script>', "<script>" + script + "</script>"),
         ):
             page, found = re.subn(tag, lambda match: content, page)
             if found != 1:

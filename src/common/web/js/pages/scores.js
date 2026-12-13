@@ -383,6 +383,16 @@ function scoreBoard(stops, tab) {
     load();
   }
 
-  stops.push(poll(load, 5000));
+  // a board that does not answer is said so, where the scores would be;
+  // the next check that works puts them back
+  const check = () =>
+    load().catch((error) => {
+      if (!rows.length) {
+        empty.textContent = "The scores could not be loaded. Trying again.";
+        empty.classList.remove("hide");
+      }
+      throw error;
+    });
+  stops.push(poll(check, 5000));
   return section;
 }

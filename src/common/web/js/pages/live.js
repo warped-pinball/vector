@@ -49,7 +49,9 @@ export function liveGame(stops) {
   function reset() {
     recent = [];
     players.forEach((p) => {
+      cancelAnimationFrame(p.rolling);
       p.value = p.shown = p.run = p.idle = p.rested = 0;
+      p.score.textContent = "0";
       p.hist = [];
       streak(p, 0);
     });
@@ -185,7 +187,7 @@ export function liveGame(stops) {
         const rise = showScore(p, score);
         const run = held ? 0 : p.run;
         streak(p, STREAK_CHECKS.filter((n) => run >= n).length);
-        graph.note(p, shown.BallInPlay || 1, up, rise > 0, before);
+        graph.note(p, Number(shown.BallInPlay) || 1, up, rise > 0, before);
       });
       graph.draw();
     }, CHECK_MS),

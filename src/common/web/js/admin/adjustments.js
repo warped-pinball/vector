@@ -1,5 +1,5 @@
 import { adminCall, get } from "../api.js";
-import { confirmAction, h, toast } from "../ui.js";
+import { confirmAction, filled, h, toast } from "../ui.js";
 
 export default {
   id: "adjustments",
@@ -14,7 +14,7 @@ export default {
       ),
       body,
     );
-    load(body).catch(console.warn);
+    filled(body, load);
   },
 };
 

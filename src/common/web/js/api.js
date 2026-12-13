@@ -8,6 +8,15 @@ import { h, openDialog, toast } from "./ui.js";
 // headers only, so a long streamed body (update progress) is not cut off.
 // Network errors, timeouts and 5xx answers are retried; pass retries > 0 only
 // for requests that are safe to repeat.
+// Whether the board is answering at all. app.js shows a line while it is
+// not, and brings the page back when it is again.
+let reachable = true;
+function reached(now) {
+  if (now === reachable) return;
+  reachable = now;
+  document.dispatchEvent(new CustomEvent("reach", { detail: now }));
+}
+
 async function fetchWithTimeout(url, options, timeoutMs, retries) {
   let lastError;
   for (let attempt = 0; attempt <= retries; attempt++) {
@@ -25,8 +34,10 @@ async function fetchWithTimeout(url, options, timeoutMs, retries) {
       });
       if (response.status >= 500 && attempt < retries) {
         lastError = new Error(`${url} returned ${response.status}`);
+        lastError.status = response.status;
         continue;
       }
+      reached(true);
       return response;
     } catch (error) {
       lastError =
@@ -35,6 +46,7 @@ async function fetchWithTimeout(url, options, timeoutMs, retries) {
       clearTimeout(timer);
     }
   }
+  if (!lastError.status) reached(false); // no answer at all, not a bad one
   throw lastError;
 }
 

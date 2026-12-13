@@ -101,6 +101,11 @@ function setTheme(theme) {
 document.documentElement.dataset.theme =
   localStorage.getItem("theme") || "dark";
 
+const lost = h(
+  "p",
+  { class: "lost hide", role: "status" },
+  "Can't reach the board. Trying again.",
+);
 const main = h("main", { class: "wrap" });
 document
   .getElementById("app")
@@ -121,6 +126,7 @@ document
         themeButton,
       ),
     ),
+    lost,
     main,
     footer,
   );
@@ -128,6 +134,29 @@ document.head.append(h("link", { rel: "icon", href: logoUrl }));
 
 document.addEventListener("board", () => {
   footerVersion.textContent = board.version ? `Vector ${board.version}` : "";
+});
+
+// A board that stops answering: say so, keep asking, and pick up where the
+// page was once it is back. A board that restarted meanwhile may be running
+// another version, so the page is loaded again from it.
+let asking = 0;
+document.addEventListener("reach", async ({ detail: reachable }) => {
+  if (board.apMode) return; // setup ends with the board leaving this network
+  lost.classList.toggle("hide", reachable);
+  clearInterval(asking);
+  if (!reachable) {
+    const ask = () => get("/api/version", { retries: 0, timeoutMs: 4000 });
+    asking = setInterval(() => ask().catch(() => {}), 3000);
+    return;
+  }
+  if (document.querySelector("dialog[open]")) return; // an update watches its own restart
+  const { boot_id: bootId } = await get("/api/version").catch(() => ({}));
+  if (board.bootId && bootId && bootId !== board.bootId) location.reload();
+  else if (current) {
+    if (current.cleanup) current.cleanup();
+    current = null;
+    show();
+  }
 });
 
 const showLogout = () => logoutButton.classList.toggle("hide", !loggedIn());
