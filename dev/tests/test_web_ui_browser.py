@@ -469,9 +469,92 @@ def test_release_notes_that_fail_the_signature_check_are_not_shown(tab, change):
     assert tab.page.locator(".notes").count() == 0
     assert "Forged" not in tab.page.content() and "Signed notes" not in tab.page.content()
     button = tab.page.locator(".update button")
-    assert button.inner_text() == "Could not check for updates" and button.is_disabled()
+    assert button.inner_text() == "Check again"
     assert "signature check" in tab.page.locator(".update small").inner_text()
     assert tab.errors == []
+
+
+def update_check(tab, answers):
+    """Answer /api/update/check with each of `answers` in turn (the last one from then on) and count the requests."""
+    asked = []
+
+    def answer(route):
+        asked.append(1)
+        status, body = answers[min(len(asked), len(answers)) - 1]
+        route.fulfill(status=status, body=json.dumps(body))
+
+    tab.page.route("**/api/update/check", answer)
+    return asked
+
+
+DOWN = (502, {"error": "Could not verify update information: ENOMEM"})
+BUSY = (429, {"msg": "cooling down"})
+
+
+def good():
+    return (200, web_dev.signed_release(RELEASE))
+
+
+def age_kept_release(tab, minutes):
+    tab.page.evaluate("(ms) => { const kept = JSON.parse(localStorage.release); kept.at -= ms; localStorage.release = JSON.stringify(kept); }", minutes * 60000)
+
+
+def test_update_check_is_not_asked_again_on_a_reload(tab):
+    asked = update_check(tab, [good()])
+    tab.open("#/admin/updates", 1500)
+    tab.page.reload()
+    tab.page.wait_for_timeout(1500)
+    assert len(asked) == 1
+    assert "Update to 9.9.9" in tab.page.locator(".update button").inner_text()
+    assert tab.page.locator(".notes b").text_content() == "Signed notes"
+
+
+def test_update_check_that_fails_falls_back_on_the_last_good_answer(tab):
+    asked = update_check(tab, [good(), DOWN])
+    tab.open("#/admin/updates", 1500)
+    age_kept_release(tab, 30)
+    tab.page.reload()
+    tab.page.wait_for_timeout(1500)
+    assert len(asked) == 2, "an answer older than ten minutes is asked for again"
+    assert "Update to 9.9.9" in tab.page.locator(".update button").inner_text()
+    assert tab.errors == []
+
+
+def test_kept_update_answer_older_than_a_day_is_not_used(tab):
+    update_check(tab, [good(), DOWN])
+    tab.open("#/admin/updates", 1500)
+    age_kept_release(tab, 25 * 60)
+    tab.page.reload()
+    tab.page.locator(".update button", has_text="Check again").wait_for(timeout=15000)
+
+
+def test_kept_update_answer_that_was_changed_is_not_used(tab):
+    asked = update_check(tab, [good(), DOWN])
+    tab.open("#/admin/updates", 1500)
+    tab.page.evaluate("() => { localStorage.release = localStorage.release.replace('Signed notes', 'Forged notes'); }")
+    tab.page.reload()
+    tab.page.locator(".update button", has_text="Check again").wait_for(timeout=15000)
+    assert len(asked) == 4, "one good answer, then three tries"
+    assert "Forged" not in tab.page.locator("main").inner_html()
+
+
+@pytest.mark.parametrize("first", [DOWN, BUSY])
+def test_update_check_tries_again_by_itself(tab, first):
+    asked = update_check(tab, [first, good()])
+    tab.open("#/admin/updates", 500)
+    tab.page.locator(".update button", has_text="Update to 9.9.9").wait_for(timeout=15000)
+    assert len(asked) == 2
+
+
+def test_check_again_button_after_every_try_failed(tab):
+    asked = update_check(tab, [DOWN, DOWN, DOWN, good()])
+    tab.open("#/admin/updates", 500)
+    button = tab.page.locator(".update button")
+    tab.page.locator(".update button", has_text="Check again").wait_for(timeout=15000)
+    assert "Could not check for updates" in tab.page.locator(".update small").inner_text()
+    button.click()
+    tab.page.locator(".update button", has_text="Update to 9.9.9").wait_for(timeout=5000)
+    assert len(asked) == 4 and tab.errors == []
 
 
 def test_only_the_signed_release_information_is_used(tab):

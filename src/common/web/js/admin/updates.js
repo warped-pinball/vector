@@ -1,7 +1,14 @@
 import { adminCall, get } from "../api.js";
 import { board } from "../board.js";
 import { signedByWarpedPinball } from "../signature.js";
-import { confirmAction, h, openDialog, setting } from "../ui.js";
+import {
+  confirmAction,
+  h,
+  openDialog,
+  recall,
+  remember,
+  setting,
+} from "../ui.js";
 
 // The board hands over the release record as Warped Pinball signed it. The
 // board has checked that signature; the page checks it again and uses only
@@ -14,14 +21,57 @@ const signedRelease = (answer) => {
   return JSON.parse(payload);
 };
 
-// One check per page load: the board asks the update server, which is slow.
+// The board asks the update server over the internet, which is slow and
+// sometimes fails, and it answers only once every ten seconds. So the signed
+// answer is kept in this browser: used as it is for ten minutes, and for a
+// day whenever the board cannot get a newer one. It is checked again each
+// time it is read, so a changed copy is never shown.
+const FRESH_MS = 10 * 60 * 1000;
+const KEEP_MS = 24 * 60 * 60 * 1000;
+const kept = () => {
+  try {
+    const { at, signed } = JSON.parse(recall("release"));
+    const age = Date.now() - at;
+    if (age >= 0 && age < KEEP_MS)
+      return { fresh: age < FRESH_MS, release: signedRelease({ signed }) };
+  } catch (error) {
+    // nothing kept, or not as it was signed
+  }
+  return null;
+};
+async function ask(tries) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const answer = await get("/api/update/check", {
+        timeoutMs: 30000,
+        retries: 0,
+      });
+      const release = signedRelease(answer);
+      remember(
+        "release",
+        JSON.stringify({ at: Date.now(), signed: answer.signed }),
+      );
+      return release;
+    } catch (error) {
+      if (attempt >= tries || /signed/.test(error.message)) throw error;
+      // 429: the board is still in its ten seconds since the last check
+      await new Promise((resolve) =>
+        setTimeout(resolve, error.status === 429 ? 10000 : 4000),
+      );
+    }
+  }
+}
+
+// One check per page load.
 let checking = null;
 const check = () =>
   (checking =
     checking ||
-    get("/api/update/check", { timeoutMs: 30000, retries: 0 }).then(
-      signedRelease,
-    ));
+    (async () => {
+      const last = kept();
+      if (!last) return ask(3);
+      return last.fresh ? last.release : ask(1).catch(() => last.release);
+    })());
 const version = () =>
   board.version ||
   get("/api/version").then(
@@ -71,12 +121,20 @@ async function show(button, line, notes) {
     if (!latest || !latest.version) throw new Error("no release");
   } catch (error) {
     checking = null;
-    button.textContent = "Could not check for updates";
+    button.textContent = "Check again";
+    button.disabled = false;
+    button.onclick = () => {
+      button.disabled = true;
+      button.textContent = "Checking for updates…";
+      line.textContent = "";
+      show(button, line, notes);
+    };
     line.textContent = /signed/.test(error.message)
-      ? "The release information did not pass its signature check, so it is not shown. Reload to try again."
-      : "The board could not reach the update server. Check its internet connection and reload.";
+      ? "Could not check for updates. The release information did not pass its signature check, so it is not shown."
+      : "Could not check for updates. The board could not reach the update server. Check its internet connection.";
     return;
   }
+  button.onclick = null;
   if (latest.notes) {
     // signed by Warped Pinball and checked above, so shown as written
     const text = h("div", { class: "notes" });
