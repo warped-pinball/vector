@@ -109,10 +109,6 @@ python dev/build_update.py --version 1.2.3 --target_hardware sys11 \
   updater from it and runs it, and that downloads and installs the update at
   `--url`. A board whose updater knows the compressed format reads the
   address from the bridge file's first line and goes straight there.
-  `--fallback-url` adds a second address for the same file, tried when the
-  first fails. A release build uses the site for the first and the GitHub
-  release for the second, because the site holds only the latest production
-  release, and only once it has been synced.
 
 To try it, give a board the bridge file's address as its update link.
 `dev/tests/test_update_install.py` runs the updater of every release since

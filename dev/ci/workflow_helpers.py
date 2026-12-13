@@ -140,15 +140,12 @@ def build_updates(
     sign: bool,
     private_key: str | None,
     smaller_update_url: str,
-    smaller_update_fallback_url: str | None = None,
 ) -> None:
     """Build every target's update file, and with it the compressed update and its bridge file.
 
     `smaller_update_url` is where the compressed update will be served from,
     with {id} for the target and {raw} for its PR file name. The bridge file
     is signed with that address inside, so it has to be known here.
-    `smaller_update_fallback_url` is a second address for the same file, with
-    {file} for its name on a release.
     """
     for target in targets:
         target_id = target["id"]
@@ -174,8 +171,6 @@ def build_updates(
             stream, bridge = smaller_update_files(target["output"])
             raw = smaller_update_files(target.get("raw_filename", target["artifact"]))[0]
             base_command += ["--stream-output", stream, "--bridge-output", bridge, "--url", smaller_update_url.format(id=target_id, raw=raw)]
-            if smaller_update_fallback_url:
-                base_command += ["--fallback-url", smaller_update_fallback_url.format(id=target_id, raw=raw, file=Path(stream).name)]
 
         if sign and private_key:
             with tempfile.NamedTemporaryFile("w", delete=False) as key_file:
@@ -272,7 +267,6 @@ def parse_args() -> argparse.Namespace:
     build.add_argument("--sign", action="store_true")
     build.add_argument("--private-key-env")
     build.add_argument("--smaller-update-url", required=True, help="where the compressed update will be served from; {id} is the target, {raw} its PR file name")
-    build.add_argument("--smaller-update-fallback-url", help="a second address for the compressed update; {file} is its name on a release")
 
     pr_artifacts = subparsers.add_parser("prepare-pr-artifacts")
     pr_artifacts.add_argument("--targets", type=Path, required=True)
@@ -354,7 +348,6 @@ def main() -> None:
             sign=args.sign,
             private_key=key,
             smaller_update_url=args.smaller_update_url,
-            smaller_update_fallback_url=args.smaller_update_fallback_url,
         )
 
     elif args.command == "prepare-pr-artifacts":

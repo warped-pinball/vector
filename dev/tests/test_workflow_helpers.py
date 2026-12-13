@@ -116,19 +116,6 @@ def test_build_updates_also_builds_the_smaller_update_and_its_bridge_file(tmp_pa
     commands.clear()
     wh.build_updates(targets[:1], target_versions={"sys11": "1.0.0"}, build_dir="build", sign=False, private_key=None, smaller_update_url="https://raw/pr-7/{raw}")
     assert commands[1][commands[1].index("--url") + 1] == "https://raw/pr-7/sys11-update.bin"
-    assert "--fallback-url" not in commands[1]
-
-    commands.clear()
-    wh.build_updates(
-        targets[:1],
-        target_versions={"sys11": "1.0.0"},
-        build_dir="build",
-        sign=False,
-        private_key=None,
-        smaller_update_url="http://site/{id}/1.0.0/update.bin",
-        smaller_update_fallback_url="https://github/releases/download/1.0.0/{file}",
-    )
-    assert commands[1][commands[1].index("--fallback-url") + 1] == "https://github/releases/download/1.0.0/update.bin"
 
 
 def test_release_carries_the_smaller_update_files_too(tmp_path: Path) -> None:
