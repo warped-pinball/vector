@@ -252,9 +252,16 @@ def test_a_board_that_restarted_gets_its_page_loaded_again(chromium):
         server.close()
 
 
+def test_admin_opens_with_a_handful_of_requests(tab):
+    """The board answers one request at a time, so start-up and settings each come in one."""
+    tab.open("#/admin", 3000)
+    asked = [r.url.split("/api/", 1)[1].split("?")[0] for r in tab.requests if "/api/" in r.url]
+    assert sorted(asked) == ["adjustments/status", "boot", "diagnostics/switches", "settings", "update/check", "wifi/status"], asked
+
+
 def test_one_part_failing_offers_another_try(tab):
     broken = [True]
-    tab.page.route("**/api/settings/get_tournament_mode", lambda route: route.fulfill(status=500, body="no") if broken[0] else route.continue_())
+    tab.page.route("**/api/settings", lambda route: route.fulfill(status=500, body="no") if broken[0] else route.continue_())
     tab.open("#/admin", 4500)  # the page tries a failing answer three times first
     part = tab.page.locator("section[data-id=scoring]")
     assert "could not be loaded" in part.inner_text()
@@ -289,7 +296,7 @@ def test_each_route_wrong_on_its_own(chromium, sys11):
         probe.go(where, 700)
     routes = sorted({r.url.split("/api/", 1)[1].split("?")[0] for r in probe.requests if "/api/" in r.url})
     probe.close()
-    assert len(routes) > 15, routes
+    assert len(routes) > 8, routes
 
     failures = []
     for name in routes:
