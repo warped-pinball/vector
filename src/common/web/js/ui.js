@@ -300,7 +300,8 @@ export function poll(tick, ms) {
 }
 
 // A small thing kept in this browser, such as the initials last claimed
-// with. Private browsing can refuse storage; then it is simply forgotten.
+// with. Private browsing, or a page that shows this one in a frame, can be
+// refused storage; then it is simply forgotten.
 export function recall(key) {
   try {
     return localStorage.getItem(key) || "";
@@ -311,6 +312,13 @@ export function recall(key) {
 export function remember(key, value) {
   try {
     localStorage.setItem(key, value);
+  } catch (error) {
+    // nothing to do
+  }
+}
+export function forget(key) {
+  try {
+    key ? localStorage.removeItem(key) : localStorage.clear();
   } catch (error) {
     // nothing to do
   }

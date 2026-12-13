@@ -1,4 +1,4 @@
-// SHA-256 and HMAC-SHA-256 for the login. crypto.subtle is not available on
+// SHA-256 and HMAC-SHA-256 for the login and the release signature. crypto.subtle is not available on
 // a plain http page, which is what a board serves.
 
 const K = new Uint32Array(64);
@@ -12,7 +12,7 @@ const K = new Uint32Array(64);
   }
 }
 
-function sha256(bytes) {
+export function sha256(bytes) {
   const h = Uint32Array.of(
     0x6a09e667,
     0xbb67ae85,

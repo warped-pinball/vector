@@ -175,8 +175,6 @@ def create_file_handler(file_path):
             # shows the page of the version before.
             "Cache-Control": "no-cache",
             "ETag": etag,
-            # no other site may show the page inside its own and steer clicks
-            "X-Frame-Options": "DENY",
         }
         # Always advertise Content-Length so a truncated transfer is never
         # cached as complete. For gzipped files this is the compressed size
@@ -2227,7 +2225,7 @@ def app_updates_available(request):
         - code: 502
           description: The update information could not be fetched or its signature did not check out
       body:
-        description: The release record from latest.json, once its Warped Pinball signature checks out. ``sha256`` goes to the apply route; ``notes`` is signed, so the admin page renders it as HTML.
+        description: The release record from latest.json, once its Warped Pinball signature checks out. ``sha256`` goes to the apply route. ``signed`` is the record as it was signed (``payload``, a JSON string, and its ``signature``); the admin page checks that signature again and renders the signed ``notes`` as HTML.
         example:
             {
                 "release_page": "https://github.com/...",
@@ -2236,7 +2234,8 @@ def app_updates_available(request):
                 "url": "https://github.com/...",
                 "version": "1.9.0",
                 "sha256": "<hex digest of the update file contents>",
-                "signature": "<base64 RSA signature of that digest>"
+                "signature": "<base64 RSA signature of that digest>",
+                "signed": {"payload": "<the record as a JSON string>", "signature": "<base64 RSA signature of the payload>"}
             }
     @end
     """

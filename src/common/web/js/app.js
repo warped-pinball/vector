@@ -8,7 +8,7 @@ import * as admin from "./pages/admin.js";
 import * as players from "./pages/players.js";
 import * as scores from "./pages/scores.js";
 import * as setup from "./pages/setup.js";
-import { glider, h, icon, openDialog } from "./ui.js";
+import { glider, h, icon, openDialog, recall, remember } from "./ui.js";
 
 const pages = {
   scores: {
@@ -96,10 +96,9 @@ themeButton.onclick = () =>
 
 function setTheme(theme) {
   document.documentElement.dataset.theme = theme;
-  localStorage.setItem("theme", theme);
+  remember("theme", theme);
 }
-document.documentElement.dataset.theme =
-  localStorage.getItem("theme") || "dark";
+document.documentElement.dataset.theme = recall("theme") || "dark";
 
 const lost = h(
   "p",

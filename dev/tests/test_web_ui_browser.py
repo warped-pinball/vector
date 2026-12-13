@@ -15,9 +15,12 @@ chromium`). Set VECTOR_CHROMIUM to use a Chromium that is already installed.
 
 from __future__ import annotations
 
+import base64
 import glob
 import json
 import os
+import re
+import shutil
 import sys
 import threading
 from http.server import ThreadingHTTPServer
@@ -421,12 +424,94 @@ def test_hostile_text_everywhere_is_shown_as_text(chromium, sys11, em, system):
         session.close()
 
 
+RELEASE = {"version": "9.9.9", "notes": "<b>Signed notes</b>", "url": "http://x/u.json", "sha256": "0" * 64}
+
+
+def test_release_notes_are_shown_once_their_signature_checks_out(tab):
+    tab.page.route("**/api/update/check", lambda route: route.fulfill(status=200, body=json.dumps(web_dev.signed_release(RELEASE))))
+    tab.open("#/admin/updates", 1500)
+    assert tab.page.locator(".notes b").text_content() == "Signed notes"
+    assert "Update to 9.9.9" in tab.page.locator(".update button").inner_text()
+    assert tab.errors == []
+
+
+def unsigned(answer):
+    return {k: v for k, v in answer.items() if k != "signed"}
+
+
+def other_notes(answer):
+    """The signed copy with one word of the notes changed."""
+    return dict(answer, signed=dict(answer["signed"], payload=answer["signed"]["payload"].replace("Signed", "Forged")))
+
+
+def other_fields(answer):
+    """The signed copy left alone, the fields beside it changed: the page must use only what was signed."""
+    return dict(answer, version="10.0.0", notes="<b>Forged notes</b>", url="http://evil/u.json")
+
+
+def other_signature(answer):
+    flipped = base64.b64decode(answer["signed"]["signature"])
+    return dict(answer, signed=dict(answer["signed"], signature=base64.b64encode(flipped[:-1] + bytes([flipped[-1] ^ 1])).decode()))
+
+
+def odd_signature(answer):
+    return dict(answer, signed=dict(answer["signed"], signature="not base64 !!"))
+
+
+def huge_signature(answer):
+    return dict(answer, signed=dict(answer["signed"], signature=base64.b64encode(b"\xff" * 256).decode()))
+
+
+@pytest.mark.parametrize("change", [unsigned, other_notes, other_signature, odd_signature, huge_signature])
+def test_release_notes_that_fail_the_signature_check_are_not_shown(tab, change):
+    tab.page.route("**/api/update/check", lambda route: route.fulfill(status=200, body=json.dumps(change(web_dev.signed_release(RELEASE)))))
+    tab.open("#/admin/updates", 1500)
+    assert tab.page.locator(".notes").count() == 0
+    assert "Forged" not in tab.page.content() and "Signed notes" not in tab.page.content()
+    button = tab.page.locator(".update button")
+    assert button.inner_text() == "Could not check for updates" and button.is_disabled()
+    assert "signature check" in tab.page.locator(".update small").inner_text()
+    assert tab.errors == []
+
+
+def test_only_the_signed_release_information_is_used(tab):
+    tab.page.route("**/api/update/check", lambda route: route.fulfill(status=200, body=json.dumps(other_fields(web_dev.signed_release(RELEASE)))))
+    tab.open("#/admin/updates", 1500)
+    assert tab.page.locator(".notes b").text_content() == "Signed notes"
+    assert "Update to 9.9.9" in tab.page.locator(".update button").inner_text()
+    assert "Forged" not in tab.page.content()
+
+
+def test_the_page_is_built_with_the_key_the_board_checks_updates_with(tmp_path):
+    from build import Builder
+
+    shutil.copytree("src/common/web", tmp_path / "build" / "web")
+    builder = Builder(str(tmp_path / "build"), "src", "sys11")
+    builder.bundle_web.__wrapped__(builder)
+    key = re.search(r"\bn=(\d+)", open("src/common/update.py").read()).group(1)
+    assert len(key) > 600 and key in (tmp_path / "build" / "web" / "index.html").read_text()
+
+
+def test_the_page_works_inside_a_frame_on_another_page(chromium, sys11):
+    """People embed a board's page in pages of their own."""
+    context = chromium.new_context()
+    try:
+        page = context.new_page()
+        page.set_content(f'<iframe src="{sys11.url}/" width="900" height="700"></iframe>')
+        frame = page.frame_locator("iframe")
+        frame.locator(".board tr").first.wait_for(timeout=8000)
+    finally:
+        context.close()
+
+
 def test_policy_stops_a_script_even_if_one_gets_onto_the_page(tab):
     """The second line of defence: release notes are the one place HTML from
     outside is shown as HTML. They are signed, but if a script ever got in
     that way, or any other, the page's policy must refuse to run it."""
     notes = 'Fixes.<img src=x onerror="window.__xss=1"><script>window.__xss=1</script><a href="javascript:window.__xss=1" id=bad>x</a>'
-    tab.page.route("**/api/update/check", lambda route: route.fulfill(status=200, body=json.dumps({"version": "9.9.9", "notes": notes, "url": "http://x/u.json", "sha256": "0" * 64})))
+    tab.page.route(
+        "**/api/update/check", lambda route: route.fulfill(status=200, body=json.dumps(web_dev.signed_release({"version": "9.9.9", "notes": notes, "url": "http://x/u.json", "sha256": "0" * 64})))
+    )
     tab.open("#/admin/updates", 1500)
     assert tab.page.locator(".notes").count() == 1
     tab.page.evaluate("() => { const s = document.createElement('script'); s.textContent = 'window.__xss = 1'; document.body.append(s); }")

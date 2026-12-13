@@ -132,6 +132,8 @@ def verify_release(latest):
     release = json_loads(payload)
     if release.pop("product", None) != vectorSystem:
         raise Exception("Release is for a different system")
+    # the admin page checks the same signature before it shows the notes
+    release["signed"] = signed
     return release
 
 

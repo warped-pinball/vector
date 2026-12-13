@@ -1,6 +1,6 @@
 import { adminCall } from "../api.js";
 import { features } from "../system.js";
-import { confirmAction, h, setting, toast } from "../ui.js";
+import { confirmAction, forget, h, setting, toast } from "../ui.js";
 
 export default {
   id: "machine",
@@ -38,11 +38,7 @@ export default {
       setting(
         "Clear this browser's saved data",
         "Logs you out here; nothing on the board changes",
-        h(
-          "button",
-          { onclick: () => (localStorage.clear(), location.reload()) },
-          "Clear",
-        ),
+        h("button", { onclick: () => (forget(), location.reload()) }, "Clear"),
         "Use this if a page keeps acting strangely after a reload.",
       ),
       setting(

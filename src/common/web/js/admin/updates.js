@@ -1,12 +1,27 @@
 import { adminCall, get } from "../api.js";
 import { board } from "../board.js";
+import { signedByWarpedPinball } from "../signature.js";
 import { confirmAction, h, openDialog, setting } from "../ui.js";
+
+// The board hands over the release record as Warped Pinball signed it. The
+// board has checked that signature; the page checks it again and uses only
+// what was signed, so nothing between the two can change the notes, the link
+// or the checksum.
+const signedRelease = (answer) => {
+  const { payload, signature } = (answer && answer.signed) || {};
+  if (!payload || !signedByWarpedPinball(payload, signature))
+    throw new Error("The release information is not signed by Warped Pinball");
+  return JSON.parse(payload);
+};
 
 // One check per page load: the board asks the update server, which is slow.
 let checking = null;
 const check = () =>
   (checking =
-    checking || get("/api/update/check", { timeoutMs: 30000, retries: 0 }));
+    checking ||
+    get("/api/update/check", { timeoutMs: 30000, retries: 0 }).then(
+      signedRelease,
+    ));
 const version = () =>
   board.version ||
   get("/api/version").then(
@@ -57,12 +72,13 @@ async function show(button, line, notes) {
   } catch (error) {
     checking = null;
     button.textContent = "Could not check for updates";
-    line.textContent =
-      "The board could not reach the update server. Check its internet connection and reload.";
+    line.textContent = /signed/.test(error.message)
+      ? "The release information did not pass its signature check, so it is not shown. Reload to try again."
+      : "The board could not reach the update server. Check its internet connection and reload.";
     return;
   }
   if (latest.notes) {
-    // release notes come signed from Warped Pinball, so they are shown as written
+    // signed by Warped Pinball and checked above, so shown as written
     const text = h("div", { class: "notes" });
     text.innerHTML = latest.notes;
     notes.append(text);

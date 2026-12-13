@@ -78,6 +78,7 @@ class Builder:
         self.build_dir = build_dir
         self.source_dir = source_dir
         self.target_hardware = target_hardware
+        self.release_key = None  # the fake board (dev/web_dev.py) signs with a key of its own
 
     @step_report
     def copy_files_to_build(self):
@@ -155,7 +156,9 @@ class Builder:
             print("No 'web' directory found in build_dir; skipping.")
             return
 
-        script = run_esbuild([os.path.join(web_dir, "js", "app.js"), "--bundle", "--format=iife", "--loader:.svg=text"])
+        # the page checks release notes against the same public key as the board
+        key = self.release_key or re.search(r"\bn=(\d+)", self.read_file(os.path.join(self.source_dir, "common", "update.py"))).group(1)
+        script = run_esbuild([os.path.join(web_dir, "js", "app.js"), "--bundle", "--format=iife", "--loader:.svg=text", f'--define:RELEASE_KEY="{key}"'])
         style = run_esbuild([os.path.join(web_dir, "css", "app.css")])
 
         index_path = os.path.join(web_dir, "index.html")

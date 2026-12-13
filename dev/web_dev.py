@@ -13,6 +13,7 @@ The admin password is "pinball". Nothing here runs on a board.
 """
 
 import argparse
+import base64
 import hashlib
 import hmac
 import json
@@ -23,16 +24,30 @@ import tempfile
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build import Builder  # noqa: E402
 
 PASSWORD = "pinball"
+# The page only shows release information signed with the key it was built
+# with. Nobody here has Warped Pinball's, so the stand-in makes one per run.
+RELEASE_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+
+def signed_release(record):
+    """`record` the way /api/update/check hands it over: with the signed copy the page checks."""
+    payload = json.dumps(dict(record, product="fake"))
+    signature = RELEASE_KEY.sign(payload.encode(), padding.PKCS1v15(), hashes.SHA256())
+    return dict(record, signed={"payload": payload, "signature": base64.b64encode(signature).decode()})
 
 
 def bundle(system):
     """The page for `system`, bundled but not gzipped."""
     with tempfile.TemporaryDirectory() as tmp:
         builder = Builder(os.path.join(tmp, "build"), "src", system)
+        builder.release_key = RELEASE_KEY.public_key().public_numbers().n
         builder.copy_files_to_build.__wrapped__(builder)
         builder.bundle_web.__wrapped__(builder)
         with open(os.path.join(tmp, "build", "web", "index.html"), "rb") as f:
@@ -213,13 +228,15 @@ class Board:
                 profile[1] = i == data["index"]
             return 200, "ok"
         if path == "/api/update/check":
-            return 200, {
-                "version": "2.2.0",
-                "url": "http://example.invalid/update.json",
-                "sha256": "00",
-                "release_page": "https://github.com/warped-pinball/vector/releases",
-                "notes": "<ul><li>A redesigned web page</li><li>Fewer, larger requests</li></ul>",
-            }
+            return 200, signed_release(
+                {
+                    "version": "2.2.0",
+                    "url": "http://example.invalid/update.json",
+                    "sha256": "00",
+                    "release_page": "https://github.com/warped-pinball/vector/releases",
+                    "notes": "<ul><li>A redesigned web page</li><li>Fewer, larger requests</li></ul>",
+                }
+            )
         if path == "/api/export/scores":
             return 200, {"scores": {"leaders": self.leaders, "tournament": self.tournament}, "version": 1}
         if path == "/api/import/scores":

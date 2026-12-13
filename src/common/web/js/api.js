@@ -1,7 +1,7 @@
 // Talking to the board: fetch with a timeout and retries, and the admin login.
 
 import { hmacHex } from "./sha256.js";
-import { h, openDialog, toast } from "./ui.js";
+import { forget, h, openDialog, recall, remember, toast } from "./ui.js";
 
 // fetch() for a Pico on WiFi, where packets get dropped and a connection
 // sometimes goes half open. The timeout covers the wait for the response
@@ -58,7 +58,7 @@ let sessionPassword = null;
 const authListeners = [];
 
 export const loggedIn = () =>
-  sessionPassword !== null || localStorage.getItem("password") !== null;
+  sessionPassword !== null || recall("password") !== "";
 
 export function onAuthChange(listener) {
   authListeners.push(listener);
@@ -66,12 +66,12 @@ export function onAuthChange(listener) {
 
 export function logout() {
   sessionPassword = null;
-  localStorage.removeItem("password");
+  forget("password");
   authListeners.forEach((listener) => listener());
 }
 
 async function getPassword() {
-  const known = sessionPassword ?? localStorage.getItem("password");
+  const known = sessionPassword ?? (recall("password") || null);
   if (known !== null) return known;
   const input = h("input", {
     type: "password",
@@ -97,7 +97,7 @@ async function getPassword() {
   });
   if (entered === null) return null;
   sessionPassword = entered;
-  if (stay.checked) localStorage.setItem("password", entered);
+  if (stay.checked) remember("password", entered);
   authListeners.forEach((listener) => listener());
   return entered;
 }
