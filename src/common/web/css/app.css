@@ -647,6 +647,9 @@ progress {
   gap: 1.5rem 3rem;
   margin-top: 0.75rem;
 }
+.live > div {
+  text-align: center;
+}
 .live small {
   display: block;
 }
