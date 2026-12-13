@@ -28,6 +28,7 @@ challenges = {}
 _CHALLENGE_EXPIRATION_SECONDS = const(60)
 _AUTH_MAX_FAILURES = const(5)
 _AUTH_LOCKOUT_SECONDS = const(30)
+_RELEASE_REFRESH_MS = const(6 * 60 * 60 * 1000)
 _auth_failures = 0
 _boot_id = 0
 _auth_locked_until = 0
@@ -2212,7 +2213,7 @@ def app_get_switch_diagnostics(request):
 #
 # Updates
 #
-@add_route("/api/update/check", cool_down_seconds=10)
+@add_route("/api/update/check")
 def app_updates_available(request):
     """
     @api
@@ -2239,10 +2240,10 @@ def app_updates_available(request):
             }
     @end
     """
-    from update import fetch_latest_release
+    from update import latest_release
 
     try:
-        return fetch_latest_release()
+        return latest_release()
     except Exception as e:
         return json_dumps({"error": f"Could not verify update information: {e}"}), 502, "application/json"
 
@@ -2281,7 +2282,7 @@ def app_apply_update(request):
     @end
     """
     from logger import logger_instance as Log
-    from update import apply_update, fetch_latest_release
+    from update import apply_update, latest_release
 
     yield json_dumps({"log": "Starting update", "percent": 0})
     data = request.data
@@ -2290,7 +2291,7 @@ def app_apply_update(request):
     # Callers like Origin only send the url; take the checksum from the signed release record when it is the latest release
     if not skip_signature_check and not expected_sha256:
         try:
-            latest = fetch_latest_release()
+            latest = latest_release()
             if latest.get("url") == data["url"]:
                 expected_sha256 = latest.get("sha256")
         except Exception as e:
@@ -2496,6 +2497,11 @@ def connect_to_wifi():
                 clear_fault(ALL_WIFI)
 
             schedule(initialize_timedate, 5000, log="Server: Initialize time & date")
+            # the update check answers from what this keeps, so no page waits on the internet
+            from update import refresh_release
+
+            unschedule_by_name("refresh_release")
+            schedule(refresh_release, 30000, _RELEASE_REFRESH_MS)
             Pico_Led.on()
             return True
 

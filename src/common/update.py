@@ -132,18 +132,29 @@ def verify_release(latest):
     release = json_loads(payload)
     if release.pop("product", None) != vectorSystem:
         raise Exception("Release is for a different system")
-    # the admin page checks the same signature before it shows the notes
-    release["signed"] = signed
     return release
 
 
-def fetch_latest_release():
-    """latest.json comes over plain HTTP; only its signed release record is used"""
+# latest.json's signed release record ({"payload", "signature"}, about 2 KB), kept so the
+# update check answers from memory instead of going out while a page is loading
+_release = None
+_release_tried = 0
+
+
+def refresh_release():
+    """Fetch latest.json and keep its signed release record once the signature checks out.
+
+    backend schedules this once WiFi is up and every few hours after. latest.json comes
+    over plain HTTP; only its signed release record is used.
+    """
+    global _release, _release_tried
     from gc import collect as gc_collect
+    from time import time
 
     from mrequests.mrequests import get
     from systemConfig import updatesURL
 
+    _release_tried = time()
     # the site may redirect to HTTPS, and a TLS handshake needs a large free block of RAM
     gc_collect()
     resp = get(updatesURL, timeout=10)
@@ -152,9 +163,26 @@ def fetch_latest_release():
     finally:
         resp.close()
     try:
-        return verify_release(latest)
+        verify_release(latest)
     finally:
         _unload_signature_code()
+    _release = latest["signed"]
+
+
+def latest_release():
+    """The release record last fetched, with the signed copy the admin page checks for itself"""
+    from json import loads as json_loads
+    from time import time
+
+    if _release is None:
+        # nothing fetched yet (no internet so far): try now, but not on every request
+        if time() - _release_tried < 10:
+            raise Exception("The update server could not be reached a moment ago")
+        refresh_release()
+    release = json_loads(_release["payload"])
+    release.pop("product", None)
+    release["signed"] = _release
+    return release
 
 
 def _unload_signature_code():

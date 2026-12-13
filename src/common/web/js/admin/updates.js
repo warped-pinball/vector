@@ -21,9 +21,9 @@ const signedRelease = (answer) => {
   return JSON.parse(payload);
 };
 
-// The board asks the update server over the internet, which is slow and
-// sometimes fails, and it answers only once every ten seconds. So the signed
-// answer is kept in this browser: used as it is for ten minutes, and for a
+// The board fetches the release record in the background and answers from
+// memory, but a board that has just started or has no internet has nothing
+// to give yet. So the signed answer is also kept in this browser: used as it is for ten minutes, and for a
 // day whenever the board cannot get a newer one. It is checked again each
 // time it is read, so a changed copy is never shown.
 const FRESH_MS = 10 * 60 * 1000;
@@ -54,10 +54,7 @@ async function ask(tries) {
       return release;
     } catch (error) {
       if (attempt >= tries || /signed/.test(error.message)) throw error;
-      // 429: the board is still in its ten seconds since the last check
-      await new Promise((resolve) =>
-        setTimeout(resolve, error.status === 429 ? 10000 : 4000),
-      );
+      await new Promise((resolve) => setTimeout(resolve, 4000));
     }
   }
 }

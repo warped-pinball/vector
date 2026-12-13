@@ -538,7 +538,7 @@ def test_kept_update_answer_that_was_changed_is_not_used(tab):
     assert "Forged" not in tab.page.locator("main").inner_html()
 
 
-@pytest.mark.parametrize("first", [DOWN, BUSY])
+@pytest.mark.parametrize("first", [DOWN, BUSY])  # BUSY: firmware before the board kept the answer in memory
 def test_update_check_tries_again_by_itself(tab, first):
     asked = update_check(tab, [first, good()])
     tab.open("#/admin/updates", 500)
