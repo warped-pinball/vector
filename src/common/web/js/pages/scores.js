@@ -11,15 +11,13 @@ import {
   segmented,
   toast,
 } from "../ui.js";
+import { liveGame } from "./live.js";
 
 const TABS = [
   ["leaders", "Leaderboard"],
   ["tournament", "Tournament"],
   ["personal", "Personal bests"],
 ];
-const POST_GAME_HOLD_MS = 15000;
-const COUNT_MS = 800; // how long a score takes to count up
-const still = matchMedia("(prefers-reduced-motion: reduce)");
 
 export function mount(root, arg) {
   const stops = [];
@@ -30,154 +28,6 @@ export function mount(root, arg) {
     h("div", { class: "scorepage" }, h("div", null, live, claim), board),
   );
   return () => stops.forEach((stop) => stop());
-}
-
-//
-// The game in progress: two by two, the way a machine shows it
-//
-function liveGame(stops) {
-  const status = h("p", { class: "eyebrow" });
-  const players = [1, 2, 3, 4].map((n) => ({
-    box: h("div", { class: "hide" }),
-    score: h("b"),
-    value: 0,
-    shown: 0, // the number on the page while it counts up to value
-    changes: [],
-  }));
-  players.forEach((p, i) =>
-    p.box.append(h("small", null, `Player ${i + 1}`), p.score),
-  );
-  const section = h(
-    "section",
-    { class: "livegame hide", "aria-live": "off" },
-    status,
-    h(
-      "div",
-      { class: "live" },
-      players.map((p) => p.box),
-    ),
-  );
-
-  let last = null; // the last report of a game in play
-  let lastAt = 0;
-
-  function showScore(p, score) {
-    const rise = score - p.value;
-    if (p.value > 0 && rise > 0) {
-      // a jump is sized against this player's recent scoring
-      const average = p.changes.length
-        ? p.changes.reduce((a, b) => a + b, 0) / p.changes.length
-        : rise;
-      p.changes.push(rise);
-      if (p.changes.length > 10) p.changes.shift();
-      if (p.changes.length > 3) {
-        const size = rise / (average || 1);
-        p.score.style.setProperty(
-          "--jump",
-          size >= 4 ? 1.5 : size >= 2 ? 1.3 : size >= 1 ? 1.15 : 1.07,
-        );
-        p.score.classList.remove("jump");
-        void p.score.offsetWidth; // restart the animation
-        p.score.classList.add("jump");
-        if (size >= 4) fireworks(p.score);
-      }
-    }
-    p.value = score;
-    countTo(p);
-  }
-
-  // Roll the number on the page up to the player's score instead of
-  // swapping it, in steps of ten because that is how machines score.
-  function countTo(p) {
-    cancelAnimationFrame(p.frame);
-    const from = p.shown;
-    const rise = p.value - from;
-    const step = p.value % 10 || from % 10 ? 1 : 10;
-    const start = performance.now();
-    const tick = (now) => {
-      const t = rise > 0 && !still.matches ? (now - start) / COUNT_MS : 1;
-      if (t < 1) {
-        const eased = 1 - (1 - t) ** 3;
-        p.shown = from + Math.floor((rise * eased) / step) * step;
-        p.frame = requestAnimationFrame(tick);
-      } else p.shown = p.value;
-      p.score.textContent = formatScore(p.shown);
-    };
-    tick(start);
-  }
-
-  stops.push(
-    poll(async () => {
-      const report = await get("/api/game/status");
-      const now = Date.now();
-      if (report.GameActive) {
-        // every score back at zero is a new game, not a moment to hold
-        if (
-          last &&
-          report.Scores.every((s) => !s) &&
-          last.Scores.some((s) => s)
-        )
-          players.forEach((p) => ((p.value = p.shown = 0), (p.changes = [])));
-        last = report;
-        lastAt = now;
-      }
-      // a finished game stays up for a moment so the last score can be read
-      const held =
-        !report.GameActive && last && now - lastAt < POST_GAME_HOLD_MS;
-      const shown = report.GameActive ? report : held ? last : null;
-      // a game already under way when the page opens shows its scores as
-      // they are, with no count up from zero
-      const fresh = section.classList.contains("hide");
-      section.classList.toggle("hide", !shown);
-      if (!shown) {
-        players.forEach((p) => ((p.value = p.shown = 0), (p.changes = [])));
-        return;
-      }
-      status.textContent = held
-        ? "Game over"
-        : shown.BallInPlay > 0
-        ? `Game in progress · Ball ${shown.BallInPlay}`
-        : "Game in progress";
-      const count = Math.max(
-        shown.PlayersInGame || 0,
-        shown.Scores.reduce((n, s, i) => (s ? i + 1 : n), 1),
-      );
-      players.forEach((p, i) => {
-        p.box.classList.toggle("hide", i >= count);
-        p.box.classList.toggle("up", !held && shown.PlayerUp === i + 1);
-        if (fresh) p.value = p.shown = shown.Scores[i] || 0;
-        showScore(p, shown.Scores[i] || 0);
-      });
-    }, 1500),
-    () => players.forEach((p) => cancelAnimationFrame(p.frame)),
-  );
-  return section;
-}
-
-// A burst of sparks around a score that just made a very big jump.
-function fireworks(target) {
-  const box = target.getBoundingClientRect();
-  for (let i = 0; i < 40; i++) {
-    const spark = h("i", { class: "spark" });
-    spark.style.left = `${box.left + box.width / 2}px`;
-    spark.style.top = `${box.top + box.height / 2}px`;
-    document.body.append(spark);
-    const angle = Math.random() * 2 * Math.PI;
-    const reach = 50 + Math.random() * 90;
-    const ms = 900 + Math.random() * 900;
-    spark.animate(
-      [
-        { transform: "translate(0,0)", opacity: 1 },
-        {
-          transform: `translate(${Math.cos(angle) * reach}px, ${
-            Math.sin(angle) * reach + 30
-          }px)`,
-          opacity: 0,
-        },
-      ],
-      { duration: ms, easing: "cubic-bezier(.2,.8,.2,1)" },
-    ).onfinish = () => spark.remove();
-  }
 }
 
 //

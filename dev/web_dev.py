@@ -46,6 +46,8 @@ class Board:
         self.em = system == "em"
         self.ap_mode = ap_mode
         self.started = time.time()
+        self.game_clock = 0
+        self.game_scores = [0, 0, 0, 0]
         self.boot_id = random.getrandbits(30) + 1
         self.challenges = set()
         self.name = "Sky Jump" if self.em else "Attack from Mars"
@@ -82,13 +84,31 @@ class Board:
         return [dict(row, rank=i + 1) for i, row in enumerate(rows)]
 
     def game_status(self):
-        # a four player game whose scores climb, a new one every two minutes
-        t = (time.time() - self.started) % 120
-        if t > 100:
+        # A four player, three ball game played one second at a time: mostly
+        # small scores, a pause now and then, a steady run in the middle of
+        # every other turn, the odd big score and a rare huge one.
+        now = int(time.time() - self.started)
+        while self.game_clock < now:
+            self.game_clock += 1
+            t = self.game_clock % 290
+            if t == 0:
+                self.game_scores = [0, 0, 0, 0]
+            if t >= 264:
+                continue
+            turn, second = divmod(t, 22)
+            roll = random.random()
+            steady = turn % 2 == 0 and 6 <= second < 20
+            rise = 0 if roll < (0.02 if steady else 0.3) else (4000 if steady else 500) + random.randrange(600) * 10
+            if roll > 0.93:
+                rise = 30000 + random.randrange(6000) * 10
+            if roll > 0.985:
+                rise = 300000 + random.randrange(30000) * 10
+            self.game_scores[turn % 4] += rise
+        t = self.game_clock % 290
+        if t >= 264:
             return {"GameActive": False, "Scores": [0, 0, 0, 0], "BallInPlay": 0, "PlayerUp": 0, "PlayersInGame": 0}
-        up = int(t // 5) % 4
-        scores = [int(t // 5) // 4 * 310000 + (n + 1) * 97010 + (int(t * 4) * 1730 if n == up else 0) for n in range(4)]
-        return {"GameActive": True, "Scores": scores, "BallInPlay": 1 + int(t // 34), "PlayerUp": up + 1, "PlayersInGame": 4}
+        turn = t // 22
+        return {"GameActive": True, "Scores": list(self.game_scores), "BallInPlay": 1 + turn // 4, "PlayerUp": 1 + turn % 4, "PlayersInGame": 4}
 
     def bests(self):
         rows = []
