@@ -30,20 +30,14 @@ _AUTH_MAX_FAILURES = const(5)
 _AUTH_LOCKOUT_SECONDS = const(30)
 _auth_failures = 0
 _boot_id = 0
-_ap_mode = False  # set once the AP mode routes are added
 _auth_locked_until = 0
 
 
 #
 # Standardized Route Functions
 #
-def route_wrapper(func, path=None, deprecated=None):
-    """deprecated: the route that replaces `path`. The old route keeps working; each use is
-    answered with a Deprecation header and the first one after a restart goes in the log."""
-    noted = False
-
+def route_wrapper(func):
     def wrapped_route(request):
-        nonlocal noted
         gc_collect()
         try:
             response = func(request)
@@ -53,14 +47,6 @@ def route_wrapper(func, path=None, deprecated=None):
                 "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
                 "Pragma": "no-cache",
             }
-            if deprecated:
-                default_headers["Deprecation"] = "true"
-                default_headers["Link"] = f'<{deprecated}>; rel="successor-version"'
-                if not noted:
-                    from logger import logger_instance as Log
-
-                    noted = True
-                    Log.log(f"BKD: {path} is deprecated, use {deprecated}")
 
             if response is None:
                 response = "ok", 200
@@ -109,11 +95,10 @@ def route_wrapper(func, path=None, deprecated=None):
     return wrapped_route
 
 
-def add_route(path, auth=False, cool_down_seconds=0, single_instance=False, finish_on_disconnect=False, deprecated=None):
+def add_route(path, auth=False, cool_down_seconds=0, single_instance=False, finish_on_disconnect=False):
     """Decorator to add a route to the server with gc_collect() and error handling
 
     finish_on_disconnect: the route streams progress for a job that has to run to its end even if the client stops listening
-    deprecated: the route to use instead; this one keeps working and says so (see route_wrapper)
     """
     # If auth is True only allow a single instance of the route to run at a time
     if auth:
@@ -126,7 +111,7 @@ def add_route(path, auth=False, cool_down_seconds=0, single_instance=False, fini
         if auth:
             func = require_auth(func)
 
-        wrapped = route_wrapper(func, path, deprecated)
+        wrapped = route_wrapper(func)
 
         from phew.server import add_route as phew_add_route
 
@@ -1195,45 +1180,7 @@ def app_restoreAdjustments(request):
 #
 # Settings
 #
-@add_route("/api/settings")
-def app_settings(request):
-    """
-    @api
-    summary: Every setting the admin page shows, in one answer
-    response:
-      status_codes:
-        - code: 200
-          description: Settings returned
-      body:
-        description: Score claim methods, tournament mode, whether the IP address is shown on the display, the network name (``name`` is the one that was set, ``default`` the automatic one, ``current`` the one in use) and Midnight Madness (``available`` only on games with a clock)
-        example:
-            {
-                "claim_methods": {"on-machine": true, "web-ui": true},
-                "tournament_mode": false,
-                "show_ip": true,
-                "network_name": {"name": "", "default": "WP-E5960A", "current": "WP-E5960A"},
-                "midnight_madness": {"available": true, "enabled": true, "always": false}
-            }
-    @end
-    """
-    import network
-    from phew import default_hostname, hostname_override
-
-    record = ds_read_record("extras", 0)
-    return {
-        "claim_methods": {"on-machine": record["enter_initials_on_game"], "web-ui": record["claim_scores"]},
-        "tournament_mode": record["tournament_mode"],
-        "show_ip": record["show_ip_address"],
-        "network_name": {"name": hostname_override(), "default": default_hostname(), "current": network.hostname()},
-        "midnight_madness": {
-            "available": S.gdata["GameInfo"].get("Clock") == "MM",
-            "enabled": record.get("WPCTimeOn", False),
-            "always": record.get("MM_Always", False),
-        },
-    }
-
-
-@add_route("/api/settings/get_claim_methods", deprecated="/api/settings")
+@add_route("/api/settings/get_claim_methods")
 def app_getScoreCap(request):
     """
     @api
@@ -1291,7 +1238,7 @@ def app_setScoreCap(request):
     ds_write_record("extras", record, 0)
 
 
-@add_route("/api/settings/get_tournament_mode", deprecated="/api/settings")
+@add_route("/api/settings/get_tournament_mode")
 def app_getTournamentMode(request):
     """
     @api
@@ -1336,7 +1283,7 @@ def app_setTournamentMode(request):
         ds_write_record("extras", info, 0)
 
 
-@add_route("/api/settings/get_show_ip", deprecated="/api/settings")
+@add_route("/api/settings/get_show_ip")
 def app_getShowIP(request):
     """
     @api
@@ -1382,7 +1329,7 @@ def app_setShowIP(request):
     displayMessage.refresh()
 
 
-@add_route("/api/settings/get_network_name", deprecated="/api/settings")
+@add_route("/api/settings/get_network_name")
 def app_getNetworkName(request):
     """
     @api
@@ -1438,7 +1385,7 @@ def app_setNetworkName(request):
     return {"name": name}
 
 
-@add_route("/api/time/midnight_madness_available", deprecated="/api/settings")
+@add_route("/api/time/midnight_madness_available")
 def app_midnightMadnessAvailable(request):
     """
     @api
@@ -1458,7 +1405,7 @@ def app_midnightMadnessAvailable(request):
         return {"available": False}
 
 
-@add_route("/api/time/get_midnight_madness", deprecated="/api/settings")
+@add_route("/api/time/get_midnight_madness")
 def app_getMidnightMadness(request):
     """
     @api
@@ -1712,46 +1659,6 @@ def app_getDateTime(request):
 #
 # Miscellaneous
 #
-@add_route("/api/boot")
-def app_boot(request):
-    """
-    @api
-    summary: What a page needs to start, in one answer - the version, whether the board is in AP mode, the game's name, installation faults and the other boards on the network
-    response:
-      status_codes:
-        - code: 200
-          description: Returned. In AP mode only ``in_ap_mode``, ``version`` and ``boot_id`` are present.
-      body:
-        description: ``boot_id`` changes on every restart. ``faults`` is the list ``/api/fault`` returns and ``peers`` the map ``/api/network/peers`` returns.
-        example:
-            {
-                "in_ap_mode": false,
-                "version": "2.1.1",
-                "boot_id": 123456789,
-                "name": "Attack from Mars",
-                "faults": [],
-                "peers": {"192.168.4.21": {"name": "Attack from Mars", "self": true}}
-            }
-    @end
-    """
-    from systemConfig import SystemVersion
-
-    global _boot_id
-    if not _boot_id:
-        from urandom import getrandbits
-
-        _boot_id = getrandbits(30) + 1
-
-    boot = {"in_ap_mode": _ap_mode, "version": SystemVersion, "boot_id": _boot_id}
-    if not _ap_mode:
-        from discovery import get_peer_map
-
-        boot["name"] = S.gdata["GameInfo"]["GameName"]
-        boot["faults"] = S.faults
-        boot["peers"] = get_peer_map()
-    return boot
-
-
 @add_route("/api/version")
 def app_version(request):
     """
@@ -2434,8 +2341,6 @@ def add_app_mode_routes():
 #
 def add_ap_mode_routes():
     """Routes only available in AP mode"""
-    global _ap_mode
-    _ap_mode = True
 
     @add_route("/api/in_ap_mode")
     def app_inAPMode(request):

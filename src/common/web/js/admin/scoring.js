@@ -1,5 +1,4 @@
-import { adminCall } from "../api.js";
-import { settings } from "../board.js";
+import { adminCall, get } from "../api.js";
 import { features } from "../system.js";
 import { filled, h, setting, toggle } from "../ui.js";
 
@@ -14,16 +13,12 @@ export default {
 };
 
 async function load(body) {
-  const {
-    tournament_mode: tournament,
-    claim_methods: claim,
-    midnight_madness: madness,
-  } = await settings();
+  const tournament = await get("/api/settings/get_tournament_mode");
   body.append(
     setting(
       "Tournament mode",
       "Scores go to the tournament board",
-      toggle("Tournament mode", tournament, (on) =>
+      toggle("Tournament mode", tournament.tournament_mode, (on) =>
         adminCall("/api/settings/set_tournament_mode", {
           tournament_mode: on ? 1 : 0,
         }),
@@ -32,6 +27,7 @@ async function load(body) {
     ),
   );
 
+  const claim = await get("/api/settings/get_claim_methods");
   const saveClaim = () =>
     adminCall("/api/settings/set_claim_methods", {
       "on-machine": claim["on-machine"] ? 1 : 0,
@@ -64,7 +60,8 @@ async function load(body) {
     ),
   );
 
-  if (!madness.available) return;
+  if (!(await get("/api/time/midnight_madness_available")).available) return;
+  const madness = await get("/api/time/get_midnight_madness");
   const saveMadness = () =>
     adminCall("/api/time/set_midnight_madness", {
       enabled: madness.enabled ? 1 : 0,
