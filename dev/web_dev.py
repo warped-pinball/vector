@@ -40,7 +40,7 @@ def signed_release(record):
     """`record` the way /api/update/check hands it over: with the signed copy the page checks."""
     payload = json.dumps(dict(record, product="fake"))
     signature = RELEASE_KEY.sign(payload.encode(), padding.PKCS1v15(), hashes.SHA256())
-    return dict(record, signed={"payload": payload, "signature": base64.b64encode(signature).decode()})
+    return dict({k: v for k, v in record.items() if k != "notes"}, signed={"payload": payload, "signature": base64.b64encode(signature).decode()})
 
 
 def bundle(system):

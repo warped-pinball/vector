@@ -2225,11 +2225,10 @@ def app_updates_available(request):
         - code: 502
           description: The update information could not be fetched or its signature did not check out
       body:
-        description: The release record from latest.json, once its Warped Pinball signature checks out. ``sha256`` goes to the apply route. ``signed`` is the record as it was signed (``payload``, a JSON string, and its ``signature``); the admin page checks that signature again and renders the signed ``notes`` as HTML.
+        description: The release record from latest.json, once its Warped Pinball signature checks out. ``sha256`` goes to the apply route. ``signed`` is the record exactly as it was signed (``payload``, a JSON string, and its ``signature``), which is also where the release ``notes`` are; the admin page checks that signature again and renders the notes as HTML.
         example:
             {
                 "release_page": "https://github.com/...",
-                "notes": "Another Great Release! Here's what we changed",
                 "published_at": "2025-12-30T17:54:49+00:00",
                 "url": "https://github.com/...",
                 "version": "1.9.0",
