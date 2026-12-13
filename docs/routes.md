@@ -1592,11 +1592,12 @@ No parameters inferred.
 - `200` - Update metadata returned
 - `502` - The update information could not be fetched or its signature did not check out
 
-**Response body:** The release record from latest.json, once its Warped Pinball signature checks out. ``sha256`` goes to the apply route. ``signed`` is the record exactly as it was signed (``payload``, a JSON string, and its ``signature``), which is also where the release ``notes`` are; the admin page checks that signature again and renders the notes as HTML.
+**Response body:** The release record from latest.json, once its Warped Pinball signature checks out. ``sha256`` goes to the apply route. ``signed`` is the record as it was signed (``payload``, a JSON string, and its ``signature``); the admin page checks that signature again and renders the signed ``notes`` as HTML.
 
 ```
 {
     "release_page": "https://github.com/...",
+    "notes": "Another Great Release! Here's what we changed",
     "published_at": "2025-12-30T17:54:49+00:00",
     "url": "https://github.com/...",
     "version": "1.9.0",
@@ -1609,7 +1610,7 @@ No parameters inferred.
 <a id="api-update-apply"></a>
 ## `/api/update/apply`
 
-- **Handler:** [`app_apply_update`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2250)
+- **Handler:** [`app_apply_update`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2251)
 - Authentication: Required (see [Authentication guide](authentication.md)).
 
 Download and apply a software update from the provided URL. Once started the update runs to its end on the device, even if the client stops reading the progress stream.
@@ -1640,7 +1641,7 @@ Download and apply a software update from the provided URL. Once started the upd
 <a id="api-in_ap_mode"></a>
 ## `/api/in_ap_mode`
 
-- **Handler:** [`app_inAPMode`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2322)
+- **Handler:** [`app_inAPMode`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2323)
 
 
 Indicates if Vector is running in AP or app mode
@@ -1664,7 +1665,7 @@ No parameters inferred.
 <a id="api-in_ap_mode"></a>
 ## `/api/in_ap_mode`
 
-- **Handler:** [`app_inAPMode`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2345)
+- **Handler:** [`app_inAPMode`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2346)
 
 
 No description provided.
@@ -1680,7 +1681,7 @@ No structured response documented.
 <a id="api-settings-set_vector_config"></a>
 ## `/api/settings/set_vector_config`
 
-- **Handler:** [`app_setWifi`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2350)
+- **Handler:** [`app_setWifi`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2351)
 
 
 [AP Mode Only] Configure Wi-Fi credentials and default game
@@ -1708,7 +1709,7 @@ No structured response documented.
 <a id="api-available_ssids"></a>
 ## `/api/available_ssids`
 
-- **Handler:** [`app_getAvailableSSIDs`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2414)
+- **Handler:** [`app_getAvailableSSIDs`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2415)
 
 
 [AP Mode Only] Scan for nearby Wi-Fi networks
