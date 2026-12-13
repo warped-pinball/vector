@@ -61,6 +61,9 @@ jobs:
             SMALLER_UPDATE_URL="https://raw.githubusercontent.com/${{ github.repository }}/pr-update-artifacts/pr-artifacts/pr-${{ github.event.pull_request.number }}/{raw}"
           else
             SMALLER_UPDATE_URL="http://software.warpedpinball.com/vector/{id}/updates/${{ env.VERSION }}/update.bin"
+            # The site mirrors only the latest production release, and only once
+            # it has been synced, so the release itself is the second address.
+            FALLBACK_URL="https://github.com/${{ github.repository }}/releases/download/${{ env.VERSION }}/{file}"
           fi
           ARGS=(
             --targets dev/ci/targets.json
@@ -68,6 +71,9 @@ jobs:
             --build-dir build
             --smaller-update-url "$SMALLER_UPDATE_URL"
           )
+          if [ -n "${FALLBACK_URL:-}" ]; then
+            ARGS+=(--smaller-update-fallback-url "$FALLBACK_URL")
+          fi
           if [ "$SHOULD_SIGN" = "true" ] && [ -n "$PRIVATE_KEY" ]; then
             ARGS+=(--sign --private-key-env PRIVATE_KEY)
           fi

@@ -377,6 +377,7 @@ def build_bridge_file(
     target_hardware: str,
     next_url: str,
     next_sha256: str,
+    fallback_url: Optional[str] = None,
 ):
     """Write the file that takes a board on the old updater to the update at `next_url`.
 
@@ -385,10 +386,13 @@ def build_bridge_file(
     runs its bridge(), which downloads and installs the real update. A board
     already on the new updater reads `next` from the first line and goes
     straight there. This is what a release's update link points at, so one
-    link serves every board.
+    link serves every board. `fallback_url` is a second place the same
+    update can be downloaded from, tried when `next_url` fails.
     """
     metadata = json.loads(build_update_metadata(target_hardware, version))
     metadata["next"] = {"url": next_url, "sha256": next_sha256}
+    if fallback_url:
+        metadata["next"]["fallback"] = fallback_url
 
     lines = [
         json.dumps(metadata, separators=(",", ":")),
@@ -423,6 +427,7 @@ def main():
     parser.add_argument("--stream-output", help="Also write the compressed update here. Needs --bridge-output and --url.")
     parser.add_argument("--bridge-output", help="The bridge file that takes a board on any updater to the compressed update.")
     parser.add_argument("--url", help="Where the compressed update will be downloaded from, which the bridge file sends boards to.")
+    parser.add_argument("--fallback-url", help="A second place the compressed update can be downloaded from, tried when --url fails.")
     args = parser.parse_args()
     if len({bool(args.stream_output), bool(args.bridge_output), bool(args.url)}) != 1:
         parser.error("--stream-output, --bridge-output and --url go together")
@@ -438,7 +443,7 @@ def main():
     )
     if args.stream_output:
         sha256 = build_stream_file(build_dir, args.stream_output, args.version, args.private_key, args.target_hardware)
-        build_bridge_file(build_dir, args.bridge_output, args.version, args.private_key, args.target_hardware, args.url, sha256)
+        build_bridge_file(build_dir, args.bridge_output, args.version, args.private_key, args.target_hardware, args.url, sha256, args.fallback_url)
 
 
 if __name__ == "__main__":

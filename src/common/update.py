@@ -233,6 +233,29 @@ def download_update(url, path="update.json"):
         response.close()
 
 
+def download_following(following, path="update.json"):
+    """Fetch the update a bridge file names and check it against the checksum beside it.
+
+    The file is on the site, and also on the GitHub release ("fallback"), which is tried when the
+    site does not have this release (not mirrored yet, or already replaced by a later one).
+    """
+    from gc import collect as gc_collect
+
+    urls = [following["url"]]
+    if following.get("fallback"):
+        urls.append(following["fallback"])
+    for url in urls:
+        try:
+            yield from download_update(url, path)
+            gc_collect()
+            validate_signature(skip_signature_check=True, expected_sha256=following["sha256"], path=path)
+            return
+        except Exception:
+            if url is urls[-1]:
+                raise
+            gc_collect()
+
+
 def read_header(path="update.json"):
     """The first line of an update file: what it is for and how it is packed"""
     from json import loads as json_loads
@@ -335,9 +358,7 @@ def apply_update(url, skip_signature_check=False, expected_sha256=None):
             following = header.get("next")
             if following:
                 yield {"log": "Downloading update files", "percent": 2}
-                yield from download_update(following["url"])
-                gc_collect()
-                validate_signature(skip_signature_check=True, expected_sha256=following["sha256"])
+                yield from download_following(following)
                 header = read_header()
 
             # the compressed format is installed by write_stream, the older one of base64 lines by write_files
@@ -559,14 +580,10 @@ def bridge():
     the file named in its header, checked here against the checksum beside it, which the old updater
     has already verified the signature of.
     """
-    from gc import collect as gc_collect
-
     following = read_header()["next"]
     try:
-        for _ in download_update(following["url"], "update.bin"):
+        for _ in download_following(following, "update.bin"):
             pass
-        gc_collect()
-        validate_signature(skip_signature_check=True, expected_sha256=following["sha256"], path="update.bin")
         check_compatible(read_header("update.bin"))
         for _ in write_stream("update.bin"):
             pass

@@ -29,6 +29,7 @@ from dev.build_update import build_bridge_file, build_stream_file, build_update_
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 URL = "http://updates.test/sys11/update.bin"
+RELEASE_URL = "https://github.test/releases/download/9.9.9/update.bin"
 BRIDGE_URL = "http://updates.test/sys11/update.bridge.json"
 UPDATERS = sorted((REPO_ROOT / "dev" / "tests" / "data" / "updaters").glob("*.py"))
 
@@ -143,12 +144,16 @@ def put_old_firmware(board):
         (board.flash / path).write_bytes(content)
 
 
-def serve_smaller_update(board, build_dir):
-    """Build the compressed update and its bridge file and put both on the fake update site."""
+def serve_smaller_update(board, build_dir, only_on_release=False):
+    """Build the compressed update and its bridge file and put both on the fake update site.
+
+    `only_on_release` leaves the update off the site, as before a release is
+    mirrored there, so a board can only get it from the bridge file's second address.
+    """
     stream, bridge = board.tmp / "update.bin", board.tmp / "update.bridge.json"
     sha256 = build_stream_file(str(build_dir), str(stream), "9.9.9", None, "sys11")
-    build_bridge_file(str(build_dir), str(bridge), "9.9.9", None, "sys11", URL, sha256)
-    board.served[URL] = stream.read_bytes()
+    build_bridge_file(str(build_dir), str(bridge), "9.9.9", None, "sys11", URL, sha256, RELEASE_URL if only_on_release else None)
+    board.served[RELEASE_URL if only_on_release else URL] = stream.read_bytes()
     board.served[BRIDGE_URL] = bridge.read_bytes()
     return sha256
 
@@ -233,6 +238,27 @@ def test_board_follows_a_bridge_file_to_the_compressed_update(board, monkeypatch
     assert files_on(board.flash) == NEW
 
 
+def test_board_takes_the_update_from_the_release_when_the_site_does_not_have_it(board, monkeypatch):
+    build_dir = make_build(board.tmp, "build", NEW)
+    put_old_firmware(board)
+    serve_smaller_update(board, build_dir, only_on_release=True)
+
+    apply(board, monkeypatch, BRIDGE_URL)
+
+    assert files_on(board.flash) == NEW
+
+
+def test_board_takes_the_update_from_the_release_when_the_site_has_another(board, monkeypatch):
+    build_dir = make_build(board.tmp, "build", NEW)
+    put_old_firmware(board)
+    serve_smaller_update(board, build_dir, only_on_release=True)
+    board.served[URL] = b"a page that is not the update\n"
+
+    apply(board, monkeypatch, BRIDGE_URL)
+
+    assert files_on(board.flash) == NEW
+
+
 def test_compressed_update_for_another_board_is_refused(board):
     build_dir = make_build(board.tmp, "build", NEW)
     build_stream_file(str(build_dir), str(board.flash / "update.json"), "9.9.9", None, "wpc")
@@ -251,13 +277,14 @@ def test_compressed_update_needs_only_a_512_byte_window(board):
     assert packed[0] >> 4 == 1
 
 
+@pytest.mark.parametrize("only_on_release", [False, True], ids=["site", "release"])
 @pytest.mark.parametrize("updater", UPDATERS, ids=lambda path: path.stem)
-def test_every_released_updater_reaches_the_compressed_update_through_the_bridge(board, monkeypatch, updater):
+def test_every_released_updater_reaches_the_compressed_update_through_the_bridge(board, monkeypatch, updater, only_on_release):
     """A board on any release since 1.0.0 is given the bridge file and ends up on the new files."""
     new_updater = (REPO_ROOT / "src" / "common" / "update.py").read_bytes()
     build_dir = make_build(board.tmp, "build", {**NEW, "update.mpy": new_updater})
     put_old_firmware(board)
-    serve_smaller_update(board, build_dir)
+    serve_smaller_update(board, build_dir, only_on_release)
     imports_from_flash(board, monkeypatch)
     # hardware the early updaters look for before they accept an update
     monkeypatch.setitem(sys.modules, "SPI_Store", types.SimpleNamespace(sflash_driver_init=lambda: None, sflash_is_on_board=True))
