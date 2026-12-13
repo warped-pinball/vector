@@ -6,19 +6,28 @@ import json
 import zlib
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
 import time
 
-from bs4 import BeautifulSoup
-from csscompressor import compress
-from htmlmin import minify as minify_html
-from jsmin import jsmin
-
 BUILD_DIR_DEFAULT = "build"
 SOURCE_DIR_DEFAULT = "src"
 MPY_CROSS = "mpy-cross"
+
+
+def run_esbuild(args: list[str]) -> str:
+    """Run esbuild and return what it wrote. It comes from dev/package.json;
+    the first build installs it with npm ci (npm itself comes from
+    dev/requirements.txt, so there is no Node to install by hand)."""
+    dev_dir = os.path.dirname(os.path.abspath(__file__))
+    esbuild = os.path.join(dev_dir, "node_modules", ".bin", "esbuild.cmd" if os.name == "nt" else "esbuild")
+    if not os.path.exists(esbuild):
+        print("Installing the web build tools (npm ci)...")
+        subprocess.run("npm ci --no-audit --no-fund", shell=True, check=True, cwd=dev_dir)
+    result = subprocess.run([esbuild, "--minify", "--target=es2020", "--charset=utf8", "--log-level=warning"] + args, check=True, capture_output=True, text=True, encoding="utf-8")
+    return result.stdout
 
 
 def get_directory_size(path: str) -> tuple[int, int]:
@@ -58,6 +67,7 @@ def step_report(func):
             print(f"Size difference: {diff / 1024:.2f} KB ({perc:.2f}%)")
         print("-" * 40)
 
+    wrapper.__wrapped__ = func  # the step alone, without the report
     return wrapper
 
 
@@ -128,68 +138,46 @@ class Builder:
                 f.write("import mmain\n")
 
     @step_report
-    def minify_web_files(self):
-        """Minify HTML, CSS, and JS files in build/web."""
-        print("Minifying web files...")
+    def bundle_web(self):
+        """Turn build/web into one page: index.html with the stylesheet, the
+        scripts and the logo inside it.
+
+        The sources stay separate files under src/*/web. A system's own files
+        were already laid over the common ones by copy_files_to_build, which
+        is how EM gets its own js/system.js and admin sections. esbuild follows
+        the imports from js/app.js, so only what a system uses is in its page.
+        """
+        print("Bundling web files...")
         web_dir = os.path.join(self.build_dir, "web")
         if not os.path.isdir(web_dir):
             print("No 'web' directory found in build_dir; skipping.")
             return
 
-        for root, dirs, files in os.walk(web_dir):
-            for file in files:
-                file_path = os.path.join(root, file)
-                if file.endswith(".html"):
-                    content = self.read_file(file_path)
-                    soup = BeautifulSoup(content, "html.parser")
-                    # Minify inline JS
-                    for script_tag in soup.find_all("script"):
-                        if script_tag.string:
-                            script_tag.string.replace_with(jsmin(script_tag.string))
-                    # Minify inline CSS
-                    for style_tag in soup.find_all("style"):
-                        if style_tag.string:
-                            style_tag.string.replace_with(compress(style_tag.string))
-                    # Convert soup back to HTML and minify
-                    final_html = minify_html(str(soup))
-                    self.write_file(file_path, final_html)
+        script = run_esbuild([os.path.join(web_dir, "js", "app.js"), "--bundle", "--format=iife", "--loader:.svg=text"])
+        style = run_esbuild([os.path.join(web_dir, "css", "app.css")])
 
-                elif file.endswith(".css"):
-                    content = self.read_file(file_path)
-                    minified_css = compress(content)
-                    self.write_file(file_path, minified_css)
+        index_path = os.path.join(web_dir, "index.html")
+        page = self.read_file(index_path)
+        # collapse the template's own indentation and comments
+        page = re.sub(r"<!--.*?-->", "", page, flags=re.S)
+        page = re.sub(r">\s+<", "><", page).strip()
+        for tag, content in (
+            (r'<link[^>]*href="css/app\.css"[^>]*>', f"<style>{style.strip()}</style>"),
+            # a literal </script> inside the script would end it early
+            (r'<script[^>]*src="js/app\.js"[^>]*></script>', "<script>" + script.strip().replace("</script", "<\\/script") + "</script>"),
+        ):
+            page, found = re.subn(tag, lambda match: content, page)
+            if found != 1:
+                raise ValueError(f"index.html must have exactly one tag matching {tag}")
+        self.write_file(index_path, page)
 
-                elif file.endswith(".js"):
-                    content = self.read_file(file_path)
-                    minified_js = jsmin(content)
-                    self.write_file(file_path, minified_js)
-
-    @step_report
-    def scour_svg_files(self):
-        """Run scour on all svg files in build/web/svg directory."""
-        print("Scouring SVG files...")
-        svg_dir = os.path.join(self.build_dir, "web", "svg")
-        if not os.path.isdir(svg_dir):
-            print("No 'svg' directory found under build/web; skipping.")
-            return
-
-        for root, dirs, files in os.walk(svg_dir):
-            for file in files:
-                if file.endswith(".svg"):
-                    file_path = os.path.join(root, file)
-                    temp_file_path = file_path + ".tmp"
-                    cmd = f"scour -i {file_path} " "--enable-viewboxing " "--enable-id-stripping " "--enable-comment-stripping " "--shorten-ids --indent=none " f"-o {temp_file_path}"
-                    result = subprocess.run(cmd, shell=True)
-                    if result.returncode == 0:
-                        os.remove(file_path)
-                        os.rename(temp_file_path, file_path)
-                    else:
-                        print(f"Error scouring {file_path}")
+        for folder in ("js", "css", "svg"):
+            shutil.rmtree(os.path.join(web_dir, folder))
 
     def validate_linkto_references(self, config_dir):
         """Validate LinkTo references in JSON config files before combining."""
         configs = {}
-        
+
         # Load all JSON files
         for root, dirs, files in os.walk(config_dir):
             for file in files:
@@ -199,33 +187,33 @@ class Builder:
                         data = json.load(f)
                     file_name = os.path.splitext(file)[0]
                     configs[file_name] = data
-        
+
         # Validate LinkTo references
         link_count = 0
         errors = []
-        
+
         for filename, data in configs.items():
             if isinstance(data.get("GameInfo"), dict) and "LinkTo" in data["GameInfo"]:
                 link_count += 1
                 target = data["GameInfo"]["LinkTo"]
-                
+
                 # Check target exists
                 if target not in configs:
                     errors.append(f"ERROR: {filename} links to {target}, but {target}.json not found")
                     continue
-                
+
                 # Check target doesn't have LinkTo (no chaining)
                 target_data = configs[target]
                 if isinstance(target_data.get("GameInfo"), dict) and "LinkTo" in target_data["GameInfo"]:
                     errors.append(f"ERROR: {filename} links to {target}, but {target} also contains LinkTo (chaining not allowed)")
-        
+
         # Report results
         if errors:
             print("LinkTo validation failed:")
             for error in errors:
                 print(f"  {error}")
             raise ValueError(f"Found {len(errors)} LinkTo validation error(s)")
-        
+
         if link_count > 0:
             print(f"Validated {link_count} LinkTo reference(s) - all valid")
 
@@ -237,10 +225,10 @@ class Builder:
         if not os.path.isdir(config_dir):
             print("No 'config' directory found; skipping.")
             return
-        
+
         # Validate LinkTo references before combining
         self.validate_linkto_references(config_dir)
-        
+
         output_path = os.path.join(config_dir, "all.jsonl.z")
         compressor = zlib.compressobj(level=9, wbits=8)
         with open(output_path, "wb") as outfile:
@@ -317,8 +305,7 @@ def main():
     # Run build steps in sequence
     builder.copy_files_to_build()
     builder.compile_py_files()
-    builder.minify_web_files()
-    builder.scour_svg_files()
+    builder.bundle_web()
     builder.combine_json_configs()
     builder.zip_files()
 

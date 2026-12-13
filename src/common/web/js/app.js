@@ -1,0 +1,265 @@
+// The page shell: header, navigation, theme, and which page is showing.
+
+import { get, loggedIn, logout, onAuthChange } from "./api.js";
+import { board } from "./board.js";
+import { logoUrl } from "./logo.js";
+import * as about from "./pages/about.js";
+import * as admin from "./pages/admin.js";
+import * as scores from "./pages/scores.js";
+import * as setup from "./pages/setup.js";
+import { h, icon, openDialog } from "./ui.js";
+
+const pages = {
+  scores: {
+    title: "Scores",
+    page: scores,
+    icon: "M5 3h14v2h3v4a4 4 0 0 1-4 4h-.4A6 6 0 0 1 13 16.9V19h4v2H7v-2h4v-2.1A6 6 0 0 1 6.4 13H6a4 4 0 0 1-4-4V5h3zm0 4H4v2a2 2 0 0 0 1 1.7zm14 3.700A2 2 0 0 0 20 9V7h-1z",
+  },
+  about: {
+    title: "About",
+    page: about,
+    icon: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20m1 15h-2v-6h2zm0-8h-2V7h2z",
+  },
+  admin: {
+    title: "Admin",
+    page: admin,
+    icon: "M4 7h9.2a3 3 0 0 0 5.600 0H20V5h-1.2a3 3 0 0 0-5.6 0H4zm0 12h1.2a3 3 0 0 0 5.600 0H20v-2h-9.2a3 3 0 0 0-5.6 0H4zm0-6h7.2a3 3 0 0 0 5.600 0H20v-2h-3.2a3 3 0 0 0-5.6 0H4z",
+  },
+};
+
+//
+// Shell
+//
+const gameName = h("span", { class: "game" });
+const swapCount = h("span");
+const swap = h(
+  "button",
+  {
+    class: "swap hide",
+    "aria-label": "Switch to another game",
+    "aria-haspopup": "true",
+    onclick: () => menu.classList.toggle("hide"),
+  },
+  icon("M7 4 3 8l4 4V9h10V7H7zm10 8v3H7v2h10v3l4-4z"),
+  swapCount,
+);
+const menu = h("div", { class: "menu hide" });
+const nav = h("nav", { class: "tabs", "aria-label": "Pages" });
+for (const [key, { title, icon: path }] of Object.entries(pages)) {
+  nav.append(h("a", { href: `#/${key}`, "data-page": key }, icon(path), title));
+}
+const logoutButton = h(
+  "button",
+  {
+    class: "icon-btn",
+    "aria-label": "Log out",
+    title: "Log out",
+    onclick: logout,
+  },
+  icon(
+    "M17 7l-1.4 1.400L18.200 11H8v2h10.2l-2.6 2.600L17 17l5-5zM4 5h8V3H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8v-2H4z",
+  ),
+);
+const themeButton = h("button", {
+  class: "icon-btn",
+  "aria-label": "Light or dark theme",
+  title: "Light or dark theme",
+});
+themeButton.innerHTML =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z"/></svg>';
+themeButton.onclick = () =>
+  setTheme(
+    document.documentElement.dataset.theme === "dark" ? "light" : "dark",
+  );
+
+function setTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  localStorage.setItem("theme", theme);
+}
+document.documentElement.dataset.theme =
+  localStorage.getItem("theme") || "dark";
+
+const main = h("main", { class: "wrap" });
+document
+  .getElementById("app")
+  .append(
+    h(
+      "header",
+      { class: "top" },
+      h(
+        "div",
+        { class: "wrap" },
+        h("img", { src: logoUrl, alt: "" }),
+        gameName,
+        swap,
+        menu,
+        h("span", { class: "spacer" }),
+        nav,
+        logoutButton,
+        themeButton,
+      ),
+    ),
+    main,
+  );
+document.head.append(h("link", { rel: "icon", href: logoUrl }));
+
+const showLogout = () => logoutButton.classList.toggle("hide", !loggedIn());
+onAuthChange(showLogout);
+showLogout();
+
+document.addEventListener("click", (event) => {
+  if (!swap.contains(event.target) && !menu.contains(event.target))
+    menu.classList.add("hide");
+});
+
+//
+// Routing: /#/admin/network. Links from before the redesign (/?page=admin)
+// still land on the right page.
+//
+let current = null; // { key, cleanup }
+
+function route() {
+  const [key, arg] = location.hash.replace(/^#\/?/, "").split("/");
+  if (board.apMode) return { key: "setup", page: setup, title: "Setup" };
+  return {
+    key: pages[key] ? key : "scores",
+    arg,
+    ...(pages[key] || pages.scores),
+  };
+}
+
+function show() {
+  const { key, arg, page, title } = route();
+  if (current && current.key === key && page.update) {
+    page.update(arg); // same page, another part of it
+  } else {
+    if (current && current.cleanup) current.cleanup();
+    main.replaceChildren();
+    current = { key, cleanup: page.mount(main, arg) };
+    window.scrollTo(0, 0);
+  }
+  for (const link of nav.children) {
+    if (link.dataset.page === key) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  document.title = board.name ? `${board.name} | ${title}` : title;
+}
+
+//
+// Other boards on the network
+//
+async function loadPeers() {
+  board.peers = await get("/api/network/peers");
+  const others = Object.entries(board.peers).filter(([, peer]) => !peer.self);
+  const self = Object.values(board.peers).find((peer) => peer.self);
+  if (self && self.name) board.name = self.name;
+  gameName.textContent = board.name;
+  swap.classList.toggle("hide", !others.length);
+  swapCount.textContent = `${others.length + 1} games`;
+  menu.replaceChildren(
+    h("p", { class: "eyebrow" }, "Games on this network"),
+    h(
+      "a",
+      { "aria-current": "true" },
+      board.name,
+      h("small", null, "this game"),
+    ),
+    others
+      .sort(([, a], [, b]) => a.name.localeCompare(b.name))
+      .map(([ip, peer]) =>
+        h(
+          "a",
+          { href: `http://${ip}/${location.hash}` },
+          peer.name,
+          h("small", null, ip),
+        ),
+      ),
+  );
+  document.title =
+    document.title.includes("|") || !board.name
+      ? document.title
+      : `${board.name} | ${document.title}`;
+}
+
+// Faults the board found in its own installation. A fault can carry a link.
+async function checkFaults() {
+  const faults = await get("/api/fault");
+  if (!faults.length) return;
+  const list = h("ul", { class: "faults" });
+  for (const fault of faults) {
+    const item = h("li");
+    fault.split(/(https?:\/\/[^\s)]+)/).forEach((part, i) => {
+      item.append(
+        i % 2
+          ? h("a", { href: part, target: "_blank", rel: "noopener" }, part)
+          : part,
+      );
+    });
+    list.append(item);
+  }
+  openDialog({
+    title: "Installation problems found",
+    body: [
+      h(
+        "p",
+        { class: "muted" },
+        "Warped Pinball features may not work until these are fixed, and some problems can make the machine malfunction if left alone. ",
+        h(
+          "a",
+          {
+            href: "https://warpedpinball.com/warped-pinball-user-support/",
+            target: "_blank",
+            rel: "noopener",
+          },
+          "How to fix them",
+        ),
+      ),
+      list,
+    ],
+    cancel: "Continue anyway",
+  });
+}
+
+async function start() {
+  const old = new URLSearchParams(location.search).get("page");
+  if (old)
+    history.replaceState(
+      null,
+      "",
+      `/#/${old === "players" ? "scores/players" : old}`,
+    );
+  if (location.hash === "#/players")
+    history.replaceState(null, "", "/#/scores/players");
+
+  try {
+    board.apMode = (await get("/api/in_ap_mode")).in_ap_mode;
+  } catch (error) {
+    console.warn(error);
+  }
+  if (board.apMode) {
+    nav.classList.add("hide");
+    gameName.textContent = "Warped Pinball";
+    show();
+    return;
+  }
+  window.addEventListener("hashchange", show);
+  show();
+  get("/api/version")
+    .then((v) => {
+      board.version = v.version;
+      board.bootId = v.boot_id;
+      document.dispatchEvent(new Event("board"));
+    })
+    .catch(console.warn);
+  const peers = () => loadPeers().catch(console.warn);
+  peers().then(async () => {
+    if (!board.name) {
+      board.name = await (await fetch("/api/game/name")).text();
+      gameName.textContent = board.name;
+    }
+  });
+  setInterval(peers, 60000);
+  checkFaults().catch(console.warn);
+}
+
+start();

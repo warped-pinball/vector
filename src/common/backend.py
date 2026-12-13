@@ -128,20 +128,10 @@ def add_route(path, auth=False, cool_down_seconds=0, single_instance=False, fini
 
 
 def get_content_type(file_path):
-    content_type_mapping = {
-        ".css": "text/css",
-        ".js": "application/javascript",
-        ".html": "text/html",
-        ".png": "image/png",
-        ".jpg": "image/jpeg",
-        ".jpeg": "image/jpeg",
-        ".gif": "image/gif",
-        ".svg": "image/svg+xml",
-        ".gz": "application/gzip",
-    }
-    for extension, content_type in content_type_mapping.items():
-        if file_path.endswith(extension):
-            return content_type
+    if file_path.endswith(".html"):
+        return "text/html"
+    if file_path.endswith(".json"):
+        return "application/json"
     return "application/octet-stream"
 
 
@@ -151,18 +141,15 @@ def create_file_handler(file_path):
     is_gz = file_path.endswith(".gz")
     served_path = file_path[:-3] if is_gz else file_path
 
+    # A gzip file ends with the CRC and length of what is inside it, which
+    # changes whenever the content does. Reading those 8 bytes costs nothing
+    # at boot, where hashing the whole page took time and memory.
     try:
-        hasher = hashlib_sha256()
         with open(file_path, "rb") as f:
-            buff = bytearray(1024)
-            while True:
-                buff[0:] = f.read(1024)
-                if not buff:
-                    break
-                hasher.update(buff)
-        etag = hexlify(hasher.digest()[:8]).decode()
+            f.seek(-8, 2)
+            etag = hexlify(f.read(8)).decode()
     except Exception as e:
-        print(f"Failed to calculate ETag for {file_path}: {e}")
+        print(f"Failed to read ETag for {file_path}: {e}")
         etag = random_hex(8)
 
     def file_stream_generator():
@@ -183,22 +170,22 @@ def create_file_handler(file_path):
         headers = {
             "Content-Type": get_content_type(served_path),
             "Connection": "close",
-            "Cache-Control": "public, max-age=31536000, immutable",
+            # The browser keeps the page but asks each time whether it is
+            # still current (a 304 with no body), so an updated board never
+            # shows the page of the version before.
+            "Cache-Control": "no-cache",
             "ETag": etag,
         }
-        # Always advertise Content-Length for static assets to prevent truncated
-        # transfers from being cached as complete when using Cache-Control: immutable.
-        # For gzipped files, this is the compressed size sent over the socket.
+        # Always advertise Content-Length so a truncated transfer is never
+        # cached as complete. For gzipped files this is the compressed size
+        # sent over the socket.
         try:
             headers["Content-Length"] = os.stat(file_path)[6]
         except Exception as e:
             print(f"Failed to stat {file_path}: {e}")
 
         if is_gz:
-            if served_path.endswith(".svg"):
-                headers["Content-Type"] = "application/gzip"
-            else:
-                headers["Content-Encoding"] = "gzip"
+            headers["Content-Encoding"] = "gzip"
         return file_stream_generator(), 200, headers
 
     return route_wrapper(file_handler)

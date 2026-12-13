@@ -1,0 +1,235 @@
+// Small DOM helpers shared by every page.
+
+// h("button", { class: "primary", onclick: save }, "Save")
+export function h(tag, props, ...children) {
+  const el = document.createElement(tag);
+  for (const [key, value] of Object.entries(props || {})) {
+    if (value == null || value === false) continue;
+    if (key.startsWith("on")) el.addEventListener(key.slice(2), value);
+    else if (key === "class") el.className = value;
+    else if (key in el) el[key] = value;
+    else el.setAttribute(key, value === true ? "" : value);
+  }
+  el.append(...children.flat(Infinity).filter((c) => c != null && c !== false));
+  return el;
+}
+
+export function icon(path) {
+  const t = document.createElement("template");
+  t.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
+  return t.content.firstChild;
+}
+
+export const formatScore = (score) => {
+  const n = parseInt(score, 10);
+  return isNaN(n) ? String(score ?? "") : n.toLocaleString();
+};
+
+export function toast(message, bad = false) {
+  const el = h(
+    "div",
+    { class: bad ? "toast bad" : "toast", role: "status" },
+    message,
+  );
+  document.body.append(el);
+  setTimeout(() => el.remove(), 4000);
+}
+
+// A modal dialog. `actions` are buttons; each `run` may return false to keep
+// the dialog open (a failed save, say). Resolves with what `run` returned,
+// or null when the dialog was dismissed.
+export function openDialog({ title, body, actions = [], cancel = "Cancel" }) {
+  return new Promise((resolve) => {
+    let result = null;
+    const footer = h("footer", null);
+    const dialog = h(
+      "dialog",
+      { class: "dialog" },
+      h("h2", null, title),
+      body,
+      footer,
+    );
+    if (cancel)
+      footer.append(h("button", { onclick: () => dialog.close() }, cancel));
+    for (const action of actions) {
+      const button = h(
+        "button",
+        { class: action.danger ? "danger" : "primary" },
+        action.label,
+      );
+      button.onclick = async () => {
+        button.disabled = true;
+        try {
+          const value = await action.run();
+          if (value === false) return;
+          result = value === undefined ? true : value;
+          dialog.close();
+        } finally {
+          button.disabled = false;
+        }
+      };
+      footer.append(button);
+    }
+    dialog.addEventListener("close", () => {
+      dialog.remove();
+      resolve(result);
+    });
+    // a tap on the backdrop closes it
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog && cancel) dialog.close();
+    });
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}
+
+export function confirmAction(
+  title,
+  detail,
+  label = "Confirm",
+  danger = false,
+) {
+  return openDialog({
+    title,
+    body: detail && h("p", { class: "muted" }, detail),
+    actions: [{ label, danger, run: () => true }],
+  });
+}
+
+// One setting: name and a short line on the left, its control on the right.
+// `help` is the longer text behind the info button.
+export function setting(label, line, control, help) {
+  const text = h("div", null, h("b", null, label));
+  if (help) {
+    const more = h("p", { class: "help hide" }, help);
+    const info = h(
+      "button",
+      {
+        class: "info",
+        "aria-label": `More about ${label}`,
+        "aria-expanded": "false",
+      },
+      "i",
+    );
+    info.onclick = () => {
+      const open = more.classList.toggle("hide") === false;
+      info.setAttribute("aria-expanded", open);
+    };
+    text.append(info, line && h("small", null, line), more);
+  } else if (line) {
+    text.append(h("small", null, line));
+  }
+  return h("div", { class: "set" }, text, control);
+}
+
+// An on/off switch. `save(on)` is awaited; the switch goes back if it fails.
+export function toggle(label, checked, save) {
+  const input = h("input", {
+    type: "checkbox",
+    class: "switch",
+    role: "switch",
+    checked,
+    "aria-label": label,
+  });
+  input.onchange = async () => {
+    input.disabled = true;
+    try {
+      await save(input.checked);
+    } catch (error) {
+      input.checked = !input.checked;
+    }
+    input.disabled = false;
+  };
+  return input;
+}
+
+// Minus, value, plus. `change(value)` is called with the new value.
+export function stepper(label, value, { min, max, suffix = "" }, change) {
+  const shown = h("span", { "aria-live": "polite" });
+  const show = () => (shown.textContent = value + suffix);
+  const step = (by) => () => {
+    const next = Math.min(max, Math.max(min, value + by));
+    if (next === value) return;
+    value = next;
+    show();
+    change(value);
+  };
+  show();
+  const el = h(
+    "div",
+    { class: "stepper", role: "group", "aria-label": label },
+    h(
+      "button",
+      { type: "button", "aria-label": `Lower ${label}`, onclick: step(-1) },
+      "−",
+    ),
+    shown,
+    h(
+      "button",
+      { type: "button", "aria-label": `Raise ${label}`, onclick: step(1) },
+      "+",
+    ),
+  );
+  el.set = (v) => {
+    value = v;
+    show();
+  };
+  return el;
+}
+
+// A row of buttons where one is selected.
+export function segmented(options, value, choose, extraClass = "") {
+  const el = h("div", { class: `seg ${extraClass}`, role: "group" });
+  const select = (v) => {
+    value = v;
+    for (const button of el.children)
+      button.setAttribute("aria-pressed", button.value === String(v));
+  };
+  for (const [v, label] of options) {
+    el.append(
+      h(
+        "button",
+        {
+          type: "button",
+          value: String(v),
+          onclick: () => (select(v), choose(v)),
+        },
+        label,
+      ),
+    );
+  }
+  select(value);
+  el.set = select;
+  return el;
+}
+
+export function saveFile(name, content, type = "text/plain") {
+  const url = URL.createObjectURL(
+    content instanceof Blob ? content : new Blob([content], { type }),
+  );
+  const link = h("a", { href: url, download: name.replace(/ /g, "_") });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+// Runs `tick` now and then every `ms` until the returned function is called.
+// A tick that is still running is never overlapped.
+export function poll(tick, ms) {
+  let stopped = false;
+  let timer;
+  const run = async () => {
+    try {
+      await tick();
+    } catch (error) {
+      console.warn(error);
+    }
+    if (!stopped) timer = setTimeout(run, ms);
+  };
+  run();
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
+}
