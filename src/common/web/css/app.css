@@ -163,15 +163,36 @@ main.wrap {
   flex: 1;
 }
 nav.tabs {
+  position: relative;
   display: flex;
   gap: 1.5rem;
+}
+/* a highlight that slides to the current item (see glider in ui.js) */
+.glider {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  border-radius: 8px;
+  background: var(--raised);
+  transition:
+    transform 0.28s cubic-bezier(0.3, 0.8, 0.3, 1),
+    width 0.28s cubic-bezier(0.3, 0.8, 0.3, 1),
+    height 0.28s cubic-bezier(0.3, 0.8, 0.3, 1);
+}
+.glider.line {
+  background: none;
+  border-radius: 0;
+  border-bottom: 2px solid var(--accent);
 }
 nav.tabs a {
   color: var(--muted);
   text-decoration: none;
   font-weight: 600;
+  position: relative;
   padding: 0.4rem 0;
   border-bottom: 2px solid transparent;
+  transition: color 0.2s;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -185,7 +206,6 @@ nav.tabs svg {
 }
 nav.tabs a[aria-current] {
   color: var(--text);
-  border-color: var(--accent);
 }
 .icon-btn {
   width: 2.5rem;
@@ -231,6 +251,11 @@ nav.tabs + .icon-btn {
   }
   nav.tabs a[aria-current] {
     color: var(--accent);
+  }
+  .glider.line {
+    border: 0;
+    border-radius: 10px;
+    background: var(--raised);
   }
   .swap span {
     display: none;
@@ -400,6 +425,7 @@ label.check {
   margin-left: auto;
 }
 .seg {
+  position: relative;
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
@@ -408,7 +434,14 @@ label.check {
   padding: 4px;
   margin-bottom: 1rem;
 }
+.seg .glider {
+  border-radius: 7px;
+  background: var(--bg);
+  box-shadow: 0 1px 3px #0005;
+}
 .seg button {
+  position: relative;
+  transition: color 0.2s;
   background: none;
   color: var(--muted);
   padding: 0.55rem 0.25rem;
@@ -416,9 +449,7 @@ label.check {
   text-align: center;
 }
 .seg button[aria-pressed="true"] {
-  background: var(--bg);
   color: var(--text);
-  box-shadow: 0 1px 3px #0005;
 }
 .seg.compact {
   margin: 0;
@@ -584,6 +615,9 @@ progress {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .glider {
+    transition: none;
+  }
   .magic,
   .live b.jump {
     animation: none;
@@ -591,6 +625,13 @@ progress {
 }
 
 /* scores: the game in progress, type only */
+.narrow {
+  max-width: 640px;
+  margin: 0 auto;
+}
+.narrow h1 + p {
+  margin-bottom: 1.5rem;
+}
 .scorepage {
   display: grid;
   gap: 2rem;
@@ -828,6 +869,8 @@ progress {
   align-self: start;
 }
 .cats a {
+  position: relative;
+  transition: color 0.2s;
   color: var(--muted);
   text-decoration: none;
   font-weight: 600;
@@ -839,7 +882,14 @@ progress {
 }
 .cats a[aria-current] {
   color: var(--text);
-  background: var(--raised);
+}
+/* every category on one page; the last is tall enough to reach the top */
+.pane section {
+  scroll-margin-top: 1rem;
+  padding-bottom: 4rem;
+}
+.pane section:last-child {
+  min-height: calc(100vh - 6rem);
 }
 .dot {
   width: 0.55rem;
@@ -858,8 +908,14 @@ progress {
   .cats {
     display: none;
   }
-  .catlist {
+  .settings.picking .catlist {
     display: block;
+  }
+  .settings.picking .pane {
+    display: none;
+  }
+  .pane section {
+    scroll-margin-top: 3rem;
   }
   .catlist a {
     display: flex;
@@ -889,8 +945,13 @@ progress {
     transform: rotate(45deg);
   }
   .back {
-    display: inline-block;
-    margin-bottom: 0.75rem;
+    display: block;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding: 0.6rem 0;
+    background: var(--bg);
+    margin-bottom: 0.25rem;
     text-decoration: none;
     font-weight: 600;
   }

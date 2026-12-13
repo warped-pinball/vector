@@ -185,12 +185,47 @@ export function stepper(label, value, { min, max, suffix = "" }, change) {
 }
 
 // A row of buttons where one is selected.
+// A highlight that slides to whichever child of `container` is current.
+// Returns move(child); the container must be position: relative.
+export function glider(container, extraClass = "") {
+  const mark = h("span", {
+    class: `glider ${extraClass}`,
+    "aria-hidden": "true",
+  });
+  container.prepend(mark);
+  let target = null;
+  let placed = false;
+  const place = () => {
+    // not laid out (hidden, or not on the page yet): nothing to point at
+    if (!target || !target.offsetParent) return (mark.style.opacity = 0);
+    if (!placed) mark.style.transition = "none"; // appear in place, then slide
+    mark.style.opacity = 1;
+    mark.style.width = `${target.offsetWidth}px`;
+    mark.style.height = `${target.offsetHeight}px`;
+    mark.style.transform = `translate(${target.offsetLeft}px, ${target.offsetTop}px)`;
+    if (!placed) {
+      mark.offsetWidth; // apply without the transition
+      mark.style.transition = "";
+      placed = true;
+    }
+  };
+  new ResizeObserver(place).observe(container);
+  return (child) => {
+    target = child;
+    place();
+  };
+}
+
 export function segmented(options, value, choose, extraClass = "") {
   const el = h("div", { class: `seg ${extraClass}`, role: "group" });
+  const mark = glider(el);
   const select = (v) => {
     value = v;
-    for (const button of el.children)
-      button.setAttribute("aria-pressed", button.value === String(v));
+    for (const button of el.querySelectorAll("button")) {
+      const on = button.value === String(v);
+      button.setAttribute("aria-pressed", on);
+      if (on) mark(button);
+    }
   };
   for (const [v, label] of options) {
     el.append(

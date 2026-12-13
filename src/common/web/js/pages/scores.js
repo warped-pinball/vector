@@ -1,5 +1,5 @@
 // Scores: the game being played, scores waiting to be claimed, and one
-// board at a time (leaderboard, tournament, personal bests with the players).
+// board at a time (leaderboard, tournament, personal bests).
 
 import { adminCall, get, post } from "../api.js";
 import {
@@ -23,7 +23,7 @@ export function mount(root, arg) {
   const stops = [];
   const live = liveGame(stops);
   const claim = claimBar(stops);
-  const board = scoreBoard(stops, arg === "players" ? "personal" : "leaders");
+  const board = scoreBoard(stops, "leaders");
   root.append(
     h("div", { class: "scorepage" }, h("div", null, live, claim), board),
   );
@@ -414,13 +414,6 @@ function scoreBoard(stops, tab) {
       empty.textContent = "No scores yet for this player.";
     } else {
       title = "Each player's best score";
-      actions = [
-        h(
-          "button",
-          { class: "link", onclick: () => editPlayer(null, people).then(load) },
-          "Add player",
-        ),
-      ];
       // players with a score, best first, then the ones still to play
       const best = new Map(rows.map((row) => [row.player_id, row]));
       const list = Object.entries(people)
@@ -455,22 +448,10 @@ function scoreBoard(stops, tab) {
               ? formatScore(p.best.score)
               : h("small", null, "no scores yet"),
           ],
-          [
-            "ed",
-            h(
-              "button",
-              {
-                class: "link",
-                "aria-label": `Edit ${p.name || p.initials}`,
-                onclick: () => editPlayer(p, people).then(load),
-              },
-              "Edit",
-            ),
-          ],
         ]);
       });
       empty.textContent =
-        "No players yet. Add one so initials on a score show a name and keep personal bests.";
+        "No players yet. Add them on the Players page to keep personal bests.";
     }
 
     head.replaceChildren(
@@ -520,84 +501,4 @@ function scoreBoard(stops, tab) {
 
   stops.push(poll(load, 5000));
   return section;
-}
-
-// Add or change a player. `current` is null for a new one.
-function editPlayer(current, people) {
-  const initials = h("input", {
-    type: "text",
-    maxLength: 3,
-    class: "initials",
-    value: current ? current.initials : "",
-    "aria-label": "Initials",
-    autocapitalize: "characters",
-  });
-  initials.oninput = () =>
-    (initials.value = initials.value.toUpperCase().replace(/[^A-Z]/g, ""));
-  const name = h("input", {
-    type: "text",
-    maxLength: 16,
-    value: current ? current.name : "",
-    "aria-label": "Name",
-  });
-  const save = (id, a, b) =>
-    adminCall("/api/player/update", { id, initials: a, full_name: b }).then(
-      () => true,
-      () => false,
-    );
-  const actions = [
-    {
-      label: "Save",
-      run: () => {
-        if (!initials.value) {
-          initials.focus();
-          return false;
-        }
-        let id = current && current.id;
-        if (!current) {
-          // the first free slot; the board keeps a fixed number of players
-          id = 0;
-          while (people[id]) id++;
-        }
-        return save(id, initials.value, name.value);
-      },
-    },
-  ];
-  if (current) {
-    actions.unshift({
-      label: "Delete player",
-      danger: true,
-      run: async () =>
-        (await confirmAction(
-          `Delete ${current.name || current.initials}?`,
-          "They are removed from this board.",
-          "Delete",
-          true,
-        )) && save(current.id, "", ""),
-    });
-  }
-  return openDialog({
-    title: current ? "Edit player" : "Add a player",
-    body: [
-      h(
-        "label",
-        { class: "f" },
-        "Initials",
-        h(
-          "small",
-          null,
-          "The three letters this player enters on the machine.",
-        ),
-      ),
-      initials,
-      h(
-        "label",
-        { class: "f" },
-        "Name",
-        h("small", null, "Shown next to their scores."),
-      ),
-      name,
-    ],
-    actions,
-  });
 }

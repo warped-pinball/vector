@@ -5,15 +5,21 @@ import { board } from "./board.js";
 import { logoUrl } from "./logo.js";
 import * as about from "./pages/about.js";
 import * as admin from "./pages/admin.js";
+import * as players from "./pages/players.js";
 import * as scores from "./pages/scores.js";
 import * as setup from "./pages/setup.js";
-import { h, icon, openDialog } from "./ui.js";
+import { glider, h, icon, openDialog } from "./ui.js";
 
 const pages = {
   scores: {
     title: "Scores",
     page: scores,
     icon: "M5 3h14v2h3v4a4 4 0 0 1-4 4h-.4A6 6 0 0 1 13 16.9V19h4v2H7v-2h4v-2.1A6 6 0 0 1 6.4 13H6a4 4 0 0 1-4-4V5h3zm0 4H4v2a2 2 0 0 0 1 1.7zm14 3.700A2 2 0 0 0 20 9V7h-1z",
+  },
+  players: {
+    title: "Players",
+    page: players,
+    icon: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8m0 2c-3.3 0-7 1.600-7 4v3h14v-3c0-2.400-3.700-4-7-4m7.500-2a3.500 3.500 0 1 0-1.200-6.800 6 6 0 0 1 0 6.600q.6.2 1.200.2m1.400 2.200c1.300.9 2.100 2.200 2.100 3.800v3h2v-3c0-1.900-2-3.300-4.100-3.800",
   },
   about: {
     title: "About",
@@ -48,6 +54,7 @@ const nav = h("nav", { class: "tabs", "aria-label": "Pages" });
 for (const [key, { title, icon: path }] of Object.entries(pages)) {
   nav.append(h("a", { href: `#/${key}`, "data-page": key }, icon(path), title));
 }
+const navMark = glider(nav, "line");
 const logoutButton = h(
   "button",
   {
@@ -135,13 +142,14 @@ function show() {
   } else {
     if (current && current.cleanup) current.cleanup();
     main.replaceChildren();
-    current = { key, cleanup: page.mount(main, arg) };
     window.scrollTo(0, 0);
+    current = { key, cleanup: page.mount(main, arg) };
   }
-  for (const link of nav.children) {
+  for (const link of nav.querySelectorAll("a")) {
     if (link.dataset.page === key) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
+  navMark(nav.querySelector("[aria-current]"));
   document.title = board.name ? `${board.name} | ${title}` : title;
 }
 
@@ -176,7 +184,6 @@ async function loadPeers() {
               (event.currentTarget.href = `http://${ip}/${location.hash}`),
           },
           peer.name,
-          h("small", null, ip),
         ),
       ),
   );
@@ -227,14 +234,7 @@ async function checkFaults() {
 
 async function start() {
   const old = new URLSearchParams(location.search).get("page");
-  if (old)
-    history.replaceState(
-      null,
-      "",
-      `/#/${old === "players" ? "scores/players" : old}`,
-    );
-  if (location.hash === "#/players")
-    history.replaceState(null, "", "/#/scores/players");
+  if (old) history.replaceState(null, "", `/#/${old}`);
 
   try {
     board.apMode = (await get("/api/in_ap_mode")).in_ap_mode;
