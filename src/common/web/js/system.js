@@ -4,6 +4,7 @@
 
 import adjustments from "./admin/adjustments.js";
 import diagnostics from "./admin/diagnostics.js";
+import help from "./admin/help.js";
 import machine from "./admin/machine.js";
 import network from "./admin/network.js";
 import scoreData from "./admin/score_data.js";
@@ -18,6 +19,7 @@ export const sections = [
   scoreData,
   diagnostics,
   machine,
+  help,
 ];
 
 // Parts of the shared sections that only some systems have.

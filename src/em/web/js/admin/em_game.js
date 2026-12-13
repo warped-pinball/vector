@@ -6,7 +6,6 @@ import { h, segmented, setting, stepper, toast } from "../ui.js";
 export default {
   id: "game",
   title: "Game setup",
-  blurb: "The game's name, players and score reels",
   render(pane) {
     const body = h("div");
     pane.append(body);

@@ -1,21 +1,12 @@
-// About: who makes this, help, and where to ask.
+// About: what Warped Pinball makes and where to find it.
 
-import { board } from "../board.js";
 import { logoUrl } from "../logo.js";
 import { h } from "../ui.js";
 
-const link = (href, text) =>
-  h("a", { href, target: "_blank", rel: "noopener" }, text);
-const help = (question, ...answer) =>
-  h("details", null, h("summary", null, question), answer);
+const link = (href, text, cls) =>
+  h("a", { href, target: "_blank", rel: "noopener", class: cls }, text);
 
 export function mount(root) {
-  const version = h("p", { class: "muted" });
-  const showVersion = () =>
-    (version.textContent = board.version ? `Vector ${board.version}` : "");
-  showVersion();
-  document.addEventListener("board", showVersion);
-
   root.append(
     h(
       "div",
@@ -34,6 +25,16 @@ export function mount(root) {
             { class: "lead" },
             "Modern features for classic games, built to outlast them by lifelong pinball people after hours. No subscriptions.",
           ),
+          h(
+            "p",
+            { class: "cta" },
+            link(
+              "https://warped-pinball.square.site",
+              "Visit the shop",
+              "btn primary",
+            ),
+            link("https://warpedpinball.com", "warpedpinball.com", "btn"),
+          ),
         ),
       ),
       h(
@@ -42,89 +43,50 @@ export function mount(root) {
         h(
           "div",
           null,
-          h("h2", null, "Help"),
-          help(
-            "Finding this machine on your network",
-            h(
-              "p",
-              null,
-              "From any Vector page, the games button next to the game name lists every Vector on your network. A game that just started can take about 30 seconds to appear.",
-            ),
-            h(
-              "p",
-              null,
-              "With “Show address on the machine” on, an idle game shows its address on the display about every 30 seconds. On System 9 it appears in the player scores.",
-            ),
-            h(
-              "p",
-              null,
-              "Your router's device list shows each board under a name starting with WP-. Giving the board a fixed address there keeps it the same after a restart.",
-            ),
+          h("h2", null, "Vector"),
+          h(
+            "p",
+            null,
+            "The board in this game. It plugs into the machine's own electronics and adds a leaderboard with names, personal bests, tournament mode, saved adjustment profiles and switch diagnostics, all on a page any phone can open. Updates arrive over WiFi.",
           ),
-          help(
-            "Getting back to setup (AP mode)",
-            h(
-              "ol",
-              null,
-              h(
-                "li",
-                null,
-                "Power off the pinball machine and wait for the lights on the Vector board to go out.",
-              ),
-              h(
-                "li",
-                null,
-                "Hold the small button that is ",
-                h("u", null, "not"),
-                " labeled BOOTSEL and power the machine on.",
-              ),
-              h(
-                "li",
-                null,
-                "Let go when the light next to the button starts flashing.",
-              ),
-              h(
-                "li",
-                null,
-                "Join the WiFi network named “Warped Pinball”. The setup page opens by itself.",
-              ),
-            ),
-            h(
-              "p",
-              null,
-              "The setup page also shows the last address this board had, which usually still works after a restart.",
-            ),
-          ),
-          help(
-            "Resetting the admin password",
-            h(
-              "p",
-              null,
-              "Go back to setup with the steps above and type a new admin password there.",
-            ),
-          ),
-          help(
-            "Is my game supported?",
-            h(
-              "p",
-              null,
-              "Search the ",
-              link(
-                "https://warpedpinball.com/compatibility.html",
-                "compatibility list",
-              ),
-              " on our site. If your ROM is not there, ask us: we may be able to add it.",
+          h(
+            "p",
+            null,
+            link("https://warpedpinball.com/vector.html", "More about Vector"),
+            " \u00b7 ",
+            link(
+              "https://warpedpinball.com/compatibility.html",
+              "Is my other game supported?",
             ),
           ),
         ),
         h(
           "div",
           null,
-          h("h2", null, "Get in touch"),
+          h("h2", null, "Origin"),
           h(
             "p",
-            { class: "muted" },
-            "An idea, a bug, a story? We would love to hear it, and we answer as fast as an after-hours project can.",
+            null,
+            "One box that brings every game in a home or arcade together. Players get a profile that follows them from game to game, you run events and tournaments across machines, and a big screen view puts live scores on any TV with our free Android TV and Fire TV apps. Vector games connect to it over your network.",
+          ),
+          h(
+            "p",
+            null,
+            link("https://warpedpinball.com/origin.html", "More about Origin"),
+          ),
+        ),
+      ),
+      h(
+        "section",
+        { class: "cols2" },
+        h(
+          "div",
+          null,
+          h("h2", null, "Say hello"),
+          h(
+            "p",
+            null,
+            "An idea, a bug, a story about your game? We would love to hear it.",
           ),
           h(
             "ul",
@@ -132,21 +94,8 @@ export function mount(root) {
             h(
               "li",
               null,
-              link("https://discord.gg/eCPxrsusCm", "Ask on Discord"),
+              link("https://discord.gg/eCPxrsusCm", "Discord"),
               h("small", null, " the fastest way to reach us and other owners"),
-            ),
-            h(
-              "li",
-              null,
-              link(
-                "https://github.com/warped-pinball/vector/issues/new/choose",
-                "Report a bug or request a feature",
-              ),
-            ),
-            h(
-              "li",
-              null,
-              link("https://warpedpinball.com", "warpedpinball.com"),
             ),
             h(
               "li",
@@ -155,17 +104,21 @@ export function mount(root) {
                 "https://pinside.com/pinball/community/pinsiders/supersonicpin",
                 "Pinside",
               ),
-              " · ",
+              " \u00b7 ",
               link(
                 "https://www.facebook.com/profile.php?id=61582953387700",
                 "Facebook",
               ),
-              " · ",
+              " \u00b7 ",
               link("https://www.youtube.com/@warpedpinball", "YouTube"),
-              " · ",
+              " \u00b7 ",
               link("https://github.com/warped-pinball/vector/", "GitHub"),
             ),
           ),
+        ),
+        h(
+          "div",
+          null,
           h("h2", null, "The team"),
           h(
             "ul",
@@ -202,8 +155,6 @@ export function mount(root) {
           ),
         ),
       ),
-      version,
     ),
   );
-  return () => document.removeEventListener("board", showVersion);
 }

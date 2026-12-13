@@ -4,7 +4,6 @@ import { confirmAction, h, toast } from "../ui.js";
 export default {
   id: "adjustments",
   title: "Adjustments",
-  blurb: "Save the game's adjustments as profiles and switch between them",
   render(pane) {
     const body = h("div");
     pane.append(

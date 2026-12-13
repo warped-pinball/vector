@@ -55,6 +55,21 @@ for (const [key, { title, icon: path }] of Object.entries(pages)) {
   nav.append(h("a", { href: `#/${key}`, "data-page": key }, icon(path), title));
 }
 const navMark = glider(nav, "line");
+const out = (href, text) =>
+  h("a", { href, target: "_blank", rel: "noopener" }, text);
+const footerVersion = h("span");
+const footerLinks = h(
+  "span",
+  null,
+  h("a", { href: "#/admin/help" }, "Help"),
+  out("https://discord.gg/eCPxrsusCm", "Discord"),
+  out(
+    "https://github.com/warped-pinball/vector/issues/new/choose",
+    "Report a bug",
+  ),
+  out("https://warpedpinball.com", "warpedpinball.com"),
+);
+const footer = h("footer", { class: "foot wrap" }, footerVersion, footerLinks);
 const logoutButton = h(
   "button",
   {
@@ -107,8 +122,13 @@ document
       ),
     ),
     main,
+    footer,
   );
 document.head.append(h("link", { rel: "icon", href: logoUrl }));
+
+document.addEventListener("board", () => {
+  footerVersion.textContent = board.version ? `Vector ${board.version}` : "";
+});
 
 const showLogout = () => logoutButton.classList.toggle("hide", !loggedIn());
 onAuthChange(showLogout);
@@ -243,6 +263,7 @@ async function start() {
   }
   if (board.apMode) {
     nav.classList.add("hide");
+    footer.classList.add("hide"); // setup has no internet to follow its links
     gameName.textContent = "Warped Pinball";
     show();
     return;

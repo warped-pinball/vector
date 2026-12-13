@@ -5,7 +5,6 @@ import { h, setting, toggle } from "../ui.js";
 export default {
   id: "network",
   title: "Network",
-  blurb: "WiFi, signal, and the name this board uses on your network",
   render(pane) {
     const body = h("div");
     pane.append(body);

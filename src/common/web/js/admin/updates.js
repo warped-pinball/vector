@@ -24,7 +24,6 @@ const newer = (a, b) => {
 export default {
   id: "updates",
   title: "Updates",
-  blurb: "Get the latest Vector software",
   // a dot on the category while an update is waiting
   badge: async () => newer((await check()).version, await version()),
   render(pane) {

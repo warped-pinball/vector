@@ -8,7 +8,6 @@ const today = () => new Date().toISOString().split("T")[0];
 export default {
   id: "data",
   title: "Score data",
-  blurb: "Export, import and reset the score boards",
   render(pane) {
     const exportScores = async () => {
       try {

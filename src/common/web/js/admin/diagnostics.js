@@ -8,7 +8,6 @@ const today = () => new Date().toISOString().split("T")[0];
 export default {
   id: "diagnostics",
   title: "Diagnostics",
-  blurb: "Switch health and files for troubleshooting",
   render(pane) {
     if (features.switchDiagnostics) {
       const grid = h("div", {

@@ -897,63 +897,79 @@ progress {
   border-radius: 50%;
   background: var(--accent);
 }
-.catlist,
-.back {
+.catbar,
+.shade {
   display: none;
 }
 @media (max-width: 720px) {
   .settings {
     display: block;
   }
+  /* the category list stows away at the side */
   .cats {
-    display: none;
+    position: fixed;
+    z-index: 21;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(16rem, 80vw);
+    padding: 1.25rem 0.75rem;
+    background: var(--bg);
+    border-right: 1px solid var(--line);
+    height: 100vh;
+    height: 100dvh;
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition:
+      transform 0.25s cubic-bezier(0.3, 0.8, 0.3, 1),
+      visibility 0.25s;
   }
-  .settings.picking .catlist {
+  .cats.open {
+    transform: none;
+    visibility: visible;
+  }
+  .cats a {
+    padding: 0.7rem 0.75rem;
+  }
+  .shade {
     display: block;
+    position: fixed;
+    z-index: 20;
+    inset: 0;
+    background: #000a;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s;
   }
-  .settings.picking .pane {
-    display: none;
+  .shade.open {
+    opacity: 1;
+    pointer-events: auto;
   }
-  .pane section {
-    scroll-margin-top: 3rem;
-  }
-  .catlist a {
+  .catbar {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
-    padding: 0.95rem 0;
-    color: var(--text);
-    text-decoration: none;
-  }
-  .catlist a + a {
-    border-top: 1px solid var(--line);
-  }
-  .catlist b {
-    display: block;
-    font-weight: 600;
-  }
-  .catlist a > div {
-    flex: 1;
-    min-width: 0;
-  }
-  .catlist a::after {
-    content: "";
-    width: 0.5rem;
-    height: 0.5rem;
-    border: solid var(--muted);
-    border-width: 2px 2px 0 0;
-    transform: rotate(45deg);
-  }
-  .back {
-    display: block;
+    gap: 0.6rem;
     position: sticky;
     top: 0;
     z-index: 2;
-    padding: 0.6rem 0;
+    width: calc(100% + 2.5rem);
+    margin: -0.5rem -1.25rem 0.5rem;
+    padding: 0.7rem 1.25rem;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
     background: var(--bg);
-    margin-bottom: 0.25rem;
-    text-decoration: none;
+    color: var(--muted);
     font-weight: 600;
+    text-align: left;
+  }
+  .catbar svg {
+    width: 20px;
+    height: 20px;
+    fill: currentColor;
+  }
+  .pane section {
+    scroll-margin-top: 3.75rem;
   }
 }
 .pane h1 {
@@ -1157,6 +1173,49 @@ details ol {
   .cols2 {
     grid-template-columns: 1fr 1fr;
   }
+}
+.cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 1.25rem;
+}
+a.btn {
+  display: inline-block;
+  padding: 0.55rem 1rem;
+  border-radius: 8px;
+  background: var(--raised);
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+}
+a.btn.primary {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.about p + p {
+  margin-top: 0.75rem;
+}
+/* every page ends with the version and a few links */
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  margin-top: 4rem;
+  padding-top: 1rem;
+  padding-bottom: 1rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.foot span:last-child {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+}
+.foot a {
+  color: var(--muted);
 }
 .about h2 {
   margin-bottom: 0.75rem;

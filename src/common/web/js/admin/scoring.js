@@ -5,7 +5,6 @@ import { h, setting, toggle } from "../ui.js";
 export default {
   id: "scoring",
   title: "Scoring",
-  blurb: "Tournament mode and how players claim scores",
   render(pane) {
     const body = h("div");
     pane.append(body);

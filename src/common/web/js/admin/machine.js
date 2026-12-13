@@ -5,7 +5,6 @@ import { confirmAction, h, setting, toast } from "../ui.js";
 export default {
   id: "machine",
   title: "Machine",
-  blurb: "Restart the game, or reset Vector to factory settings",
   render(pane) {
     const ask = (title, detail, url, label) => async () => {
       if (await confirmAction(title, detail, label, true))

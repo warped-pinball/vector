@@ -18,7 +18,6 @@ const short = (n) =>
 export default {
   id: "sensors",
   title: "Sensors",
-  blurb: "Sensitivity, calibration and the timing filter",
   render(pane) {
     const stops = [];
     const body = h("div");
