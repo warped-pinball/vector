@@ -982,6 +982,7 @@ details ol {
   display: grid;
   gap: 4px;
   width: max-content;
+  max-width: 100%;
   margin: 1rem 0 0.5rem;
   font-size: 0.75rem;
 }

@@ -101,7 +101,7 @@ async function switches(grid, info) {
   }
   const at = new Map(list.map((s) => [`${s.row}-${s.col}`, s]));
   grid.replaceChildren();
-  grid.style.gridTemplateColumns = `auto repeat(${cols}, 2.4rem)`;
+  grid.style.gridTemplateColumns = `auto repeat(${cols}, minmax(0, 2.4rem))`;
   grid.append(h("span"));
   for (let col = 1; col <= cols; col++)
     grid.append(h("span", { class: "hd" }, col));

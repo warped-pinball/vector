@@ -164,12 +164,17 @@ async function loadPeers() {
       board.name,
       h("small", null, "this game"),
     ),
-    others
+    // a link opens the other game on the page showing here
+    ...others
       .sort(([, a], [, b]) => a.name.localeCompare(b.name))
       .map(([ip, peer]) =>
         h(
           "a",
-          { href: `http://${ip}/${location.hash}` },
+          {
+            href: `http://${ip}/`,
+            onclick: (event) =>
+              (event.currentTarget.href = `http://${ip}/${location.hash}`),
+          },
           peer.name,
           h("small", null, ip),
         ),

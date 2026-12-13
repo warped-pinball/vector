@@ -200,8 +200,6 @@ class Board:
                 "release_page": "https://github.com/warped-pinball/vector/releases",
                 "notes": "<ul><li>A redesigned web page</li><li>Fewer, larger requests</li></ul>",
             }
-        if path == "/api/update/apply":
-            return 200, "".join(json.dumps({"log": f"Writing file {n}", "percent": n * 10}) for n in range(1, 11))
         if path == "/api/export/scores":
             return 200, {"scores": {"leaders": self.leaders, "tournament": self.tournament}, "version": 1}
         if path == "/api/import/scores":
@@ -294,6 +292,15 @@ def make_handler(board, system):
                     return self.reply(401, {"error": "Bad Credentials"})
                 board.challenges.discard(challenge)
             print(self.command, path, raw[:80])
+            if path == "/api/update/apply":
+                # progress arrives over a few seconds, as it does from a board
+                self.send_response(200)
+                self.end_headers()
+                for n in range(1, 11):
+                    self.wfile.write(json.dumps({"log": f"Writing file {n}", "percent": n * 10}).encode())
+                    self.wfile.flush()
+                    time.sleep(0.4)
+                return
             self.reply(*board.handle(path, json.loads(raw) if raw else {}))
 
         do_POST = do_GET

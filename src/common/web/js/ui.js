@@ -74,6 +74,13 @@ export function openDialog({ title, body, actions = [], cancel = "Cancel" }) {
       dialog.remove();
       resolve(result);
     });
+    // Enter in a field is the last action, not the form's own submit
+    dialog.addEventListener("submit", (event) => event.preventDefault());
+    dialog.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" || event.target.tagName !== "INPUT") return;
+      event.preventDefault();
+      if (actions.length) footer.lastChild.click();
+    });
     // a tap on the backdrop closes it
     dialog.addEventListener("click", (event) => {
       if (event.target === dialog && cancel) dialog.close();
