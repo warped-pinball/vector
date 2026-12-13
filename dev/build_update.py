@@ -20,9 +20,6 @@ OUTPUT_FILE = "update.json"
 # changing it here needs no new updater on the boards.
 WINDOW_BITS = 9
 
-# The name a bridge file installs the updater under, beside an old board's own.
-BRIDGE_MODULE = "update_v2"
-
 
 def all_combos(pico_list, micropython_list):
     return [{"pico": pico, "micropython": mp} for pico in pico_list for mp in micropython_list]
@@ -369,42 +366,6 @@ def build_stream_file(
     return json.loads(update.rstrip().rsplit(b"\n", 1)[1])["sha256"]
 
 
-def build_bridge_file(
-    build_dir: str,
-    output_file: str,
-    version: str,
-    private_key_path: Optional[str],
-    target_hardware: str,
-    next_url: str,
-    next_sha256: str,
-):
-    """Write the file that takes a board on the old updater to the update at `next_url`.
-
-    It is in the old format, the only one those boards read: a metadata line,
-    then one line per file. It installs the new updater beside the old one and
-    runs its bridge(), which downloads and installs the real update. A board
-    already on the new updater reads `next` from the first line and goes
-    straight there. This is what a release's update link points at, so one
-    link serves every board.
-    """
-    metadata = json.loads(build_update_metadata(target_hardware, version))
-    metadata["next"] = {"url": next_url, "sha256": next_sha256}
-
-    lines = [
-        json.dumps(metadata, separators=(",", ":")),
-        build_confirm_compatibility_code(target_hardware),
-        make_file_line(f"{BRIDGE_MODULE}.mpy", get_file_contents(str(Path(build_dir) / "update.mpy")), custom_log="Installing the new updater"),
-        make_file_line(
-            "install_update.py",
-            f"from {BRIDGE_MODULE} import bridge as main\n".encode(),
-            custom_log="Downloading and installing the update, this takes a few minutes",
-            execute=True,
-        ),
-        build_remove_update_file_code(),
-    ]
-    Path(output_file).write_bytes(signed("\n".join(lines).encode("utf-8"), private_key_path))
-
-
 def main():
     parser = argparse.ArgumentParser(description="Build single-line-per-file update file with minimal overhead.")
     parser.add_argument(
@@ -420,12 +381,8 @@ def main():
     )
     parser.add_argument("--private-key", help="Path to a PEM-encoded private key for signing.")
     parser.add_argument("--tiny", action="store_true", help="Build a tiny update containing only update.mpy.")
-    parser.add_argument("--stream-output", help="Also write the compressed update here. Needs --bridge-output and --url.")
-    parser.add_argument("--bridge-output", help="The bridge file that takes a board on any updater to the compressed update.")
-    parser.add_argument("--url", help="Where the compressed update will be downloaded from, which the bridge file sends boards to.")
+    parser.add_argument("--stream-output", help="Also write the compressed update here.")
     args = parser.parse_args()
-    if len({bool(args.stream_output), bool(args.bridge_output), bool(args.url)}) != 1:
-        parser.error("--stream-output, --bridge-output and --url go together")
 
     build_dir = resolve_build_dir(args.build_dir, args.target_hardware)
     build_update_file(
@@ -437,8 +394,7 @@ def main():
         tiny=args.tiny,
     )
     if args.stream_output:
-        sha256 = build_stream_file(build_dir, args.stream_output, args.version, args.private_key, args.target_hardware)
-        build_bridge_file(build_dir, args.bridge_output, args.version, args.private_key, args.target_hardware, args.url, sha256)
+        build_stream_file(build_dir, args.stream_output, args.version, args.private_key, args.target_hardware)
 
 
 if __name__ == "__main__":

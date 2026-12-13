@@ -86,7 +86,7 @@ def build(src: Path, out: Path) -> None:
         command = [sys.executable, "dev/build_update.py", "--build-dir", str(build_dir), "--output", str(out / f"{name}.update.json"), "--version", "0.0.0", "--target_hardware", name]
         # the same update in the compressed format, where this tree builds it
         if "--stream-output" in (src / "dev" / "build_update.py").read_text():
-            command += ["--stream-output", str(out / f"{name}.update.bin"), "--bridge-output", str(out / f"{name}.update.bridge.json"), "--url", "http://example.invalid/update.bin"]
+            command += ["--stream-output", str(out / f"{name}.update.bin")]
         subprocess.run(command, cwd=src, check=True)
         print(f"built {name}")
     (out / "targets.json").write_text(json.dumps(targets))
@@ -403,9 +403,7 @@ def render_storage(data: dict) -> str:
             # both have to fit, so spare flash buys less growth than its size.
             share = 1 + target["update_bytes"] / (target["blocks"] * BLOCK)
             grow = f"{kb(max(spare, 0) / share)}"
-            lines.append(
-                f"| {name} | {kb(target['blocks'])} | {delta(target['blocks'], base and base['blocks'])} | {row['used_percent']:.0f}% of {kb(row['flash_blocks'])} | {free} | {grow} |"
-            )
+            lines.append(f"| {name} | {kb(target['blocks'])} | {delta(target['blocks'], base and base['blocks'])} | {row['used_percent']:.0f}% of {kb(row['flash_blocks'])} | {free} | {grow} |")
     lines += [
         "",
         "**Free once an update is downloaded** is for a board on the base downloading this change's update file, before it rewrites any file. "

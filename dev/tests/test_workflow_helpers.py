@@ -93,35 +93,28 @@ def test_pr_raw_artifact_metadata_prefers_raw_name(tmp_path: Path) -> None:
             "source": "update.json",
             "filename": "sys11-update.json",
         },
-        # the same update in the compressed format, and the bridge file that leads a board to it
-        {"source": "update.bin", "filename": "sys11-update.bin"},
-        {"label": "Sys11", "smaller": True, "source": "update.bridge.json", "filename": "sys11-update.bridge.json"},
+        # the same update in the compressed format
+        {"label": "Sys11", "smaller": True, "source": "update.bin", "filename": "sys11-update.bin"},
     ]
 
 
-def test_build_updates_also_builds_the_smaller_update_and_its_bridge_file(tmp_path: Path, monkeypatch) -> None:
+def test_build_updates_also_builds_the_compressed_update(tmp_path: Path, monkeypatch) -> None:
     targets, _ = build_targets(tmp_path)
     targets.append({**targets[0], "id": "sys11_tiny", "hardware_id": "sys11", "output": "update_sys11_tiny.json", "tiny": True})
     commands = []
     monkeypatch.setattr(wh, "_run_command", commands.append)
 
-    wh.build_updates(targets, target_versions={"sys11": "1.0.0", "sys11_tiny": "1.0.0"}, build_dir="build", sign=False, private_key=None, smaller_update_url="http://site/{id}/1.0.0/update.bin")
+    wh.build_updates(targets, target_versions={"sys11": "1.0.0", "sys11_tiny": "1.0.0"}, build_dir="build", sign=False, private_key=None)
     usual, tiny = commands[1], commands[3]
     assert usual[usual.index("--output") + 1] == "update.json"
     assert usual[usual.index("--stream-output") + 1] == "update.bin"
-    assert usual[usual.index("--bridge-output") + 1] == "update.bridge.json"
-    assert usual[usual.index("--url") + 1] == "http://site/sys11/1.0.0/update.bin"
     assert "--stream-output" not in tiny
 
-    commands.clear()
-    wh.build_updates(targets[:1], target_versions={"sys11": "1.0.0"}, build_dir="build", sign=False, private_key=None, smaller_update_url="https://raw/pr-7/{raw}")
-    assert commands[1][commands[1].index("--url") + 1] == "https://raw/pr-7/sys11-update.bin"
 
-
-def test_release_carries_the_smaller_update_files_too(tmp_path: Path) -> None:
+def test_release_carries_the_compressed_update_too(tmp_path: Path) -> None:
     targets, shared_state = build_targets(tmp_path)
     result = wh.determine_versions(targets, event_name="release", run_number="", pr_number="", shared_state_path=shared_state)
-    assert result.release_files.split() == ["update.json", "update.bin", "update.bridge.json"]
+    assert result.release_files.split() == ["update.json", "update.bin"]
 
 
 def test_emit_output_generates_delimiter_and_appends_newline(tmp_path: Path) -> None:
@@ -172,4 +165,3 @@ def test_main_emit_output_skips_targets(monkeypatch, tmp_path: Path) -> None:
     wh.main()
 
     assert output_file.read_text() == "body<<DELIM\nvalue\nDELIM\n"
-

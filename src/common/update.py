@@ -132,6 +132,9 @@ def verify_release(latest):
     release = json_loads(payload)
     if release.pop("product", None) != vectorSystem:
         raise Exception("Release is for a different system")
+    # The site adds "bin" (url and sha256 of the compressed update) once boards should take that
+    # in place of the usual file. Older updaters do not know the field and keep to the usual file.
+    release.update(release.pop("bin", None) or {})
     return release
 
 
@@ -172,8 +175,8 @@ def _unload_signature_code():
     gc_collect()
 
 
-def validate_signature(skip_signature_check=False, expected_sha256=None, path="update.json"):
-    hash_bytes, expected_hash, signature = get_check_data(path)
+def validate_signature(skip_signature_check=False, expected_sha256=None):
+    hash_bytes, expected_hash, signature = get_check_data("update.json")
     if hash_bytes != expected_hash:
         raise Exception(f"Hash mismatch - expected {expected_hash.hex()}, got {hash_bytes.hex()}")
 
@@ -196,7 +199,7 @@ def validate_signature(skip_signature_check=False, expected_sha256=None, path="u
         raise Exception(f"Signature invalid! {result}")
 
 
-def download_update(url, path="update.json"):
+def download_update(url):
     from mrequests.mrequests import get
 
     response = get(
@@ -219,7 +222,7 @@ def download_update(url, path="update.json"):
 
         percent = start_percent
 
-        with open(path, "wb") as f:
+        with open("update.json", "wb") as f:
             while True:
                 chunk = response.read(buffer_size)
                 if not chunk:
@@ -233,11 +236,11 @@ def download_update(url, path="update.json"):
         response.close()
 
 
-def read_header(path="update.json"):
+def read_header():
     """The first line of an update file: what it is for and how it is packed"""
     from json import loads as json_loads
 
-    with open(path, "rb") as f:
+    with open("update.json", "rb") as f:
         return json_loads(f.readline())
 
 
@@ -303,11 +306,11 @@ class LowMemoryMode:
         return False  # don't suppress exceptions
 
 
-def _remove_update_file(path="update.json"):
+def _remove_update_file():
     from os import remove
 
     try:
-        remove(path)
+        remove("update.json")
     except OSError:
         pass
 
@@ -329,16 +332,6 @@ def apply_update(url, skip_signature_check=False, expected_sha256=None):
             yield {"log": "Validating signature and checksum", "percent": 30}
             validate_signature(skip_signature_check=skip_signature_check, expected_sha256=expected_sha256)
             header = read_header()
-
-            # A release is published as a small file in the old format, for boards still on the old
-            # updater (see bridge below). It is signed, and names the update itself and its checksum.
-            following = header.get("next")
-            if following:
-                yield {"log": "Downloading update files", "percent": 2}
-                yield from download_update(following["url"])
-                gc_collect()
-                validate_signature(skip_signature_check=True, expected_sha256=following["sha256"])
-                header = read_header()
 
             # the compressed format is installed by write_stream, the older one of base64 lines by write_files
             writer = write_files
@@ -487,7 +480,7 @@ def execute_file(path, remove_after=True):
         raise Exception(f"Failed to execute {path}: {e}")
 
 
-def write_stream(path="update.json"):
+def write_stream():
     """Install the files of an update, decompressing them straight onto the flash.
 
     After the header line the file is one zlib stream: the path of every file, one per line, then a
@@ -498,7 +491,7 @@ def write_stream(path="update.json"):
 
     import deflate
 
-    with open(path, "rb") as f:
+    with open("update.json", "rb") as f:
         f.seek(0, 2)
         size = f.tell()
         f.seek(0)
@@ -518,7 +511,7 @@ def write_stream(path="update.json"):
                 found = top + entry
                 if stat(found)[0] & 0x4000:
                     remove_extra_files(found + "/")
-                elif found not in names and found not in ("/update.json", "/update.bin"):
+                elif found not in names and found != "/update.json":
                     remove(found)
 
         remove_extra_files("/")
@@ -549,26 +542,3 @@ def write_stream(path="update.json"):
                         raise Exception("Update file ended early")
                     out_f.write(buffer[:count])
                     left -= count
-
-
-def bridge():
-    """Run by a board on the old updater, to move it onto this one.
-
-    The old updater only reads the old file format, so a release is published as a small file in that
-    format. It holds this module under another name and one line that runs this. The real update is
-    the file named in its header, checked here against the checksum beside it, which the old updater
-    has already verified the signature of.
-    """
-    from gc import collect as gc_collect
-
-    following = read_header()["next"]
-    try:
-        for _ in download_update(following["url"], "update.bin"):
-            pass
-        gc_collect()
-        validate_signature(skip_signature_check=True, expected_sha256=following["sha256"], path="update.bin")
-        check_compatible(read_header("update.bin"))
-        for _ in write_stream("update.bin"):
-            pass
-    finally:
-        _remove_update_file("update.bin")

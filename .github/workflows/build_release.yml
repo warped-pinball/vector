@@ -52,21 +52,10 @@ jobs:
           PRIVATE_KEY: ${{ secrets.WARPED_PINBALL_PRIVATE_KEY }}
         run: |
           VERSIONS_JSON='${{ env.TARGET_VERSIONS }}'
-          # Beside each update file the build publishes the same update in the
-          # smaller compressed format, and a bridge file that leads a board to
-          # it. The bridge file is signed with the address of the compressed
-          # update inside, so the build has to know where that will be: beside
-          # this PR's raw files, or on the site that mirrors a release.
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            SMALLER_UPDATE_URL="https://raw.githubusercontent.com/${{ github.repository }}/pr-update-artifacts/pr-artifacts/pr-${{ github.event.pull_request.number }}/{raw}"
-          else
-            SMALLER_UPDATE_URL="http://software.warpedpinball.com/vector/{id}/updates/${{ env.VERSION }}/update.bin"
-          fi
           ARGS=(
             --targets dev/ci/targets.json
             --versions-json "$VERSIONS_JSON"
             --build-dir build
-            --smaller-update-url "$SMALLER_UPDATE_URL"
           )
           if [ "$SHOULD_SIGN" = "true" ] && [ -n "$PRIVATE_KEY" ]; then
             ARGS+=(--sign --private-key-env PRIVATE_KEY)
@@ -201,11 +190,6 @@ jobs:
                   sha: blob.sha,
                 });
 
-                // a file a board is never pointed at gets no link
-                if (!file.label) {
-                  continue;
-                }
-
                 links.push({
                   name: file.label,
                   smaller: Boolean(file.smaller),
@@ -304,7 +288,7 @@ jobs:
                 return;
               }
 
-              // one row per target: its update file, and the smaller update's bridge file
+              // one row per target: its update file, and the same update in the compressed format
               const rows = new Map();
               for (const link of rawLinks) {
                 const row = rows.get(link.name) || {};

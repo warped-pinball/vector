@@ -85,34 +85,36 @@ The script packages files from `build/<hardware>` by default and writes
 you point it at the root `build` directory the script automatically selects the
 appropriate hardware subfolder.
 
-### The compressed update and its bridge file
+### The compressed update
 
-Every build also publishes the same update in a smaller format, which nothing
-points boards at yet:
+Every build also publishes the same update in a smaller format:
 
 ```bash
 python dev/build_update.py --version 1.2.3 --target_hardware sys11 \
-  --stream-output update.bin --bridge-output update.bridge.json \
-  --url http://example.com/update.bin
+  --stream-output update.bin
 ```
 
-- `update.bin` is every file of the build as raw bytes in one zlib stream,
-  behind a header line of JSON and in front of the signature line. A board
-  checks the signature and then decompresses the stream straight onto its
-  flash, so it needs room for the compressed file only. The stream uses a 512
-  byte window (`WINDOW_BITS` in `dev/build_update.py`), which is what the
-  board holds in RAM; the stream itself says which window it needs, so that
-  can change without a new updater on the boards. It always holds the whole
-  build, because installing it removes every file it does not list.
-- `update.bridge.json` is a small file in the usual format, so every release
-  since 1.0.0 can read it. A board on an older updater installs the current
-  updater from it and runs it, and that downloads and installs the update at
-  `--url`. A board whose updater knows the compressed format reads the
-  address from the bridge file's first line and goes straight there.
+`update.bin` is every file of the build as raw bytes in one zlib stream,
+behind a header line of JSON and in front of the signature line. A board
+checks the signature and then decompresses the stream straight onto its
+flash, so it needs room for the compressed file only. The stream uses a 512
+byte window (`WINDOW_BITS` in `dev/build_update.py`), which is what the
+board holds in RAM; the stream itself says which window it needs, so that
+can change without a new updater on the boards. It always holds the whole
+build, because installing it removes every file it does not list.
 
-To try it, give a board the bridge file's address as its update link.
-`dev/tests/test_update_install.py` runs the updater of every release since
-1.0.0 through a bridge file.
+The updater tells the two formats apart by the file's first line, so a board
+takes either from the same update link. Which one a board is offered is up to
+the site: `latest.json` names the usual `update.json`, and once its signed
+record also carries `"bin": {"url": ..., "sha256": ...}` a board with this
+updater downloads that in place of it. Boards on older releases do not know
+the field and keep to `update.json`, which is why that file is still
+published in full. To try the compressed update before then, give a board the
+`.bin` address as a developer build.
+
+`dev/tests/test_update_install.py` installs both formats on a stand-in for
+the board's flash, and runs the updater of every release since 1.0.0 (kept in
+`dev/tests/data/updaters`) on the usual update file.
 
 ## Flash and RAM report
 

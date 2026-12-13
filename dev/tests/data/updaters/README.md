@@ -1,9 +1,9 @@
 # Updaters as released
 
 Every distinct `update.py` Vector has shipped since 1.0.0, copied unchanged
-from the tags. `dev/tests/test_update_install.py` runs each one through a
-bridge file, to show that a board on any of these releases can get to the
-compressed update format. Do not edit them.
+from the tags. `dev/tests/test_update_install.py` runs each one on the usual
+update file as it is built today, to show that a board on any of these
+releases can still update. Do not edit them.
 
 | File | Releases that carry it |
 | --- | --- |

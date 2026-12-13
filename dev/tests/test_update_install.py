@@ -1,21 +1,20 @@
-"""Updates install on a board: both formats on this updater, and the compressed one from every older release.
+"""Updates install on a board: both formats on this updater, and the usual one on every older release.
 
 src/common/update.py runs here under CPython against a directory standing in
 for the board's flash. Covered:
 
   * this updater installs the usual update file (base64 lines) and the
-    compressed one, directly and by following a bridge file, and
+    compressed one, and takes the compressed one when the site offers it, and
   * the updater of every release since 1.0.0 (dev/tests/data/updaters, kept
-    as released) is handed the bridge file, which is in the only format it
-    reads, and ends up with the files of the compressed update.
+    as released) still installs the usual update file as it is built now.
 """
 
 from __future__ import annotations
 
 import builtins
-import hashlib
 import importlib.machinery
 import importlib.util
+import json
 import os
 import sys
 import types
@@ -25,11 +24,11 @@ from unittest import mock
 
 import pytest
 
-from dev.build_update import build_bridge_file, build_stream_file, build_update_file
+from dev.build_update import build_stream_file, build_update_file
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 URL = "http://updates.test/sys11/update.bin"
-BRIDGE_URL = "http://updates.test/sys11/update.bridge.json"
+USUAL_URL = "http://updates.test/sys11/update.json"
 UPDATERS = sorted((REPO_ROOT / "dev" / "tests" / "data" / "updaters").glob("*.py"))
 
 
@@ -143,32 +142,23 @@ def put_old_firmware(board):
         (board.flash / path).write_bytes(content)
 
 
-def serve_smaller_update(board, build_dir):
-    """Build the compressed update and its bridge file and put both on the fake update site."""
-    stream, bridge = board.tmp / "update.bin", board.tmp / "update.bridge.json"
-    sha256 = build_stream_file(str(build_dir), str(stream), "9.9.9", None, "sys11")
-    build_bridge_file(str(build_dir), str(bridge), "9.9.9", None, "sys11", URL, sha256)
-    board.served[URL] = stream.read_bytes()
-    board.served[BRIDGE_URL] = bridge.read_bytes()
-    return sha256
+def serve_updates(board, build_dir):
+    """Build the update in both formats and put them on the fake update site."""
+    for build, url in ((build_update_file, USUAL_URL), (build_stream_file, URL)):
+        output = board.tmp / url.rsplit("/", 1)[1]
+        build(str(build_dir), str(output), "9.9.9", None, "sys11")
+        board.served[url] = output.read_bytes()
 
 
 def imports_from_flash(board, monkeypatch):
-    """Let `import` find what an update wrote to the fake flash, as it would on a board.
-
-    The updater a bridge file carries is source here, where on a board it is
-    compiled, so it is loaded from that path.
-    """
+    """Let `import` find what an update wrote to the fake flash, as it would on a board."""
 
     def import_from_flash(name, *args, real=builtins.__import__, **kwargs):
-        if name == "update_v2":
-            return sys.modules.setdefault(name, load(board.flash / "update_v2.mpy", name))
         if (board.flash / f"{name}.py").exists() and name != "main":
             return load(board.flash / f"{name}.py", name)
         return real(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", import_from_flash)
-    monkeypatch.delitem(sys.modules, "update_v2", raising=False)
 
 
 def this_updater():
@@ -187,12 +177,10 @@ def apply(board, monkeypatch, url):
 def test_board_still_installs_the_usual_update_file(board, monkeypatch):
     build_dir = make_build(board.tmp, "build", NEW)
     put_old_firmware(board)
-    usual = board.tmp / "update.json"
-    build_update_file(str(build_dir), str(usual), "9.9.9", None, "sys11")
-    board.served["http://updates.test/update.json"] = usual.read_bytes()
+    serve_updates(board, build_dir)
     imports_from_flash(board, monkeypatch)
 
-    apply(board, monkeypatch, "http://updates.test/update.json")
+    apply(board, monkeypatch, USUAL_URL)
 
     assert files_on(board.flash) == NEW
 
@@ -214,7 +202,7 @@ def test_usual_update_file_is_not_deleted_while_it_is_being_read(board, monkeypa
 def test_board_installs_the_compressed_update(board, monkeypatch):
     build_dir = make_build(board.tmp, "build", NEW)
     put_old_firmware(board)
-    serve_smaller_update(board, build_dir)
+    serve_updates(board, build_dir)
 
     progress = apply(board, monkeypatch, URL)
 
@@ -222,15 +210,19 @@ def test_board_installs_the_compressed_update(board, monkeypatch):
     assert [line for line in progress if line.startswith("Writing /")] == [f"Writing /{name}" for name in sorted(NEW)]
 
 
-def test_board_follows_a_bridge_file_to_the_compressed_update(board, monkeypatch):
-    build_dir = make_build(board.tmp, "build", NEW)
-    put_old_firmware(board)
-    serve_smaller_update(board, build_dir)
+def test_board_takes_the_compressed_update_once_the_site_offers_it(board, monkeypatch):
+    """latest.json's signed record names the usual file; with "bin" in it the board is sent to the compressed one."""
+    update = this_updater()
+    monkeypatch.setitem(sys.modules, "rsa", types.ModuleType("rsa"))
+    monkeypatch.setitem(sys.modules, "rsa.pkcs1", types.SimpleNamespace(verify=lambda *args: "SHA-256"))
+    monkeypatch.setattr(update, "_public_key", lambda: None)
+    record = {"product": "sys11", "version": "9.9.9", "url": USUAL_URL, "sha256": "aa"}
 
-    apply(board, monkeypatch, BRIDGE_URL)
+    def release(record):
+        return update.verify_release({"signed": {"payload": json.dumps(record), "signature": "AAAA"}})
 
-    # nothing the bridge file carries for old boards is left behind
-    assert files_on(board.flash) == NEW
+    assert release(record) == {"version": "9.9.9", "url": USUAL_URL, "sha256": "aa"}
+    assert release({**record, "bin": {"url": URL, "sha256": "bb"}}) == {"version": "9.9.9", "url": URL, "sha256": "bb"}
 
 
 def test_compressed_update_for_another_board_is_refused(board):
@@ -252,12 +244,11 @@ def test_compressed_update_needs_only_a_512_byte_window(board):
 
 
 @pytest.mark.parametrize("updater", UPDATERS, ids=lambda path: path.stem)
-def test_every_released_updater_reaches_the_compressed_update_through_the_bridge(board, monkeypatch, updater):
-    """A board on any release since 1.0.0 is given the bridge file and ends up on the new files."""
-    new_updater = (REPO_ROOT / "src" / "common" / "update.py").read_bytes()
-    build_dir = make_build(board.tmp, "build", {**NEW, "update.mpy": new_updater})
+def test_every_released_updater_still_installs_the_usual_update_file(board, monkeypatch, updater):
+    """A board on any release since 1.0.0 is given the usual update file and ends up on the new files."""
+    build_dir = make_build(board.tmp, "build", NEW)
     put_old_firmware(board)
-    serve_smaller_update(board, build_dir)
+    serve_updates(board, build_dir)
     imports_from_flash(board, monkeypatch)
     # hardware the early updaters look for before they accept an update
     monkeypatch.setitem(sys.modules, "SPI_Store", types.SimpleNamespace(sflash_driver_init=lambda: None, sflash_is_on_board=True))
@@ -265,26 +256,11 @@ def test_every_released_updater_reaches_the_compressed_update_through_the_bridge
     old = load(updater, "old_update")
 
     # the steps of that release's apply_update, short of checking the signature and restarting
-    for _ in old.download_update(BRIDGE_URL):
+    for _ in old.download_update(USUAL_URL):
         pass
     if hasattr(old, "validate_compatibility"):
         old.validate_compatibility()
-    progress = [step["log"] for step in old.write_files()]
+    for _ in old.write_files():
+        pass
 
-    assert files_on(board.flash) == {**NEW, "update.mpy": new_updater}
-    # The old loop names the file it is on and ignores the line's own log text.
-    assert "Writing /install_update.py" in progress
-
-
-def test_bridge_refuses_an_update_that_is_not_the_one_it_names(board):
-    build_dir = make_build(board.tmp, "build", NEW)
-    serve_smaller_update(board, build_dir)
-    (board.flash / "update.json").write_bytes(board.served[BRIDGE_URL])
-    other = make_build(board.tmp, "other", {"main.py": b"something else\n"})
-    build_stream_file(str(other), str(board.tmp / "other.bin"), "9.9.9", None, "sys11")
-    board.served[URL] = (board.tmp / "other.bin").read_bytes()
-    update = this_updater()
-
-    with pytest.raises(Exception, match="does not match the expected checksum"):
-        update.bridge()
-    assert "update.bin" not in files_on(board.flash)
+    assert files_on(board.flash) == NEW
