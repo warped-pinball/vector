@@ -183,7 +183,8 @@ function claimBar(stops) {
 
 // `games` is newest first; each game lists [initials, score] by player.
 async function claimDialog(games) {
-  let picked = null; // { game, player, score }
+  let picked = null; // { score, player_index }
+  let submit = null; // the Claim button, once the dialog is up
   const players = await get("/api/players").catch(() => ({}));
   const rows = [];
   const blocks = games.map((game, g) =>
@@ -241,7 +242,6 @@ async function claimDialog(games) {
     );
     known.textContent = match ? match.name : "";
   };
-  let submit = null;
   const done = openDialog({
     title: "Claim a score",
     body: [
