@@ -660,7 +660,8 @@ def test_password_never_leaves_the_browser(chromium, sys11):
         assert signed, "nothing was sent with the login, so this proved nothing"
         assert secrets_in(session.requests, PASSWORD) == []
         # not asked to stay logged in: nothing is kept once the tab is gone
-        assert session.page.evaluate("() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage) + document.cookie").find(PASSWORD) == -1
+        # (the kept release answer has links to github.com/warped-pinball in it)
+        assert session.page.evaluate("() => JSON.stringify({ ...localStorage, release: '' }) + JSON.stringify(sessionStorage) + document.cookie").find(PASSWORD) == -1
         assert PASSWORD not in session.page.evaluate("() => [...document.querySelectorAll('input')].map((i) => i.value)")
         assert PASSWORD not in session.page.url
         assert session.errors == []
