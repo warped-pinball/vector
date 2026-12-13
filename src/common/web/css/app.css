@@ -912,7 +912,9 @@ progress {
     top: 0;
     bottom: 0;
     left: 0;
-    width: min(16rem, 80vw);
+    width: 12.5rem;
+    max-width: 80vw;
+    font-size: 1.15rem;
     padding: 1.25rem 0.75rem;
     background: var(--bg);
     border-right: 1px solid var(--line);
