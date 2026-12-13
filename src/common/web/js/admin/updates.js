@@ -13,12 +13,20 @@ const version = () =>
     (v) => ((board.bootId = v.boot_id), (board.version = v.version)),
   );
 
+// true when version a is newer than b ("2.1.0" against "2.0.4")
+const newer = (a, b) => {
+  const [x, y] = [a, b].map((v) => String(v).split(".").map(Number));
+  for (let i = 0; i < 3; i++)
+    if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+};
+
 export default {
   id: "updates",
   title: "Updates",
   blurb: "Get the latest Vector software",
   // a dot on the category while an update is waiting
-  badge: async () => (await check()).version !== (await version()),
+  badge: async () => newer((await check()).version, await version()),
   render(pane) {
     const button = h("button", { disabled: true }, "Checking for updates…");
     const line = h("small");
@@ -73,16 +81,22 @@ async function show(button, line, notes) {
     line.textContent = `This board runs Vector ${current}, the latest.`;
     return;
   }
+  // a board on a developer build can be ahead of the latest release
+  const ahead = !newer(latest.version, current);
   button.disabled = false;
-  button.className = "magic";
-  button.textContent = `Update to ${latest.version}`;
-  line.textContent = `This board runs Vector ${current}. Updating takes about two minutes.`;
+  button.className = ahead ? "" : "magic";
+  button.textContent = ahead
+    ? `Go back to ${latest.version}`
+    : `Update to ${latest.version}`;
+  line.textContent = ahead
+    ? `This board runs Vector ${current}, which is newer than the latest release.`
+    : `This board runs Vector ${current}. Updating takes about two minutes.`;
   button.onclick = async () => {
     if (
       await confirmAction(
-        `Update to ${latest.version}?`,
+        `${ahead ? "Go back" : "Update"} to ${latest.version}?`,
         "Leave the machine on until it has finished.",
-        "Update",
+        ahead ? "Go back" : "Update",
       )
     )
       applyUpdate(latest.url, false, latest.sha256);
