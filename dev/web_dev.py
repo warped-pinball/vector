@@ -136,6 +136,19 @@ class Board:
     def handle(self, path, data):
         """Returns (status, body). A dict or list body is sent as JSON."""
         s = self.settings
+        if path == "/api/boot":
+            boot = {"in_ap_mode": self.ap_mode, "version": "2.1.0", "boot_id": self.boot_id}
+            if not self.ap_mode:
+                boot.update(name=self.name, faults=self.handle("/api/fault", {})[1], peers=self.handle("/api/network/peers", {})[1])
+            return 200, boot
+        if path == "/api/settings":
+            return 200, {
+                "claim_methods": {"on-machine": s["on-machine"], "web-ui": s["web-ui"]},
+                "tournament_mode": s["tournament_mode"],
+                "show_ip": s["show_ip"],
+                "network_name": {"name": s["network_name"], "default": "WP-AFM", "current": "WP-AFM"},
+                "midnight_madness": {"available": not self.em, "enabled": s["enabled"], "always": s["always"]},
+            }
         if path == "/api/in_ap_mode":
             return 200, {"in_ap_mode": self.ap_mode}
         if path == "/api/auth/challenge":

@@ -1,4 +1,5 @@
 import { adminCall, get } from "../api.js";
+import { settings } from "../board.js";
 import { features } from "../system.js";
 import { filled, h, setting, toggle } from "../ui.js";
 
@@ -13,6 +14,7 @@ export default {
 };
 
 async function load(body) {
+  const asked = settings(); // together with the WiFi status
   const wifi = await get("/api/wifi/status");
   const strength =
     wifi.rssi >= -60 ? 4 : wifi.rssi >= -70 ? 3 : wifi.rssi >= -80 ? 2 : 1;
@@ -45,7 +47,7 @@ async function load(body) {
     ),
   );
 
-  const name = await get("/api/settings/get_network_name");
+  const { network_name: name, show_ip: showIp } = await asked;
   const input = h("input", {
     type: "text",
     maxLength: 18,
@@ -86,12 +88,11 @@ async function load(body) {
   );
 
   if (!features.showIp) return;
-  const show = await get("/api/settings/get_show_ip");
   body.append(
     setting(
       "Show address on the machine",
       "The display shows this board's address now and then",
-      toggle("Show address on the machine", show.show_ip, (on) =>
+      toggle("Show address on the machine", showIp, (on) =>
         adminCall("/api/settings/set_show_ip", { show_ip: on ? 1 : 0 }),
       ),
       "While the game is idle its display shows the board's address about every 30 seconds, so you can type it into a browser. If the address changes and this is off, setup (AP mode) shows the last one.",

@@ -204,8 +204,8 @@ function show() {
 //
 // Other boards on the network
 //
-async function loadPeers() {
-  board.peers = await get("/api/network/peers");
+function showPeers(peers) {
+  board.peers = peers && typeof peers === "object" ? peers : {};
   const others = Object.entries(board.peers).filter(([, peer]) => !peer.self);
   const self = Object.values(board.peers).find((peer) => peer.self);
   if (self && self.name) board.name = self.name;
@@ -242,19 +242,20 @@ async function loadPeers() {
 }
 
 // Faults the board found in its own installation. A fault can carry a link.
-async function checkFaults() {
-  const faults = await get("/api/fault");
-  if (!faults.length) return;
+function showFaults(faults) {
+  if (!Array.isArray(faults) || !faults.length) return;
   const list = h("ul", { class: "faults" });
   for (const fault of faults) {
     const item = h("li");
-    fault.split(/(https?:\/\/[^\s)]+)/).forEach((part, i) => {
-      item.append(
-        i % 2
-          ? h("a", { href: part, target: "_blank", rel: "noopener" }, part)
-          : part,
-      );
-    });
+    String(fault)
+      .split(/(https?:\/\/[^\s)]+)/)
+      .forEach((part, i) => {
+        item.append(
+          i % 2
+            ? h("a", { href: part, target: "_blank", rel: "noopener" }, part)
+            : part,
+        );
+      });
     list.append(item);
   }
   openDialog({
@@ -284,11 +285,16 @@ async function start() {
   const old = new URLSearchParams(location.search).get("page");
   if (old) history.replaceState(null, "", `/#/${old}`);
 
-  try {
-    board.apMode = (await get("/api/in_ap_mode")).in_ap_mode;
-  } catch (error) {
-    console.warn(error);
-  }
+  // one request brings what every page needs to start
+  const boot = await get("/api/boot").catch(console.warn);
+  const know = ({ version, boot_id: bootId, name, peers }) => {
+    board.version = version;
+    board.bootId = bootId;
+    board.name = board.name || name;
+    showPeers(peers);
+    document.dispatchEvent(new Event("board"));
+  };
+  board.apMode = !!(boot && boot.in_ap_mode);
   if (board.apMode) {
     nav.classList.add("hide");
     footer.classList.add("hide"); // setup has no internet to follow its links
@@ -296,24 +302,12 @@ async function start() {
     show();
     return;
   }
+  if (boot) know(boot);
   window.addEventListener("hashchange", show);
   show();
-  get("/api/version")
-    .then((v) => {
-      board.version = v.version;
-      board.bootId = v.boot_id;
-      document.dispatchEvent(new Event("board"));
-    })
-    .catch(console.warn);
-  const peers = () => loadPeers().catch(console.warn);
-  peers().then(async () => {
-    if (!board.name) {
-      board.name = await (await fetch("/api/game/name")).text();
-      gameName.textContent = board.name;
-    }
-  });
-  setInterval(peers, 60000);
-  checkFaults().catch(console.warn);
+  if (boot) showFaults(boot.faults);
+  // other games come and go
+  setInterval(() => get("/api/boot").then(know, console.warn), 60000);
 }
 
 start();
