@@ -656,7 +656,6 @@ progress {
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
   color: var(--muted);
-  transform-origin: left center;
 }
 .live .up b {
   color: var(--accent);
@@ -664,13 +663,23 @@ progress {
 .live .up small {
   color: var(--text);
 }
+/* a rising score bursts out from its own middle and springs back */
 .live b.jump {
-  animation: jump 0.9s ease-out;
+  position: relative;
+  z-index: 1;
+  animation: jump 0.8s cubic-bezier(0.2, 0.9, 0.3, 1);
 }
 @keyframes jump {
-  30% {
+  18% {
     transform: scale(var(--jump, 1.1));
     color: var(--text);
+    text-shadow: 0 0 0.6em var(--accent);
+  }
+  45% {
+    transform: scale(0.96);
+  }
+  70% {
+    transform: scale(1.03);
   }
 }
 .spark {

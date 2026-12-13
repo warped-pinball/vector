@@ -18,6 +18,8 @@ const TABS = [
   ["personal", "Personal bests"],
 ];
 const POST_GAME_HOLD_MS = 15000;
+const COUNT_MS = 800; // how long a score takes to count up
+const still = matchMedia("(prefers-reduced-motion: reduce)");
 
 export function mount(root, arg) {
   const stops = [];
@@ -39,6 +41,7 @@ function liveGame(stops) {
     box: h("div", { class: "hide" }),
     score: h("b"),
     value: 0,
+    shown: 0, // the number on the page while it counts up to value
     changes: [],
   }));
   players.forEach((p, i) =>
@@ -80,7 +83,27 @@ function liveGame(stops) {
       }
     }
     p.value = score;
-    p.score.textContent = formatScore(score);
+    countTo(p);
+  }
+
+  // Roll the number on the page up to the player's score instead of
+  // swapping it, in steps of ten because that is how machines score.
+  function countTo(p) {
+    cancelAnimationFrame(p.frame);
+    const from = p.shown;
+    const rise = p.value - from;
+    const step = p.value % 10 || from % 10 ? 1 : 10;
+    const start = performance.now();
+    const tick = (now) => {
+      const t = rise > 0 && !still.matches ? (now - start) / COUNT_MS : 1;
+      if (t < 1) {
+        const eased = 1 - (1 - t) ** 3;
+        p.shown = from + Math.floor((rise * eased) / step) * step;
+        p.frame = requestAnimationFrame(tick);
+      } else p.shown = p.value;
+      p.score.textContent = formatScore(p.shown);
+    };
+    tick(start);
   }
 
   stops.push(
@@ -94,7 +117,7 @@ function liveGame(stops) {
           report.Scores.every((s) => !s) &&
           last.Scores.some((s) => s)
         )
-          players.forEach((p) => ((p.value = 0), (p.changes = [])));
+          players.forEach((p) => ((p.value = p.shown = 0), (p.changes = [])));
         last = report;
         lastAt = now;
       }
@@ -102,9 +125,12 @@ function liveGame(stops) {
       const held =
         !report.GameActive && last && now - lastAt < POST_GAME_HOLD_MS;
       const shown = report.GameActive ? report : held ? last : null;
+      // a game already under way when the page opens shows its scores as
+      // they are, with no count up from zero
+      const fresh = section.classList.contains("hide");
       section.classList.toggle("hide", !shown);
       if (!shown) {
-        players.forEach((p) => ((p.value = 0), (p.changes = [])));
+        players.forEach((p) => ((p.value = p.shown = 0), (p.changes = [])));
         return;
       }
       status.textContent = held
@@ -119,9 +145,11 @@ function liveGame(stops) {
       players.forEach((p, i) => {
         p.box.classList.toggle("hide", i >= count);
         p.box.classList.toggle("up", !held && shown.PlayerUp === i + 1);
+        if (fresh) p.value = p.shown = shown.Scores[i] || 0;
         showScore(p, shown.Scores[i] || 0);
       });
     }, 1500),
+    () => players.forEach((p) => cancelAnimationFrame(p.frame)),
   );
   return section;
 }
