@@ -557,6 +557,38 @@ def test_check_again_button_after_every_try_failed(tab):
     assert len(asked) == 4 and tab.errors == []
 
 
+BIN = {"url": "http://x/u.bin", "sha256": "1" * 64}
+
+
+@pytest.mark.parametrize(
+    "board_says, expected",
+    [
+        (BIN, BIN["url"]),  # a board that reads the smaller file points at it
+        ({}, RELEASE["url"]),  # a board that does not keeps to the usual file
+        ({"url": "http://evil/u.bin", "sha256": "2" * 64}, RELEASE["url"]),  # not in the signed record
+        ({"url": BIN["url"], "sha256": "2" * 64}, RELEASE["url"]),  # signed link, another checksum
+    ],
+)
+def test_update_installs_only_a_file_named_in_the_signed_record(tab, board_says, expected):
+    answer = dict(web_dev.signed_release(dict(RELEASE, bin=BIN)), **board_says)
+    answer.pop("bin")
+    sent = []
+
+    def applied(route):
+        sent.append(json.loads(route.request.post_data))
+        route.fulfill(status=200, body='{"log": "done", "percent": 100}')
+
+    tab.page.route("**/api/update/check", lambda route: route.fulfill(status=200, body=json.dumps(answer)))
+    tab.page.route("**/api/update/apply", applied)
+    tab.open("#/admin/updates", 1500)
+    tab.page.locator(".update button").click()
+    tab.page.locator("dialog[open] button", has_text="Update").last.click()
+    tab.page.wait_for_timeout(1500)
+    assert sent and sent[0]["url"] == expected, sent
+    assert sent[0]["sha256"] == (BIN["sha256"] if expected == BIN["url"] else RELEASE["sha256"])
+    assert sent[0]["skip_signature_check"] is False
+
+
 def test_only_the_signed_release_information_is_used(tab):
     tab.page.route("**/api/update/check", lambda route: route.fulfill(status=200, body=json.dumps(other_fields(web_dev.signed_release(RELEASE)))))
     tab.open("#/admin/updates", 1500)

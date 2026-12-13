@@ -18,7 +18,15 @@ const signedRelease = (answer) => {
   const { payload, signature } = (answer && answer.signed) || {};
   if (!payload || !signedByWarpedPinball(payload, signature))
     throw new Error("The release information is not signed by Warped Pinball");
-  return JSON.parse(payload);
+  const release = JSON.parse(payload);
+  // A record can name a second, smaller update file ("bin") for boards that
+  // can read it. The board says which one it takes; the page goes along only
+  // when that link and checksum are in the signed record.
+  const file =
+    [release.bin || {}, release].find(
+      (signed) => signed.url === answer.url && signed.sha256 === answer.sha256,
+    ) || release;
+  return { ...release, url: file.url, sha256: file.sha256 };
 };
 
 // The board fetches the release record in the background and answers from
@@ -30,10 +38,10 @@ const FRESH_MS = 10 * 60 * 1000;
 const KEEP_MS = 24 * 60 * 60 * 1000;
 const kept = () => {
   try {
-    const { at, signed } = JSON.parse(recall("release"));
+    const { at, ...answer } = JSON.parse(recall("release"));
     const age = Date.now() - at;
     if (age >= 0 && age < KEEP_MS)
-      return { fresh: age < FRESH_MS, release: signedRelease({ signed }) };
+      return { fresh: age < FRESH_MS, release: signedRelease(answer) };
   } catch (error) {
     // nothing kept, or not as it was signed
   }
@@ -49,7 +57,12 @@ async function ask(tries) {
       const release = signedRelease(answer);
       remember(
         "release",
-        JSON.stringify({ at: Date.now(), signed: answer.signed }),
+        JSON.stringify({
+          at: Date.now(),
+          signed: answer.signed,
+          url: answer.url,
+          sha256: answer.sha256,
+        }),
       );
       return release;
     } catch (error) {

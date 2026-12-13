@@ -112,10 +112,8 @@ def verify_release(latest):
     same Warped Pinball key as the update files; nothing outside it is trusted.
     """
     from binascii import a2b_base64
-    from json import loads as json_loads
 
     from rsa.pkcs1 import verify
-    from systemConfig import vectorSystem
 
     signed = latest.get("signed") or {}
     payload = signed.get("payload")
@@ -128,6 +126,15 @@ def verify_release(latest):
         raise Exception(f"Release signature invalid: {e}")
     if result != "SHA-256":
         raise Exception(f"Release signature invalid: {result}")
+
+    return _release_record(payload)
+
+
+def _release_record(payload):
+    """The release record in a signed payload whose signature has been checked"""
+    from json import loads as json_loads
+
+    from systemConfig import vectorSystem
 
     release = json_loads(payload)
     if release.pop("product", None) != vectorSystem:
@@ -171,7 +178,6 @@ def refresh_release():
 
 def latest_release():
     """The release record last fetched, with the signed copy the admin page checks for itself"""
-    from json import loads as json_loads
     from time import time
 
     if _release is None:
@@ -179,8 +185,7 @@ def latest_release():
         if time() - _release_tried < 10:
             raise Exception("The update server could not be reached a moment ago")
         refresh_release()
-    release = json_loads(_release["payload"])
-    release.pop("product", None)
+    release = _release_record(_release["payload"])
     release["signed"] = _release
     return release
 
