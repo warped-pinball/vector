@@ -275,3 +275,20 @@ export function poll(tick, ms) {
     clearTimeout(timer);
   };
 }
+
+// A small thing kept in this browser, such as the initials last claimed
+// with. Private browsing can refuse storage; then it is simply forgotten.
+export function recall(key) {
+  try {
+    return localStorage.getItem(key) || "";
+  } catch (error) {
+    return "";
+  }
+}
+export function remember(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch (error) {
+    // nothing to do
+  }
+}

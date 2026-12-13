@@ -3,7 +3,7 @@
 // drawn as a graph of each player's score over their own playing time.
 
 import { get } from "../api.js";
-import { formatScore, h, poll, toggle } from "../ui.js";
+import { formatScore, h, icon, poll, recall, remember } from "../ui.js";
 
 const POST_GAME_HOLD_MS = 15000;
 const CHECK_MS = 1500; // how often the board is asked for scores
@@ -36,9 +36,9 @@ export function liveGame(stops) {
   const section = h(
     "section",
     { class: "livegame hide", "aria-live": "off" },
-    status,
+    h("div", { class: "livehead" }, status, graph.button),
     grid,
-    graph.el,
+    graph.chart,
   );
 
   let recent = []; // the latest rises of this game, every player's
@@ -394,29 +394,24 @@ function strike(p) {
 //
 function scoreGraph(players) {
   const chart = svg("scoregraph hide");
-  const remembered = () => {
-    try {
-      return localStorage.getItem("graph") === "1";
-    } catch (error) {
-      return false;
-    }
-  };
-  const choice = toggle("Score graph", remembered(), (on) => {
-    chart.classList.toggle("hide", !on);
-    try {
-      localStorage.setItem("graph", on ? "1" : "");
-    } catch (error) {
-      // private browsing: the choice just lasts for this visit
-    }
-    draw();
-  });
-  chart.classList.toggle("hide", !choice.checked);
-  const el = h(
-    "div",
-    { class: "graphbox" },
-    h("label", null, choice, "Score graph"),
-    chart,
+  // a quiet little button beside the status line, there to be found
+  const button = h(
+    "button",
+    {
+      class: "graph-btn",
+      type: "button",
+      title: "Score graph",
+      "aria-label": "Score graph",
+      onclick: () => show(chart.classList.contains("hide")),
+    },
+    icon("M3 3h2v16h16v2H3zm4 11 4-5 3 3 5-7 1.6 1.2-6.4 9-3-3-2.6 3.3z"),
   );
+  function show(on) {
+    chart.classList.toggle("hide", !on);
+    button.setAttribute("aria-pressed", on);
+    remember("graph", on ? "1" : "");
+    draw();
+  }
 
   // One check of one player: `len` counts the checks they were playing.
   function note(p, ball, up, rose, before) {
@@ -503,5 +498,6 @@ function scoreGraph(players) {
     chart.style.height = `${height}px`;
     chart.innerHTML = out + marks;
   }
-  return { el, note, draw };
+  show(recall("graph") === "1");
+  return { chart, button, note, draw };
 }

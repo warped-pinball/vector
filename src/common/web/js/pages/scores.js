@@ -8,6 +8,8 @@ import {
   h,
   openDialog,
   poll,
+  recall,
+  remember,
   segmented,
   toast,
 } from "../ui.js";
@@ -120,6 +122,9 @@ async function claimDialog(games) {
     );
     known.textContent = match ? match.name : "";
   };
+  // the initials claimed with last time, in this browser, are filled in
+  input.value = recall("initials");
+  input.oninput();
   const done = openDialog({
     title: "Claim a score",
     body: [
@@ -154,6 +159,7 @@ async function claimDialog(games) {
             toast("That score could not be claimed.", true);
             return false;
           }
+          remember("initials", input.value);
         },
       },
     ],

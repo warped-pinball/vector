@@ -852,15 +852,35 @@ progress {
   filter: drop-shadow(0 0 3px currentColor);
 }
 /* the graph of the game so far, off until someone asks for it */
-.graphbox {
-  margin-top: 1.5rem;
-}
-.graphbox label {
-  display: inline-flex;
+.livehead {
+  display: flex;
   align-items: center;
-  gap: 0.6rem;
+  justify-content: space-between;
+}
+.graph-btn {
+  all: unset;
+  display: flex;
+  padding: 0.25rem;
+  border-radius: 6px;
   color: var(--muted);
+  opacity: 0.45;
   cursor: pointer;
+}
+.graph-btn:hover,
+.graph-btn:focus-visible,
+.graph-btn[aria-pressed="true"] {
+  opacity: 1;
+}
+.graph-btn:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.graph-btn[aria-pressed="true"] {
+  color: var(--accent);
+}
+.graph-btn svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  fill: currentColor;
 }
 .scoregraph {
   display: block;
