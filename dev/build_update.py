@@ -15,6 +15,11 @@ BUILD_DIR = "build"
 SOURCE_DIR = "src"
 OUTPUT_FILE = "update.json"
 
+# The compressed update is packed with a window of 2**WINDOW_BITS bytes, which
+# is what a board has to hold in RAM to unpack it. The stream records it, so
+# changing it here needs no new updater on the boards.
+WINDOW_BITS = 9
+
 
 def all_combos(pico_list, micropython_list):
     return [{"pico": pico, "micropython": mp} for pico in pico_list for mp in micropython_list]
@@ -173,6 +178,8 @@ def build_remove_extra_files_code(build_dir: str) -> bytes:
             file_path = Path(root) / file_name
             relative_path = os.path.relpath(file_path, build_dir)
             known_files.append("/" + relative_path.replace("\\", "/"))
+    # the board is still reading the update while this runs
+    known_files.append("/update.json")
 
     removal_code = "\n".join(
         [
@@ -307,6 +314,58 @@ def build_update_file(
         f.write(final_output)
 
 
+def signed(body: bytes, private_key_path: Optional[str]) -> bytes:
+    """`body` with the line the board checks it against: its sha256 and that hash's signature."""
+    sha256_hex, signature_b64 = sign_data(body, private_key_path)
+    return body + b"\n" + json.dumps({"sha256": sha256_hex, "signature": signature_b64}, separators=(",", ":")).encode() + b"\n"
+
+
+def build_stream_file(
+    build_dir: str,
+    output_file: str,
+    version: str,
+    private_key_path: Optional[str],
+    target_hardware: str = "sys11",
+) -> str:
+    """Write the update for one target and return its sha256.
+
+    A header line of JSON, then every file of the build as raw bytes in one
+    zlib stream (src/common/update.py write_stream reads it and documents the
+    layout), then the signature line.
+    """
+    import zlib
+
+    build_dir_path = Path(build_dir)
+
+    # confirm that the build_dir exists and is a directory that does not contain hardware-specific subdirectories
+    subdirs = {p.name for p in build_dir_path.iterdir() if p.is_dir()}
+    if any(name in compatible_configurations for name in subdirs):
+        raise ValueError("build_dir must point to a hardware-specific subdirectory like 'build/sys11'")
+    if target_hardware not in compatible_configurations:
+        raise ValueError(f"Unsupported target hardware: {target_hardware}")
+
+    header = {
+        "update_file_format": "2.0",
+        "version": version,
+        "system": target_hardware,
+        "compatible": [[c["pico"], c["micropython"]] for c in compatible_configurations[target_hardware]],
+        "window_bits": WINDOW_BITS,
+    }
+
+    files = sorted(p for p in build_dir_path.rglob("*") if p.is_file())
+    names = ["/" + p.relative_to(build_dir_path).as_posix() for p in files]
+    packer = zlib.compressobj(9, zlib.DEFLATED, WINDOW_BITS)
+    packed = packer.compress("".join(name + "\n" for name in names).encode() + b"\n")
+    for path in files:
+        content = path.read_bytes()
+        packed += packer.compress(f"{len(content)}\n".encode() + content)
+    packed += packer.flush()
+
+    update = signed(json.dumps(header, separators=(",", ":")).encode() + b"\n" + packed, private_key_path)
+    Path(output_file).write_bytes(update)
+    return json.loads(update.rstrip().rsplit(b"\n", 1)[1])["sha256"]
+
+
 def main():
     parser = argparse.ArgumentParser(description="Build single-line-per-file update file with minimal overhead.")
     parser.add_argument(
@@ -322,6 +381,7 @@ def main():
     )
     parser.add_argument("--private-key", help="Path to a PEM-encoded private key for signing.")
     parser.add_argument("--tiny", action="store_true", help="Build a tiny update containing only update.mpy.")
+    parser.add_argument("--stream-output", help="Also write the compressed update here.")
     args = parser.parse_args()
 
     build_dir = resolve_build_dir(args.build_dir, args.target_hardware)
@@ -333,6 +393,8 @@ def main():
         target_hardware=args.target_hardware,
         tiny=args.tiny,
     )
+    if args.stream_output:
+        build_stream_file(build_dir, args.stream_output, args.version, args.private_key, args.target_hardware)
 
 
 if __name__ == "__main__":

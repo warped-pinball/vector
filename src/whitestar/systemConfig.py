@@ -2,7 +2,7 @@ vectorSystem = "whitestar"
 updatesURL = "http://software.warpedpinball.com/vector/whitestar/latest.json"
 
 # Firmware version for the Whitestar build
-SystemVersion = "2.1.0"
+SystemVersion = "2.1.1"
 
 
 # System specific scheduled tasks
