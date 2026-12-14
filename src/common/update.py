@@ -132,9 +132,6 @@ def verify_release(latest):
     release = json_loads(payload)
     if release.pop("product", None) != vectorSystem:
         raise Exception("Release is for a different system")
-    # The site adds "bin" (url and sha256 of the compressed update) once boards should take that
-    # in place of the usual file. Older updaters do not know the field and keep to the usual file.
-    release.update(release.pop("bin", None) or {})
     return release
 
 

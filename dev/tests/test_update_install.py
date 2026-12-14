@@ -4,7 +4,7 @@ src/common/update.py runs here under CPython against a directory standing in
 for the board's flash. Covered:
 
   * this updater installs the usual update file (base64 lines) and the
-    compressed one, and takes the compressed one when the site offers it, and
+    compressed one, and
   * the updater of every release since 1.0.0 (dev/tests/data/updaters, kept
     as released) still installs the usual update file as it is built now.
 """
@@ -14,7 +14,6 @@ from __future__ import annotations
 import builtins
 import importlib.machinery
 import importlib.util
-import json
 import os
 import sys
 import types
@@ -208,21 +207,6 @@ def test_board_installs_the_compressed_update(board, monkeypatch):
 
     assert files_on(board.flash) == NEW
     assert [line for line in progress if line.startswith("Writing /")] == [f"Writing /{name}" for name in sorted(NEW)]
-
-
-def test_board_takes_the_compressed_update_once_the_site_offers_it(board, monkeypatch):
-    """latest.json's signed record names the usual file; with "bin" in it the board is sent to the compressed one."""
-    update = this_updater()
-    monkeypatch.setitem(sys.modules, "rsa", types.ModuleType("rsa"))
-    monkeypatch.setitem(sys.modules, "rsa.pkcs1", types.SimpleNamespace(verify=lambda *args: "SHA-256"))
-    monkeypatch.setattr(update, "_public_key", lambda: None)
-    record = {"product": "sys11", "version": "9.9.9", "url": USUAL_URL, "sha256": "aa"}
-
-    def release(record):
-        return update.verify_release({"signed": {"payload": json.dumps(record), "signature": "AAAA"}})
-
-    assert release(record) == {"version": "9.9.9", "url": USUAL_URL, "sha256": "aa"}
-    assert release({**record, "bin": {"url": URL, "sha256": "bb"}}) == {"version": "9.9.9", "url": URL, "sha256": "bb"}
 
 
 def test_compressed_update_for_another_board_is_refused(board):

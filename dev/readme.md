@@ -104,13 +104,13 @@ can change without a new updater on the boards. It always holds the whole
 build, because installing it removes every file it does not list.
 
 The updater tells the two formats apart by the file's first line, so a board
-takes either from the same update link. Which one a board is offered is up to
-the site: `latest.json` names the usual `update.json`, and once its signed
-record also carries `"bin": {"url": ..., "sha256": ...}` a board with this
-updater downloads that in place of it. Boards on older releases do not know
-the field and keep to `update.json`, which is why that file is still
-published in full. To try the compressed update before then, give a board the
-`.bin` address as a developer build.
+takes either from the same update link. The site's `latest.json` lists both:
+`url` and `sha256` for the usual `update.json`, and `bin` (with its own `url`
+and `sha256`) for the compressed one. The updater reads `url` and `sha256`,
+so boards download `update.json`. Moving boards to the compressed update
+means reading `bin` there (`verify_release` in `src/common/update.py`). To
+try it before then, give a board the `.bin` address from `latest.json` as a
+developer build.
 
 `dev/tests/test_update_install.py` installs both formats on a stand-in for
 the board's flash, and runs the updater of every release since 1.0.0 (kept in
