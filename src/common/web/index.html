@@ -12,6 +12,24 @@
         height: auto;
       }
 
+      /* show password toggle on password inputs */
+      .pw-eye {
+        flex: 0 0 auto;
+        padding-inline: 0.75rem;
+      }
+
+      .pw-eye svg {
+        width: 1.25rem;
+        height: 1.25rem;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+      }
+
+      .pw-eye[aria-pressed="false"] line {
+        display: none;
+      }
+
       .hide {
         display: none;
       }
@@ -103,6 +121,50 @@
         margin: 0;
       }
     </style>
+      <style>
+      /* WiFi network dropdown with its Rescan button beside it */
+      .ssid-row {
+        display: flex;
+        gap: 0.5rem;
+        align-items: flex-start;
+      }
+      .ssid-row > details {
+        flex: 1;
+        min-width: 0;
+      }
+      .ssid-row > button {
+        width: auto;
+        white-space: nowrap;
+      }
+      /* Save and restart summary: one line per setting, long names cut short */
+      .config-changes {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        gap: 0.25rem 0.75rem;
+        font-size: 0.9em;
+        text-align: left;
+        margin-bottom: var(--pico-spacing);
+      }
+      .config-changes > * {
+        white-space: nowrap;
+      }
+      .config-changes .wide {
+        grid-column: span 2;
+      }
+      .config-changes strong {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      /* the game is shown in full, wrapping inside its column if it must */
+      .config-changes #config-game-value {
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+      .config-changes em {
+        font-style: normal;
+        color: var(--pico-muted-color);
+      }
+    </style>
   </head>
   <body class="container-fluid">
     <header class="container">
@@ -166,26 +228,77 @@
             <h2>Configure Your Vector</h2>
           </header>
           <h3>WiFi Settings</h3>
-          <details id="ssid_select_placeholder" class="dropdown">
-            <summary>Scanning for WiFi networks</summary>
-          </details>
+          <div class="ssid-row">
+            <details id="ssid_select_placeholder" class="dropdown">
+              <summary>Scanning for WiFi networks</summary>
+            </details>
+            <button
+              type="button"
+              id="ssid_rescan"
+              class="secondary outline"
+              onclick="window.rescan_ssids()"
+            >
+              Rescan
+            </button>
+          </div>
           <input
-            type="password"
-            name="wifi_password"
-            placeholder="WiFi password"
-            aria-label="WiFi Password"
+            type="text"
+            name="hidden_ssid"
+            placeholder="Network name (SSID)"
+            aria-label="Hidden network name"
+            maxlength="32"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            hidden
           />
+          <fieldset role="group">
+            <input
+              type="password"
+              name="wifi_password"
+              placeholder="WiFi password"
+              aria-label="WiFi Password"
+            />
+            <button
+              type="button"
+              class="secondary outline pw-eye"
+              onclick="window.togglePassword(this)"
+              aria-label="Show password"
+              aria-pressed="false"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" />
+                <circle cx="12" cy="12" r="3" />
+                <line x1="3" y1="3" x2="21" y2="21" />
+              </svg>
+            </button>
+          </fieldset>
 
           <h3>Game Settings</h3>
           <details id="game_config_select_placeholder" class="dropdown">
             <summary>Building list of games</summary>
           </details>
-          <input
-            type="password"
-            name="vector_password"
-            placeholder="Admin Password"
-            aria-label="Pinball Admin Password"
-          />
+          <fieldset role="group">
+            <input
+              type="password"
+              name="vector_password"
+              placeholder="Admin password"
+              aria-label="Pinball Admin Password"
+            />
+            <button
+              type="button"
+              class="secondary outline pw-eye"
+              onclick="window.togglePassword(this)"
+              aria-label="Show password"
+              aria-pressed="false"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" />
+                <circle cx="12" cy="12" r="3" />
+                <line x1="3" y1="3" x2="21" y2="21" />
+              </svg>
+            </button>
+          </fieldset>
 
           <p>
             Please <mark>double check your game and ROM version</mark> If you
@@ -193,12 +306,9 @@
             may be able to add it for you.
           </p>
 
-          <a href="mailto:inventingfun@gmail.com">inventingfun@gmail.com</a>
-
-          <p>
-            Once you have saved, please power cycle your pinball machine and
-            connect to your selected WiFi network.
-          </p>
+          <a href="mailto:support@warpedpinball.com"
+            >support@warpedpinball.com</a
+          >
 
           <footer style="position: relative">
             <div style="text-align: center" id="config-reply"></div>
@@ -213,7 +323,10 @@
                   text-align: left;
                   max-width: 65%;
                 "
-                >Previous IP: <a id="previous-ip" href="#"></a><br />
+                >Previous IP: <a id="previous-ip" href="#"></a><br /><span
+                  id="wifi-error"
+                  style="color: var(--pico-del-color); font-weight: bold"
+                ></span>
               </small>
               <button
                 id="config-save-btn"
@@ -223,6 +336,42 @@
               </button>
             </div>
           </footer>
+        </article>
+      </dialog>
+      <dialog id="config_confirm_modal">
+        <article>
+          <h2>Save and Restart?</h2>
+          <p>
+            Your game will restart. Then connect this device to
+            <strong class="config-target-ssid"></strong> to use Vector.
+          </p>
+          <div class="config-changes">
+            <span>Network</span><strong id="config-ssid-value"></strong
+            ><em id="config-ssid-change"></em>
+            <span class="wide">WiFi password</span
+            ><em id="config-wifi-password-change"></em>
+            <span>Game</span><strong id="config-game-value"></strong
+            ><em id="config-game-change"></em>
+            <span class="wide">Admin password</span
+            ><em id="config-admin-password-change"></em>
+          </div>
+          <footer>
+            <button class="secondary" onclick="window.cancel_save()">
+              Cancel
+            </button>
+            <button id="config-confirm-btn" onclick="window.confirm_save()">
+              Save and restart
+            </button>
+          </footer>
+        </article>
+      </dialog>
+      <dialog id="config_saved_modal">
+        <article>
+          <h2>Saved</h2>
+          <p>
+            Your game is restarting. Connect this device to
+            <strong class="config-target-ssid"></strong> to use Vector.
+          </p>
         </article>
       </dialog>
       <dialog id="install_warning_modal">
@@ -256,17 +405,31 @@
       <dialog id="password_modal">
         <article>
           <h3>Enter Admin Password</h3>
-          <input
-            type="password"
-            id="admin_password_input"
-            placeholder="Admin Password"
-            aria-label="Admin Password"
-          />
+          <fieldset role="group">
+            <input
+              type="password"
+              id="admin_password_input"
+              placeholder="Admin Password"
+              aria-label="Admin Password"
+            />
+            <button
+              type="button"
+              class="secondary outline pw-eye"
+              onclick="window.togglePassword(this)"
+              aria-label="Show password"
+              aria-pressed="false"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" />
+                <circle cx="12" cy="12" r="3" />
+                <line x1="3" y1="3" x2="21" y2="21" />
+              </svg>
+            </button>
+          </fieldset>
           <!-- stay logged in option -->
           <fieldset>
             <label>
               <input
-                id="stay-logged-in"
                 type="checkbox"
                 role="switch"
                 id="stay_logged_in"

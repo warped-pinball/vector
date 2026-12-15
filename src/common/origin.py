@@ -104,8 +104,8 @@ def send_origin_message(message_type, data=None):
 
         packet = hexlify(hmac_sha256(_target_secret, body))[:_MAC_LEN] + body
         print(f"Sending origin message: {message_type} with data: {data}")
-        discovery.send_sock.sendto(packet, (discovery.bytes_to_ip(_target_ip), _ORIGIN_PORT))
-        _previous_checksum = checksum
+        if discovery.send_bytes(packet, (discovery.bytes_to_ip(_target_ip), _ORIGIN_PORT)):
+            _previous_checksum = checksum
     except Exception as e:
         print("Error sending origin message:", e)
 

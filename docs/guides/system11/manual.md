@@ -145,7 +145,7 @@ After installation the game operates normally while Vector provides NVRAM servic
 4. On the configuration page:
    - Select your WiFi SSID and password.
    - Choose your game from the dropdown or select **GenericSystem11** if not listed.
-   - Optionally set an admin password to protect actions such as clearing scores.
+   - Set an admin password to protect actions such as clearing scores.
    - If the board previously joined a network, its last IP address appears on this screen.
 
 ![Configuration page](../../img/sys11/Installation_AP_setup_screen.png)
