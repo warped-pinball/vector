@@ -1339,6 +1339,11 @@ b.bad {
   margin: 0;
   flex-wrap: wrap;
 }
+.kv .name input {
+  width: 13rem;
+  max-width: 100%;
+  flex: none;
+}
 .kv .hint {
   display: block;
   color: var(--muted);

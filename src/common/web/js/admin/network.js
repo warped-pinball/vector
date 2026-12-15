@@ -71,14 +71,15 @@ async function load(body) {
           ),
         ),
       ),
-      next && next.toUpperCase() !== current.toUpperCase()
-        ? h(
-            "small",
-            { class: "hint", role: "status" },
-            `${next} from the next restart`,
-          )
-        : null,
     );
+    if (next && next.toUpperCase() !== current.toUpperCase())
+      nameCell.append(
+        h(
+          "small",
+          { class: "hint", role: "status" },
+          `${next} from the next restart`,
+        ),
+      );
   }
   function editing() {
     const input = h("input", {
