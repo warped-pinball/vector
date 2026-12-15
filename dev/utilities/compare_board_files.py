@@ -2,8 +2,8 @@
 """Compare the files on a board against an update file.
 
 The admin page's Download logs file has a "Files" section: every file on the
-board with its size and CRC16. Each file in an update file carries the same
-CRC16 as its "checksum". This lines the two up:
+board with its size and CRC-32. This works out the same for every file in an
+update file and lines the two up:
 
     python dev/utilities/compare_board_files.py update.json Game_log_2026-12-03.txt
 
@@ -15,8 +15,10 @@ Exits 1 when any file differs or is missing.
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import sys
+import zlib
 from pathlib import Path
 
 
@@ -30,19 +32,20 @@ def read_update(path: Path) -> dict[str, dict]:
         brace = line.find("{")
         if brace <= 0:
             continue
-        meta, _ = decoder.raw_decode(line, brace)
+        meta, end = decoder.raw_decode(line, brace)
         if "checksum" not in meta:
             continue
+        content = base64.b64decode(line[end:])
         files[line[:brace].lstrip("/")] = {
-            "checksum": str(meta["checksum"]).upper(),
-            "bytes": meta.get("bytes"),
+            "checksum": f"{zlib.crc32(content):08x}",
+            "bytes": len(content),
             "execute": bool(meta.get("execute")),
         }
     return files
 
 
 def read_board(path: Path) -> dict[str, tuple[int, str] | None]:
-    """{path: (bytes, crc16)} from a log download's Files section; None for an unreadable file."""
+    """{path: (bytes, crc32)} from a log download's Files section; None for an unreadable file."""
     files: dict[str, tuple[int, str] | None] = {}
     in_section = False
     seen = False
@@ -51,12 +54,14 @@ def read_board(path: Path) -> dict[str, tuple[int, str] | None]:
             in_section = line.strip() == "== Files =="
             seen = seen or in_section
             continue
-        if not in_section or not line.strip() or line == "path bytes crc16" or line.endswith(" files"):
+        if not in_section or not line.strip() or line.endswith(" files"):
             continue
         name, _, rest = line.partition(" ")
         parts = rest.split()
+        if len(parts) == 2 and parts[0].isdigit() and len(parts[1]) == 4:
+            raise SystemExit(f"{path} lists CRC16 checksums: it was downloaded from older firmware, which this tool no longer reads")
         if len(parts) == 2 and parts[0].isdigit():
-            files[name] = (int(parts[0]), parts[1].upper())
+            files[name] = (int(parts[0]), parts[1].lower())
         else:
             files[name] = None
     if not seen:

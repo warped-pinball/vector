@@ -7,6 +7,7 @@ import json
 
 import SPI_DataStore as DataStore
 
+
 # Logic for importing scores supporting any format changes
 def upgrade_score_file_format(data):
     version = get_score_export_version(data)
@@ -52,7 +53,13 @@ def _get_scores_no_zeros(list):
 
 
 def download_scores():
-    data = {"version": current_score_version, "scores": {"leaders": _get_scores_no_zeros("leaders"), "tournament": _get_scores_no_zeros("tournament")}}
+    data = {
+        "version": current_score_version,
+        "scores": {
+            "leaders": _get_scores_no_zeros("leaders"),
+            "tournament": _get_scores_no_zeros("tournament"),
+        },
+    }
     return json.dumps(data)
 
 
@@ -99,23 +106,6 @@ def download_names(request):
                 "body": json.dumps({"error": "An error occurred while generating the download."}),
             }
         )
-
-
-def crc16_ccitt(data: bytes, crc: int = 0xFFFF) -> int:
-    for byte in data:
-        crc ^= byte << 8
-        for _ in range(8):
-            if crc & 0x8000:
-                crc = (crc << 1) ^ 0x1021
-            else:
-                crc <<= 1
-            crc &= 0xFFFF
-    return crc
-
-
-def crc16(data: bytes) -> str:
-    crc_value = crc16_ccitt(data)
-    return "{:04X}".format(crc_value)
 
 
 # Base64 decoding function for MicroPython

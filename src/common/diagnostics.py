@@ -1,7 +1,7 @@
 """
 What the admin page's Download logs button sends, as a stream of text chunks:
 the FRAM event log first, so it gets out whatever happens next, then the
-board, faults and WiFi state, every file with its CRC16, and last the heap map.
+board, faults and WiFi state, every file with its CRC-32, and last the heap map.
 
 Each chunk is one network send, so lines are grouped into chunks of about
 _CHUNK bytes instead of being sent one at a time. The web server gives the
@@ -69,7 +69,10 @@ def _board():
 
     return (
         _line("vector", lambda: SharedState.VectorVersion)
-        + _line("system", lambda: f"{systemConfig.vectorSystem} {systemConfig.SystemVersion}")
+        + _line(
+            "system",
+            lambda: f"{systemConfig.vectorSystem} {systemConfig.SystemVersion}",
+        )
         + _line("localtime", lambda: time.localtime()[:6])
         + _line("ticks_ms", time.ticks_ms)
         + _line("reset_cause", machine.reset_cause)
@@ -110,18 +113,10 @@ def _wifi():
 
 
 def _files():
-    """One line per file on the board: path, size and CRC16. It is the CRC16
-    each file carries as "checksum" in an update file, so
-    dev/utilities/compare_board_files.py can line the two up."""
+    """One line per file on the board: path, size and CRC-32, which
+    dev/utilities/compare_board_files.py lines up with an update file."""
     import os
-
-    # CRC-16/CCITT-FALSE, a byte at a time through a table
-    table = []
-    for i in range(256):
-        crc = i << 8
-        for _ in range(8):
-            crc = ((crc << 1) ^ 0x1021) if crc & 0x8000 else (crc << 1)
-        table.append(crc & 0xFFFF)
+    from binascii import crc32
 
     buf = bytearray(512)
     out = ""
@@ -141,7 +136,7 @@ def _files():
             # named without the leading slash, like update files name them
             name = path[len(_FILES_ROOT.rstrip("/")) + 1 :]
             try:
-                crc = 0xFFFF
+                crc = 0
                 size = 0
                 with open(path, "rb") as f:
                     while True:
@@ -149,14 +144,13 @@ def _files():
                         if not n:
                             break
                         size += n
-                        for byte in memoryview(buf)[:n]:
-                            crc = ((crc << 8) & 0xFFFF) ^ table[(crc >> 8) ^ byte]
+                        crc = crc32(memoryview(buf)[:n], crc)
                         hashed += n
                         if hashed >= _HASH_TURN:
                             # nothing to send yet: an empty chunk only hands the event loop its turn
                             yield b""
                             hashed = 0
-                out += f"{name} {size} {crc:04X}\n"
+                out += f"{name} {size} {crc:08x}\n"
             except Exception as e:
                 out += f"{name} {e!r}\n"
             if len(out) >= _CHUNK - 100:
