@@ -478,6 +478,40 @@ def test_the_score_graph_glides_to_new_scores(tab):
     assert tab.errors == []
 
 
+def test_a_late_bonus_stays_with_the_ball_that_earned_it(tab):
+    tab.context.add_init_script("localStorage.setItem('graph', '1')")
+    # (scores, player up, ball): player 2's bonus is still counting when the game says ball 2, player 1
+    steps = [
+        ([0, 0], 1, 1),
+        ([500, 0], 1, 1),
+        ([500, 0], 2, 1),
+        ([500, 900], 2, 1),
+        ([500, 1400], 1, 2),
+        ([500, 1900], 1, 2),
+        ([500, 1900], 1, 2),
+        ([800, 1900], 1, 2),
+        ([800, 1900], 2, 2),
+    ]
+    seen = []
+
+    def answer(route):
+        scores, up, ball = steps[min(len(seen), len(steps) - 1)]
+        seen.append(1)
+        route.fulfill(status=200, body=json.dumps({"GameActive": True, "Scores": scores + [0, 0], "PlayerUp": up, "BallInPlay": ball, "PlayersInGame": 2}))
+
+    tab.page.route("**/api/game/status", answer)
+    tab.open(settle=1500 * len(steps) + 4000)
+    balls = lambda player: tab.page.locator(f".scoregraph g.p{player} .num").all_inner_texts()  # noqa: E731
+    assert balls(1) == ["1", "2"]
+    assert balls(2) == ["1", "2"]
+    # player 2's second ball starts at 1,900: the bonus is under ball 1, and the rise to it is nearly straight up
+    line = tab.page.locator(".scoregraph .line.p2").get_attribute("d")
+    points = [tuple(map(float, point.split(","))) for point in line[1:].split("L")]
+    steep = [(b[0] - a[0], a[1] - b[1]) for a, b in zip(points, points[1:]) if a[1] - b[1] > 20]
+    assert len(steep) == 3 and all(across < 10 for across, _ in steep)
+    assert tab.errors == []
+
+
 def test_leaving_a_page_stops_its_work(tab):
     tab.open()
     for _ in range(40):  # back and forth, faster than any request answers

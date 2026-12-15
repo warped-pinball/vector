@@ -396,6 +396,7 @@ function strike(p) {
 // the board; the page keeps what it saw while it was open.
 //
 function scoreGraph(players, grid) {
+  const JUMP = 0.15; // how much of one check a jump in score takes up
   const chart = svg("scoregraph hide");
   // a quiet little button under the scores, there to be found; open, it
   // sits at the graph's top right corner
@@ -421,13 +422,29 @@ function scoreGraph(players, grid) {
   // One check of one player: `len` counts the checks they were playing.
   function note(p, ball, up, rose, before) {
     let part = last(p.hist);
-    if (!part || (part.ball !== ball && (up || rose)))
+    const begin = () =>
       p.hist.push((part = { ball, len: 0, points: [[0, before]] }));
+    if (!part) begin();
+    // (a bonus that lands once the next player is up never starts a ball)
+    else if (part.ball !== ball && up) {
+      // A game can name the next ball while the bonus of the last one is
+      // still counting. If the score was rising when the new ball was first
+      // seen, those points stay with the old ball until the score rests.
+      if (part.next !== ball) {
+        part.next = ball;
+        part.hold = rose;
+      }
+      if (!rose) part.hold = false;
+      if (!part.hold) begin();
+    }
     // time only runs while the score does: one quiet check adds half a
     // step, and after that a held flipper or a long shot adds nothing
-    if (rose) part.len++;
-    else if (up && p.idle === 1) part.len += 0.5;
-    if (rose) part.points.push([part.len, p.value]);
+    if (rose) {
+      part.len++;
+      // scores jump, they do not ramp: flat up to the jump, then nearly
+      // straight up
+      part.points.push([part.len - JUMP, before], [part.len, p.value]);
+    } else if (up && p.idle === 1) part.len += 0.5;
   }
 
   // What the graph should show now, in seconds played and points.
