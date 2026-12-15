@@ -423,7 +423,10 @@ function scoreGraph(players, grid) {
     let part = last(p.hist);
     if (!part || (part.ball !== ball && (up || rose)))
       p.hist.push((part = { ball, len: 0, points: [[0, before]] }));
-    if ((up || rose) && (rose || p.idle <= 2)) part.len++;
+    // time only runs while the score does: one quiet check adds half a
+    // step, and after that a held flipper or a long shot adds nothing
+    if (rose) part.len++;
+    else if (up && p.idle === 1) part.len += 0.5;
     if (rose) part.points.push([part.len, p.value]);
   }
 
@@ -463,30 +466,58 @@ function scoreGraph(players, grid) {
     return top / unit >= 5 ? unit : top / unit >= 2 ? unit / 2 : unit / 5;
   }
 
-  // New scores glide in: the picture moves from what it showed to what
-  // it should show over one check, so the line grows instead of jumping.
+  // The graph slides like a timeline: what is on the page chases what it
+  // should show, through one go-between, so it starts gently, runs at a
+  // steady pace while scores keep coming and settles gently when they stop.
+  const GLIDE_MS = 500;
+  let goal = null; // what it should show
+  let near = null; // the go-between
   let shown = null; // what is on the page
-  let frame = 0;
+  let frame = 0; // set while it is moving
+  let began = 0; // when the last news came
+  let news = "";
   function draw() {
-    cancelAnimationFrame(frame);
-    if (!chart.clientWidth) return (shown = null); // off, or no game on the page
-    const to = layout();
-    const from = shown;
-    const same =
-      from &&
+    const to = chart.clientWidth ? layout() : null;
+    if (
+      !to ||
+      !shown ||
+      still.matches ||
+      !grows(shown, to) ||
+      !grows(near, to)
+    ) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      news = "";
+      shown = near = goal = to; // off, no game on the page, or a new game
+      return to && render(to);
+    }
+    const key = JSON.stringify(to);
+    goal = to;
+    if (key === news) return frame || render(shown); // nothing new
+    news = key;
+    began = performance.now();
+    if (frame) return;
+    let then = began;
+    const step = (now) => {
+      const k = 1 - Math.exp(-Math.min(100, now - then) / GLIDE_MS);
+      then = now;
+      // a few seconds after the last news it has arrived
+      const done = now - began > GLIDE_MS * 10;
+      near = done ? goal : between(near, goal, k);
+      render((shown = done ? goal : between(shown, near, k)));
+      frame = done ? 0 : requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+  }
+  // Is `to` the same game as `from`, a little further on?
+  function grows(from, to) {
+    return (
       to.total >= from.total &&
       to.lines.every((line) => {
         const was = from.lines.find((l) => l.i === line.i);
         return !was || was.pts.length <= line.pts.length;
-      });
-    if (!same || still.matches) return render((shown = to));
-    const began = performance.now();
-    const step = (now) => {
-      const k = Math.min(1, (now - began) / CHECK_MS);
-      render((shown = k < 1 ? between(from, to, k) : to));
-      if (k < 1) frame = requestAnimationFrame(step);
-    };
-    step(began);
+      })
+    );
   }
   function between(from, to, k) {
     const mix = (a, b) => a + (b - a) * k;
