@@ -480,10 +480,13 @@ def execute_file(path, remove_after=True):
 def write_stream():
     """Install the files of an update, decompressing them straight onto the flash.
 
-    After the header line the file is one zlib stream: the path of every file, one per line, then a
-    blank line, then for each file its size on a line followed by that many bytes. The stream says
-    how big a window it needs, so the build chooses how much RAM this takes.
+    After the header line the file is one deflate stream: a line for every file with its path, size
+    and CRC-32, then a blank line, then the bytes of each file in that order. The header says how big
+    a window the stream needs, so the build chooses how much RAM this takes. Once every file is
+    written, each is read back from the flash and compared with its CRC-32.
     """
+    from binascii import crc32
+    from json import loads as json_loads
     from os import listdir, mkdir, remove, stat
 
     import deflate
@@ -492,15 +495,17 @@ def write_stream():
         f.seek(0, 2)
         size = f.tell()
         f.seek(0)
-        f.readline()
-        stream = deflate.DeflateIO(f, deflate.ZLIB)
+        stream = deflate.DeflateIO(f, deflate.RAW, json_loads(f.readline())["window_bits"])
 
         names = []
+        checks = []
         while True:
-            name = stream.readline().decode().strip()
-            if not name:
+            line = stream.readline().decode().strip()
+            if not line:
                 break
+            name, left, expected = line.rsplit(" ", 2)
             names.append(name)
+            checks.append((int(left), expected))
 
         # remove files left over from the version being replaced, to make room first
         def remove_extra_files(top):
@@ -514,7 +519,7 @@ def write_stream():
         remove_extra_files("/")
 
         buffer = memoryview(bytearray(512))
-        for name in names:
+        for name, (left, _) in zip(names, checks):
             yield {"log": f"Writing {name}", "percent": 40 + 58 * f.tell() / size}
 
             current = ""
@@ -531,7 +536,6 @@ def write_stream():
             except OSError:
                 pass
 
-            left = int(stream.readline())
             with open(name, "wb") as out_f:
                 while left:
                     count = stream.readinto(buffer[: min(left, 512)])
@@ -539,3 +543,12 @@ def write_stream():
                         raise Exception("Update file ended early")
                     out_f.write(buffer[:count])
                     left -= count
+
+    # read every file back, so the board never restarts into one that did not land on the flash intact
+    for name, (_, expected) in zip(names, checks):
+        check = 0
+        with open(name, "rb") as in_f:
+            while count := in_f.readinto(buffer):
+                check = crc32(buffer[:count], check)
+        if check != int(expected, 16):
+            raise Exception(f"{name} was not written correctly")

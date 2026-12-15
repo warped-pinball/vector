@@ -16,8 +16,8 @@ SOURCE_DIR = "src"
 OUTPUT_FILE = "update.json"
 
 # The compressed update is packed with a window of 2**WINDOW_BITS bytes, which
-# is what a board has to hold in RAM to unpack it. The stream records it, so
-# changing it here needs no new updater on the boards.
+# is what a board has to hold in RAM to unpack it. The file's header records
+# it, so changing it here needs no new updater on the boards.
 WINDOW_BITS = 9
 
 
@@ -330,8 +330,8 @@ def build_stream_file(
     """Write the update for one target and return its sha256.
 
     A header line of JSON, then every file of the build as raw bytes in one
-    zlib stream (src/common/update.py write_stream reads it and documents the
-    layout), then the signature line.
+    deflate stream (src/common/update.py write_stream reads it and documents
+    the layout), then the signature line.
     """
     import zlib
 
@@ -353,13 +353,11 @@ def build_stream_file(
     }
 
     files = sorted(p for p in build_dir_path.rglob("*") if p.is_file())
-    names = ["/" + p.relative_to(build_dir_path).as_posix() for p in files]
-    packer = zlib.compressobj(9, zlib.DEFLATED, WINDOW_BITS)
-    packed = packer.compress("".join(name + "\n" for name in names).encode() + b"\n")
-    for path in files:
-        content = path.read_bytes()
-        packed += packer.compress(f"{len(content)}\n".encode() + content)
-    packed += packer.flush()
+    contents = [p.read_bytes() for p in files]
+    listing = "".join(f"/{p.relative_to(build_dir_path).as_posix()} {len(content)} {zlib.crc32(content):08x}\n" for p, content in zip(files, contents))
+    # negative window bits: bare deflate, without zlib's two byte header and its checksum
+    packer = zlib.compressobj(9, zlib.DEFLATED, -WINDOW_BITS)
+    packed = packer.compress(listing.encode() + b"\n" + b"".join(contents)) + packer.flush()
 
     update = signed(json.dumps(header, separators=(",", ":")).encode() + b"\n" + packed, private_key_path)
     Path(output_file).write_bytes(update)

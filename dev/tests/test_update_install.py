@@ -14,6 +14,7 @@ from __future__ import annotations
 import builtins
 import importlib.machinery
 import importlib.util
+import json
 import os
 import sys
 import types
@@ -31,12 +32,16 @@ USUAL_URL = "http://updates.test/sys11/update.json"
 UPDATERS = sorted((REPO_ROOT / "dev" / "tests" / "data" / "updaters").glob("*.py"))
 
 
+RAW = 1
+
+
 class DeflateIO:
     """MicroPython's deflate.DeflateIO, as far as update.py uses it."""
 
     def __init__(self, stream, fmt, wbits=0):
         self.stream = stream
-        self.unpacker = zlib.decompressobj()
+        assert fmt == RAW
+        self.unpacker = zlib.decompressobj(-wbits)
         self.ready = b""
 
     def _fill(self, wanted):
@@ -103,7 +108,7 @@ def board(tmp_path, monkeypatch):
         monkeypatch.setattr(os, name, lambda path, *args, real=real, **kwargs: real(on_flash(path), *args, **kwargs))
 
     served = {}
-    monkeypatch.setitem(sys.modules, "deflate", types.SimpleNamespace(DeflateIO=DeflateIO, ZLIB=1))
+    monkeypatch.setitem(sys.modules, "deflate", types.SimpleNamespace(DeflateIO=DeflateIO, RAW=RAW))
     monkeypatch.setitem(sys.modules, "mrequests", types.ModuleType("mrequests"))
     monkeypatch.setitem(sys.modules, "mrequests.mrequests", types.SimpleNamespace(get=lambda url, headers=None, timeout=None: Response(served[url])))
     monkeypatch.setitem(sys.modules, "systemConfig", types.SimpleNamespace(vectorSystem="sys11"))
@@ -218,13 +223,49 @@ def test_compressed_update_for_another_board_is_refused(board):
         update.check_compatible(update.read_header())
 
 
-def test_compressed_update_needs_only_a_512_byte_window(board):
+def test_compressed_update_is_bare_deflate_with_a_512_byte_window(board):
     build_dir = make_build(board.tmp, "build", NEW)
     output = board.tmp / "update.bin"
     build_stream_file(str(build_dir), str(output), "9.9.9", None, "sys11")
-    packed = output.read_bytes().split(b"\n", 1)[1]
-    # the zlib header's high nibble is log2(window) - 8
-    assert packed[0] >> 4 == 1
+    header, packed = output.read_bytes().split(b"\n", 1)
+    assert json.loads(header)["window_bits"] == 9
+
+    # no zlib header or checksum around it, and nothing in it reaches back further than 512 bytes
+    unpacker = zlib.decompressobj(-9)
+    unpacked = unpacker.decompress(packed)
+    assert unpacker.eof and unpacker.unused_data.startswith(b"\n{")
+    assert unpacked.endswith(NEW[sorted(NEW)[-1]])
+
+
+def test_compressed_update_lists_size_and_crc_of_every_file(board):
+    build_dir = make_build(board.tmp, "build", NEW)
+    output = board.tmp / "update.bin"
+    build_stream_file(str(build_dir), str(output), "9.9.9", None, "sys11")
+    unpacked = zlib.decompressobj(-9).decompress(output.read_bytes().split(b"\n", 1)[1])
+
+    listing, contents = unpacked.split(b"\n\n", 1)
+    assert listing.decode().splitlines() == [f"/{name} {len(NEW[name])} {zlib.crc32(NEW[name]):08x}" for name in sorted(NEW)]
+    assert contents == b"".join(NEW[name] for name in sorted(NEW))
+
+
+def test_file_that_reads_back_wrong_from_the_flash_stops_the_install(board, monkeypatch):
+    build_dir = make_build(board.tmp, "build", NEW)
+    build_stream_file(str(build_dir), str(board.flash / "update.json"), "9.9.9", None, "sys11")
+    damaged = sorted(NEW)[1]
+    real_open = builtins.open
+
+    def open_with_bad_flash(path, mode="r", *args, **kwargs):
+        opened = real_open(path, mode, *args, **kwargs)
+        if mode == "rb" and str(path).endswith("/" + damaged):
+            opened.close()
+            (board.flash / damaged).write_bytes(b"\xff" * len(NEW[damaged]))
+            opened = real_open(path, mode, *args, **kwargs)
+        return opened
+
+    monkeypatch.setattr(builtins, "open", open_with_bad_flash)
+
+    with pytest.raises(Exception, match=f"/{damaged} was not written correctly"):
+        list(this_updater().write_stream())
 
 
 @pytest.mark.parametrize("updater", UPDATERS, ids=lambda path: path.stem)
