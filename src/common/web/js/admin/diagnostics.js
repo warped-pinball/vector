@@ -33,7 +33,7 @@ export default {
         h(
           "p",
           { class: "muted" },
-          "A health check from play: green switches have closed lately, yellow ones not for a while, red ones not for a long time. Pick a switch for its name.",
+          "A health check from play: the fuller and greener a switch, the more lately it has closed. Yellow has not for a while, red not for a long time. Pick a switch for its name.",
         ),
         h("div", { class: "swrow" }, h("div", { class: "scroll" }, box), worst),
         h("h2", null, "Files"),
@@ -164,6 +164,7 @@ async function switches(box, grid, tip, worst) {
         },
         sw.number,
       );
+      sw.cell.style.setProperty("--fill", `${Math.max(value, 8)}%`);
       known.push(sw);
       grid.append(sw.cell);
     }

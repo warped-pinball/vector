@@ -1428,6 +1428,8 @@ details ol {
   place-items: center;
   min-width: 1.2rem;
 }
+/* A cell fills from the bottom with its switch's health, so a glance tells
+   a strong green from a weak one. A red switch has none and is all red. */
 .sw {
   height: 2.4rem;
   padding: 0;
@@ -1435,16 +1437,22 @@ details ol {
   border-radius: 6px;
   font-size: 0.75rem;
   font-weight: 700;
-  background: var(--ok);
-  color: #06231a;
+  --c: var(--ok);
+  background: linear-gradient(
+    to top,
+    var(--c) var(--fill, 100%),
+    color-mix(in srgb, var(--c) 38%, var(--bg)) 0
+  );
+  color: #fff;
+  text-shadow:
+    0 1px 2px #000b,
+    0 0 1px #000b;
 }
 .sw.yellow {
-  background: var(--warn);
-  color: #2b2000;
+  --c: var(--warn);
 }
 .sw.red {
   background: var(--danger);
-  color: #2a0607;
 }
 .sw.none {
   background: var(--raised);
