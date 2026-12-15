@@ -909,10 +909,46 @@ b.bad {
   filter: drop-shadow(0 0 3px currentColor);
 }
 /* the graph of the game so far, off until someone asks for it */
-.livehead {
+.graphbar {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
+  margin-top: 0.25rem;
+}
+/* The lines have colors of their own: gold already means "this player is
+   up", so no line is gold or the gray of a waiting score. The four hold
+   apart for red-green color blindness too. */
+.livegame {
+  --p1: #5b9dff;
+  --p2: #ff7d4d;
+  --p3: #27c7a0;
+  --p4: #c58cf5;
+}
+[data-theme="light"] .livegame {
+  --p1: #2563d9;
+  --p2: #d4521a;
+  --p3: #0f8f72;
+  --p4: #8a4fd0;
+}
+.live.keyed small::before {
+  content: "";
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  margin-right: 0.4em;
+  border-radius: 50%;
+  background: currentColor;
+}
+.live.keyed small.p1::before {
+  color: var(--p1);
+}
+.live.keyed small.p2::before {
+  color: var(--p2);
+}
+.live.keyed small.p3::before {
+  color: var(--p3);
+}
+.live.keyed small.p4::before {
+  color: var(--p4);
 }
 .graph-btn {
   all: unset;
@@ -932,7 +968,7 @@ b.bad {
   outline: 2px solid var(--accent);
 }
 .graph-btn[aria-pressed="true"] {
-  color: var(--accent);
+  color: var(--text);
 }
 .graph-btn svg {
   width: 1.1rem;
@@ -942,7 +978,7 @@ b.bad {
 .scoregraph {
   display: block;
   width: 100%;
-  margin-top: 1rem;
+  margin-top: 0.25rem;
   overflow: visible;
 }
 .scoregraph text {
@@ -953,16 +989,16 @@ b.bad {
   stroke: var(--line);
 }
 .scoregraph .p1 {
-  color: var(--accent);
+  color: var(--p1);
 }
 .scoregraph .p2 {
-  color: var(--sky);
+  color: var(--p2);
 }
 .scoregraph .p3 {
-  color: var(--danger);
+  color: var(--p3);
 }
 .scoregraph .p4 {
-  color: var(--ok);
+  color: var(--p4);
 }
 .scoregraph .line {
   fill: none;

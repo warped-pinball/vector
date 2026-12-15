@@ -24,7 +24,7 @@ export function liveGame(stops) {
   const players = [1, 2, 3, 4].map((n) => {
     const p = { box: h("div", { class: "hide" }), score: h("b"), hist: [] };
     p.frame = h("span", { class: "frame" }, p.score); // what a streak outlines
-    p.box.append(h("small", null, `Player ${n}`), p.frame);
+    p.box.append(h("small", { class: `p${n}` }, `Player ${n}`), p.frame);
     return p;
   });
   const grid = h(
@@ -32,12 +32,13 @@ export function liveGame(stops) {
     { class: "live" },
     players.map((p) => p.box),
   );
-  const graph = scoreGraph(players);
+  const graph = scoreGraph(players, grid);
   const section = h(
     "section",
     { class: "livegame hide", "aria-live": "off" },
-    h("div", { class: "livehead" }, status, graph.button),
+    status,
     grid,
+    h("div", { class: "graphbar" }, graph.button),
     graph.chart,
   );
 
@@ -394,9 +395,10 @@ function strike(p) {
 // and a numbered circle marks where each ball began. Nothing is stored on
 // the board; the page keeps what it saw while it was open.
 //
-function scoreGraph(players) {
+function scoreGraph(players, grid) {
   const chart = svg("scoregraph hide");
-  // a quiet little button beside the status line, there to be found
+  // a quiet little button under the scores, there to be found; open, it
+  // sits at the graph's top right corner
   const button = h(
     "button",
     {
@@ -410,6 +412,7 @@ function scoreGraph(players) {
   );
   function show(on) {
     chart.classList.toggle("hide", !on);
+    grid.classList.toggle("keyed", on); // each player's line color by their name
     button.setAttribute("aria-pressed", on);
     remember("graph", on ? "1" : "");
     draw();
