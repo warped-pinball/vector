@@ -897,3 +897,20 @@ def test_network_name_is_changed_where_it_is_shown(tab, sys11):
         assert tab.errors == []
     finally:
         sys11.board.settings["network_name"] = ""
+
+
+def test_switch_health_names_the_worst_and_tells_which_switch_was_picked(tab):
+    tab.open("#/admin/diagnostics", 2500)
+    page = tab.page
+    worst = page.locator(".worst button")
+    assert 1 <= worst.count() <= 5
+    assert page.locator(".worst button.red").count() == worst.count(), "the stand-in has more than five red switches"
+    assert page.locator(".tip").is_hidden()
+    worst.nth(1).click()
+    number = worst.nth(1).locator("b").inner_text()
+    assert page.locator(".sw.sel").inner_text() == number
+    assert page.locator(".tip").inner_text().startswith(number) and "0%" in page.locator(".tip").inner_text()
+    page.locator(".sw.green").first.click()
+    assert "Working" in page.locator(".tip").inner_text()
+    assert page.locator(".worst button.sel").count() == 0 and page.locator(".sw.sel").count() == 1
+    assert tab.errors == []

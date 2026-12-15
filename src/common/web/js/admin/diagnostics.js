@@ -15,15 +15,14 @@ export default {
         role: "grid",
         "aria-label": "Switch matrix",
       });
-      const info = h(
-        "p",
-        { class: "muted", "aria-live": "polite" },
-        "Pick a switch to see its details.",
-      );
+      const tip = h("div", { class: "tip hide", role: "status" });
+      const worst = h("div", { class: "worst" });
+      const box = h("div", { class: "swbox" }, grid, tip);
       const load = () =>
-        switches(grid, info).catch(
-          () => (grid.textContent = "The switch report could not be loaded."),
-        );
+        switches(box, grid, tip, worst).catch(() => {
+          grid.textContent = "The switch report could not be loaded.";
+          worst.replaceChildren();
+        });
       pane.append(
         h(
           "div",
@@ -34,10 +33,9 @@ export default {
         h(
           "p",
           { class: "muted" },
-          "Each switch is green, yellow or red by how many balls have been played since it last closed.",
+          "A health check from play: green switches have closed lately, yellow ones not for a while, red ones not for a long time. Pick a switch for its name.",
         ),
-        h("div", { class: "scroll" }, grid),
-        info,
+        h("div", { class: "swrow" }, h("div", { class: "scroll" }, box), worst),
         h("h2", null, "Files"),
       );
       load();
@@ -84,8 +82,17 @@ export default {
   },
 };
 
-async function switches(grid, info) {
+const STATES = {
+  green: "Working",
+  yellow: "Not hit for a while",
+  red: "Not hit for a long time",
+};
+const WORST = 5; // how many switches the list beside the matrix calls out
+
+async function switches(box, grid, tip, worst) {
   grid.textContent = "Loading…";
+  tip.classList.add("hide");
+  worst.replaceChildren();
   const report = await get("/api/diagnostics/switches");
   const list = (Array.isArray(report) ? report : report.switches || []).filter(
     (s) => s && s.row != null && s.col != null,
@@ -95,10 +102,37 @@ async function switches(grid, info) {
   if (!rows || !cols) {
     grid.textContent =
       "Switch diagnostics are not supported for this game yet.";
-    info.classList.add("hide");
     return;
   }
   const at = new Map(list.map((s) => [`${s.row}-${s.col}`, s]));
+  const known = []; // { number, label, value, state, cell, line }
+  // One switch is picked at a time: its cell and its line in the list are
+  // marked, and a note at the cell says which switch it is.
+  const pick = (sw) => {
+    for (const other of known) {
+      other.cell.classList.toggle("sel", other === sw);
+      if (other.line) other.line.classList.toggle("sel", other === sw);
+    }
+    tip.replaceChildren(
+      h("b", null, `${sw.number} ${sw.label || "Switch"}`),
+      `${STATES[sw.state]} \u00b7 ${sw.value}%`,
+    );
+    tip.classList.remove("hide");
+    const below = sw.cell.offsetTop < tip.offsetHeight + 12;
+    tip.classList.toggle("below", below);
+    tip.style.top = `${
+      below
+        ? sw.cell.offsetTop + sw.cell.offsetHeight + 10
+        : sw.cell.offsetTop - tip.offsetHeight - 10
+    }px`;
+    const middle = sw.cell.offsetLeft + sw.cell.offsetWidth / 2;
+    const left = Math.max(
+      0,
+      Math.min(middle - tip.offsetWidth / 2, box.offsetWidth - tip.offsetWidth),
+    );
+    tip.style.left = `${left}px`;
+    tip.style.setProperty("--at", `${middle - left}px`);
+  };
   grid.replaceChildren();
   grid.style.gridTemplateColumns = `auto repeat(${cols}, minmax(0, 2.4rem))`;
   grid.append(h("span"));
@@ -107,28 +141,49 @@ async function switches(grid, info) {
   for (let row = 1; row <= rows; row++) {
     grid.append(h("span", { class: "hd" }, row));
     for (let col = 1; col <= cols; col++) {
-      const sw = at.get(`${row}-${col}`);
-      if (!sw || sw.val == null) {
+      const found = at.get(`${row}-${col}`);
+      if (!found || found.val == null) {
         grid.append(h("span", { class: "sw none" }));
         continue;
       }
-      const value = Number(sw.val);
-      const state = value === 0 ? "red" : value < 50 ? "yellow" : "green";
-      const describe = `Column ${col}, row ${row}${
-        sw.label ? `: ${sw.label}` : ""
-      }. Value ${value}.`;
-      const cell = h(
-        "button",
-        { class: `sw ${state}`, title: describe, "aria-label": describe },
-        `${col}${row}`,
-      );
-      cell.style.setProperty("--fill", `${value}%`);
-      cell.onclick = () => {
-        grid.querySelectorAll(".sel").forEach((c) => c.classList.remove("sel"));
-        cell.classList.add("sel");
-        info.textContent = describe;
+      const value = Number(found.val);
+      const sw = {
+        number: `${col}${row}`,
+        label: found.label,
+        value,
+        state: value === 0 ? "red" : value < 50 ? "yellow" : "green",
       };
-      grid.append(cell);
+      sw.cell = h(
+        "button",
+        {
+          class: `sw ${sw.state}`,
+          "aria-label": `Switch ${sw.number}${
+            sw.label ? `, ${sw.label}` : ""
+          }. ${STATES[sw.state]}, ${value}%.`,
+          onclick: () => pick(sw),
+        },
+        sw.number,
+      );
+      known.push(sw);
+      grid.append(sw.cell);
     }
   }
+  const poor = known
+    .filter((sw) => sw.state !== "green")
+    .sort((a, b) => a.value - b.value)
+    .slice(0, WORST);
+  for (const sw of poor)
+    sw.line = h(
+      "button",
+      { class: sw.state, onclick: () => pick(sw) },
+      h("i"),
+      h("b", null, sw.number),
+      sw.label || "Switch",
+    );
+  worst.replaceChildren(
+    h("h3", null, poor.length ? "Check these first" : "Nothing to check"),
+    ...(poor.length
+      ? poor.map((sw) => sw.line)
+      : [h("p", { class: "muted" }, "Every switch has closed lately.")]),
+  );
 }

@@ -1393,12 +1393,25 @@ details ol {
   overflow-x: auto;
   padding-bottom: 0.5rem;
 }
+.swrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 1.25rem 2rem;
+  margin: 1rem 0 1.5rem;
+}
+.swrow .scroll {
+  max-width: 100%;
+}
+.swbox {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+}
 .switches {
   display: grid;
   gap: 4px;
-  width: max-content;
   max-width: 100%;
-  margin: 1rem 0 0.5rem;
   font-size: 0.75rem;
 }
 .switches .hd {
@@ -1410,28 +1423,96 @@ details ol {
 .sw {
   height: 2.4rem;
   padding: 0;
+  border: 0;
   border-radius: 6px;
   font-size: 0.75rem;
-  --c: var(--ok);
-  background: linear-gradient(
-    to top,
-    color-mix(in srgb, var(--c) 45%, transparent) var(--fill, 0%),
-    var(--raised) 0
-  );
-  border: 1px solid var(--c);
+  font-weight: 700;
+  background: var(--ok);
+  color: #06231a;
 }
 .sw.yellow {
-  --c: var(--warn);
+  background: var(--warn);
+  color: #2b2000;
 }
 .sw.red {
-  --c: var(--danger);
+  background: var(--danger);
+  color: #2a0607;
 }
 .sw.none {
-  border-color: var(--line);
-  background: none;
+  background: var(--raised);
+  opacity: 0.6;
 }
 .sw.sel {
-  outline: 2px solid var(--text);
+  outline: 3px solid var(--text);
+  outline-offset: 1px;
+}
+.tip {
+  position: absolute;
+  z-index: 2;
+  width: max-content;
+  max-width: 15rem;
+  padding: 0.45rem 0.7rem;
+  border-radius: 8px;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 0.8rem;
+  line-height: 1.35;
+  pointer-events: none;
+}
+.tip b {
+  display: block;
+  font-size: 0.95rem;
+}
+.tip::after {
+  content: "";
+  position: absolute;
+  left: var(--at, 50%);
+  bottom: -6px;
+  margin-left: -6px;
+  border: 6px solid transparent;
+  border-bottom: 0;
+  border-top-color: var(--text);
+}
+.tip.below::after {
+  bottom: auto;
+  top: -6px;
+  border: 6px solid transparent;
+  border-top: 0;
+  border-bottom-color: var(--text);
+}
+.worst {
+  display: grid;
+  gap: 0.15rem;
+  width: 15rem;
+  max-width: 100%;
+}
+.worst h3 {
+  margin: 0 0 0.35rem;
+  font-size: 1rem;
+}
+.worst button {
+  display: grid;
+  grid-template-columns: 0.7rem 1.6rem 1fr;
+  gap: 0.5rem;
+  align-items: center;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  padding: 0.4rem 0.5rem;
+  margin-left: -0.5rem;
+}
+.worst button.sel {
+  background: var(--raised);
+}
+.worst i {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  background: var(--warn);
+}
+.worst .red i {
+  background: var(--danger);
 }
 
 /* EM sensors */
