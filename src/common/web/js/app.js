@@ -57,19 +57,31 @@ for (const [key, { title, icon: path }] of Object.entries(pages)) {
 const navMark = glider(nav, "line");
 const out = (href, text) =>
   h("a", { href, target: "_blank", rel: "noopener" }, text);
-const footerVersion = h("span");
-const footerLinks = h(
-  "span",
-  null,
-  h("a", { href: "#/admin/help" }, "Help"),
-  out("https://discord.gg/eCPxrsusCm", "Discord"),
-  out(
-    "https://github.com/warped-pinball/vector/issues/new/choose",
-    "Report a bug",
+// Every page ends with the maker's mark, a few links and the version.
+const footerVersion = h("small");
+const footer = h(
+  "footer",
+  { class: "foot wrap" },
+  h(
+    "a",
+    { class: "mark", href: "#/about" },
+    h("img", { src: logoUrl, alt: "" }),
+    "Warped Pinball",
   ),
-  out("https://warpedpinball.com", "warpedpinball.com"),
+  h(
+    "span",
+    null,
+    h("a", { href: "#/admin/help" }, "Help"),
+    out("https://docs.warpedpinball.com", "Documentation"),
+    out("https://discord.gg/eCPxrsusCm", "Discord"),
+    out(
+      "https://github.com/warped-pinball/vector/issues/new/choose",
+      "Report a bug",
+    ),
+    out("https://warped-pinball.square.site", "Shop"),
+  ),
+  footerVersion,
 );
-const footer = h("footer", { class: "foot wrap" }, footerVersion, footerLinks);
 const logoutButton = h(
   "button",
   {
@@ -115,7 +127,6 @@ document
       h(
         "div",
         { class: "wrap" },
-        h("img", { src: logoUrl, alt: "" }),
         gameName,
         swap,
         menu,

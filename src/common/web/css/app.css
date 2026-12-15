@@ -103,10 +103,6 @@ main.wrap {
   gap: 0.75rem;
   height: 4rem;
 }
-.top img {
-  width: 40px;
-  height: 40px;
-}
 .game {
   font-weight: 700;
   font-size: 1.05rem;
@@ -1502,6 +1498,27 @@ details ol {
   width: 150px;
   height: 150px;
 }
+.tag {
+  font-size: 1.7rem;
+  font-weight: 800;
+  font-style: italic;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  color: var(--accent);
+}
+.reach {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.5rem 1.25rem;
+  margin: 1rem 0;
+}
+.reach dt {
+  font-weight: 600;
+}
+.reach dd {
+  color: var(--muted);
+}
 .lead {
   font-size: 1.15rem;
   max-width: 44ch;
@@ -1540,21 +1557,35 @@ a.btn.primary {
 }
 /* every page ends with the version and a few links */
 .foot {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0.5rem 1.5rem;
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
   margin-top: 4rem;
-  padding-top: 1rem;
+  padding-top: 1.5rem;
   padding-bottom: 1rem;
   border-top: 1px solid var(--line);
   color: var(--muted);
   font-size: 0.85rem;
 }
-.foot span:last-child {
+.foot .mark {
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+  text-decoration: none;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.foot .mark img {
+  width: 64px;
+  height: 64px;
+}
+.foot span {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 1.25rem;
+  justify-content: center;
+  gap: 0.25rem 1.5rem;
 }
 .foot a {
   color: var(--muted);
