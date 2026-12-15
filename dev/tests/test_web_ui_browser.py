@@ -456,6 +456,28 @@ def test_scores_going_down_and_games_restarting(tab):
     assert tab.errors == []
 
 
+def test_the_score_graph_glides_to_new_scores(tab):
+    tab.context.add_init_script("localStorage.setItem('graph', '1')")
+    seen = []
+
+    def answer(route):
+        seen.append(1)
+        route.fulfill(status=200, body=json.dumps({"GameActive": True, "Scores": [len(seen) * 40000, 0, 0, 0], "PlayerUp": 1, "BallInPlay": 1, "PlayersInGame": 1}))
+
+    tab.page.route("**/api/game/status", answer)
+    tab.open(settle=4000)
+    # the button sits under the scores, so it is the graph's top right corner
+    button = tab.page.locator(".graph-btn").bounding_box()
+    assert tab.page.locator(".live").bounding_box()["y"] < button["y"] < tab.page.locator(".scoregraph").bounding_box()["y"]
+    # one check is 1.5 s; the end of the line is somewhere new many times within it
+    places = set()
+    for _ in range(10):
+        places.add(tab.page.locator(".scoregraph .end").first.get_attribute("cx"))
+        tab.page.wait_for_timeout(100)
+    assert len(places) > 4
+    assert tab.errors == []
+
+
 def test_leaving_a_page_stops_its_work(tab):
     tab.open()
     for _ in range(40):  # back and forth, faster than any request answers

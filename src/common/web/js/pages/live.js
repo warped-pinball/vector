@@ -427,22 +427,97 @@ function scoreGraph(players, grid) {
     if (rose) part.points.push([part.len, p.value]);
   }
 
+  // What the graph should show now, in seconds played and points.
+  function layout() {
+    const length = (p) => p.hist.reduce((n, part) => n + part.len, 0);
+    const lines = [];
+    players.forEach((p, i) => {
+      if (!p.hist.length || p.box.classList.contains("hide")) return;
+      const line = {
+        i,
+        up: p.box.classList.contains("up"),
+        pts: [],
+        balls: [],
+      };
+      let played = 0;
+      p.hist.forEach((part) => {
+        part.points.forEach(([t, v]) => line.pts.push([played + t, v]));
+        line.balls.push([played, part.points[0][1], part.ball]);
+        played += part.len;
+        line.pts.push([played, last(part.points)[1]]);
+      });
+      line.end = [played, p.value];
+      lines.push(line);
+    });
+    // the scale tops out on a round number a little above the best score
+    const best = Math.max(1, ...players.map((p) => p.value));
+    const step = gridStep(best);
+    return {
+      total: Math.max(20, ...players.map(length)),
+      max: Math.ceil(best / step) * step,
+      lines,
+    };
+  }
+  function gridStep(top) {
+    const unit = 10 ** Math.floor(Math.log10(top));
+    return top / unit >= 5 ? unit : top / unit >= 2 ? unit / 2 : unit / 5;
+  }
+
+  // New scores glide in: the picture moves from what it showed to what
+  // it should show over one check, so the line grows instead of jumping.
+  let shown = null; // what is on the page
+  let frame = 0;
   function draw() {
+    cancelAnimationFrame(frame);
+    if (!chart.clientWidth) return (shown = null); // off, or no game on the page
+    const to = layout();
+    const from = shown;
+    const same =
+      from &&
+      to.total >= from.total &&
+      to.lines.every((line) => {
+        const was = from.lines.find((l) => l.i === line.i);
+        return !was || was.pts.length <= line.pts.length;
+      });
+    if (!same || still.matches) return render((shown = to));
+    const began = performance.now();
+    const step = (now) => {
+      const k = Math.min(1, (now - began) / CHECK_MS);
+      render((shown = k < 1 ? between(from, to, k) : to));
+      if (k < 1) frame = requestAnimationFrame(step);
+    };
+    step(began);
+  }
+  function between(from, to, k) {
+    const mix = (a, b) => a + (b - a) * k;
+    const point = (a, b) => [mix(a[0], b[0]), mix(a[1], b[1]), b[2]];
+    return {
+      total: mix(from.total, to.total),
+      max: mix(from.max, to.max),
+      lines: to.lines.map((line) => {
+        const was = from.lines.find((l) => l.i === line.i);
+        if (!was) return line;
+        // a point or ball mark that is new starts where the line ended
+        return {
+          ...line,
+          pts: line.pts.map((pt, n) => point(was.pts[n] || was.end, pt)),
+          balls: line.balls.map((b, n) => point(was.balls[n] || was.end, b)),
+          end: point(was.end, line.end),
+        };
+      }),
+    };
+  }
+
+  function render({ total, max, lines }) {
     const width = chart.clientWidth;
-    if (!width) return; // switched off, or no game on the page
+    if (!width) return;
     const height = width < 500 ? 200 : 260;
     const left = 40;
     const right = 68;
     const top = 12;
     const w = width - left - right;
     const ht = height - top - 24;
-    const length = (p) => p.hist.reduce((n, part) => n + part.len, 0);
-    const total = Math.max(20, ...players.map(length));
-    const best = Math.max(1, ...players.map((p) => p.value));
-    const unit = 10 ** Math.floor(Math.log10(best));
-    const stepY =
-      best / unit >= 5 ? unit : best / unit >= 2 ? unit / 2 : unit / 5;
-    const max = Math.ceil(best / stepY) * stepY;
+    const stepY = gridStep(max);
     const x = (t) => (left + (t / total) * w).toFixed(1);
     const y = (v) => (top + ht - (v / max) * ht).toFixed(1);
     const short = (v) =>
@@ -450,7 +525,7 @@ function scoreGraph(players, grid) {
         ? `${+(v / 1e6).toFixed(1)}M`
         : v >= 1e3
         ? `${Math.round(v / 1e3)}K`
-        : v;
+        : Math.round(v);
     let out = "";
     let marks = "";
     for (let v = 0; v <= max; v += stepY)
@@ -468,27 +543,22 @@ function scoreGraph(players, grid) {
         "0",
       )}</text>`;
     const ends = [];
-    players.forEach((p, i) => {
-      if (!p.hist.length || p.box.classList.contains("hide")) return;
-      const up = p.box.classList.contains("up") ? " up" : "";
-      const line = [];
-      let played = 0;
-      p.hist.forEach((part) => {
-        part.points.forEach(([t, v]) => line.push(`${x(played + t)},${y(v)}`));
-        const from = part.points[0][1];
-        marks += `<g class="p${i + 1}${up}"><circle class="ball" cx="${x(
-          played,
-        )}" cy="${y(from)}" r="8"/><text class="num" x="${x(played)}" y="${
-          +y(from) + 3.5
-        }" text-anchor="middle">${part.ball}</text></g>`;
-        played += part.len;
-        line.push(`${x(played)},${y(last(part.points)[1])}`);
+    lines.forEach(({ i, up, pts, balls, end }) => {
+      const cls = `p${i + 1}${up ? " up" : ""}`;
+      balls.forEach(([t, v, ball]) => {
+        marks += `<g class="${cls}"><circle class="ball" cx="${x(t)}" cy="${y(
+          v,
+        )}" r="8"/><text class="num" x="${x(t)}" y="${
+          +y(v) + 3.5
+        }" text-anchor="middle">${ball}</text></g>`;
       });
-      out += `<path class="line p${i + 1}${up}" d="M${line.join("L")}"/>`;
-      marks += `<circle class="end p${i + 1}" cx="${x(played)}" cy="${y(
-        p.value,
+      out += `<path class="line ${cls}" d="M${pts
+        .map(([t, v]) => `${x(t)},${y(v)}`)
+        .join("L")}"/>`;
+      marks += `<circle class="end p${i + 1}" cx="${x(end[0])}" cy="${y(
+        end[1],
       )}" r="${up ? 4.5 : 3}"/>`;
-      ends.push({ i, y: +y(p.value), score: p.value });
+      ends.push({ i, y: +y(end[1]), score: end[1] });
     });
     // names at the right, nudged apart so they never sit on each other
     ends
