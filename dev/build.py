@@ -159,7 +159,8 @@ class Builder:
         # the page checks release notes against the same public key as the board
         key = self.release_key or re.search(r"\bn=(\d+)", self.read_file(os.path.join(self.source_dir, "common", "update.py"))).group(1)
         script = run_esbuild([os.path.join(web_dir, "js", "app.js"), "--bundle", "--format=iife", "--loader:.svg=text", f'--define:RELEASE_KEY="{key}"'])
-        style = run_esbuild([os.path.join(web_dir, "css", "app.css")])
+        # the stylesheet's font goes into the page with it
+        style = run_esbuild([os.path.join(web_dir, "css", "app.css"), "--bundle", "--loader:.woff2=dataurl"])
 
         index_path = os.path.join(web_dir, "index.html")
         page = self.read_file(index_path)
@@ -178,6 +179,7 @@ class Builder:
                 "script-src 'sha256-" + base64.b64encode(hashlib.sha256(script.encode()).digest()).decode() + "'",
                 "style-src 'unsafe-inline'",
                 "img-src 'self' data: blob: https:",
+                "font-src data:",
                 "connect-src 'self'",
                 "manifest-src 'self'",
                 "base-uri 'none'",
@@ -194,7 +196,7 @@ class Builder:
                 raise ValueError(f"index.html must have exactly one tag matching {tag}")
         self.write_file(index_path, page)
 
-        for folder in ("js", "css", "svg"):
+        for folder in ("js", "css", "svg", "fonts"):
             shutil.rmtree(os.path.join(web_dir, folder))
 
     def validate_linkto_references(self, config_dir):

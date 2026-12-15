@@ -28,12 +28,20 @@
   --warn: #b98a13;
   color-scheme: light;
 }
+/* Outfit, cut down to the Latin letters the page uses */
+@font-face {
+  font-family: Outfit;
+  src: url(../fonts/outfit.woff2) format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
 * {
   box-sizing: border-box;
 }
 html {
   font:
-    16px/1.5 system-ui,
+    16px/1.5 Outfit,
+    system-ui,
     "Segoe UI",
     Roboto,
     Helvetica,
