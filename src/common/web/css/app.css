@@ -1335,6 +1335,29 @@ b.bad {
   gap: 0.5rem 1.5rem;
   margin-bottom: 1.5rem;
 }
+.kv .name {
+  margin: 0;
+  flex-wrap: wrap;
+}
+.kv .hint {
+  display: block;
+  color: var(--muted);
+  margin-top: 0.25rem;
+  max-width: 44ch;
+}
+.pen {
+  background: none;
+  border: 0;
+  padding: 0.25rem;
+  color: var(--sky);
+  display: grid;
+  border-radius: 6px;
+}
+.pen svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
 .kv dt {
   color: var(--muted);
 }

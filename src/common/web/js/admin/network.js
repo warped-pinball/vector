@@ -1,6 +1,6 @@
 import { adminCall, get } from "../api.js";
 import { features } from "../system.js";
-import { filled, h, setting, toggle } from "../ui.js";
+import { filled, h, icon, setting, toggle } from "../ui.js";
 
 export default {
   id: "network",
@@ -30,6 +30,8 @@ async function load(body) {
           h("small", null, ` ${wifi.rssi} dBm`),
         ]
       : "Unknown";
+  const name = await get("/api/settings/get_network_name");
+  const nameCell = h("dd");
   body.append(
     h(
       "dl",
@@ -40,61 +42,97 @@ async function load(body) {
       h("dd", null, signal),
       h("dt", null, "Address"),
       h("dd", null, location.host),
-      h("dt", null, "Name"),
-      h("dd", null, wifi.hostname || "Unknown"),
+      h("dt", null, "Network name"),
+      nameCell,
     ),
   );
 
-  const name = await get("/api/settings/get_network_name");
-  const input = h("input", {
-    type: "text",
-    maxLength: 18,
-    value: name.name || "",
-    placeholder: name.default || "Automatic",
-    "aria-label": "Network name",
-  });
-  const note = h("small", { role: "status" });
-  const save = async () => {
-    try {
-      const saved = await (
-        await adminCall(
-          "/api/settings/set_network_name",
-          { name: input.value },
-          "That name could not be saved.",
-        )
-      ).json();
-      input.value = saved.name || "";
-      note.textContent = "Saved. It is used from the next restart.";
-    } catch (error) {
-      note.textContent = "";
-    }
-  };
-  body.append(
-    setting(
-      "Network name",
-      "What your router calls this board",
-      null,
-      "Routers list the devices on your network by name. This is the name this board gives, so you can tell your games apart there. Letters, digits and hyphens, up to 18. Leave it blank for the automatic name: WP- and a short form of the game's name. A new name is used from the next restart.",
-    ),
-    h(
-      "div",
-      { class: "inline" },
-      input,
-      h("button", { onclick: save }, "Save"),
-    ),
-    note,
-  );
+  // The name is changed where it is shown. A new one is used from the next
+  // restart, so until then the board still goes by the old one.
+  const current = wifi.hostname || name.current || "Unknown";
+  let saved = name.name || "";
+  function shown() {
+    const next = saved || name.default || "";
+    nameCell.replaceChildren(
+      h(
+        "span",
+        { class: "inline name" },
+        current,
+        h(
+          "button",
+          {
+            class: "pen",
+            "aria-label": "Change the network name",
+            title: "Change the network name",
+            onclick: editing,
+          },
+          icon(
+            "M3 17.25V21h3.750L17.810 9.940l-3.750-3.750zM20.710 7.040a1 1 0 0 0 0-1.410l-2.340-2.340a1 1 0 0 0-1.410 0l-1.830 1.830 3.750 3.750z",
+          ),
+        ),
+      ),
+      next && next.toUpperCase() !== current.toUpperCase()
+        ? h(
+            "small",
+            { class: "hint", role: "status" },
+            `${next} from the next restart`,
+          )
+        : null,
+    );
+  }
+  function editing() {
+    const input = h("input", {
+      type: "text",
+      maxLength: 18,
+      value: saved,
+      placeholder: name.default || "Automatic",
+      "aria-label": "Network name",
+    });
+    const save = async () => {
+      try {
+        const answer = await (
+          await adminCall(
+            "/api/settings/set_network_name",
+            { name: input.value },
+            "That name could not be saved.",
+          )
+        ).json();
+        saved = answer.name || "";
+        shown();
+      } catch (error) {}
+    };
+    input.onkeydown = (event) => {
+      if (event.key === "Enter") save();
+      if (event.key === "Escape") shown();
+    };
+    nameCell.replaceChildren(
+      h(
+        "span",
+        { class: "inline name" },
+        input,
+        h("button", { class: "primary", onclick: save }, "Save"),
+        h("button", { onclick: shown }, "Cancel"),
+      ),
+      h(
+        "small",
+        { class: "hint" },
+        "What your router calls this board. Letters, digits and hyphens, up to 18. Leave it blank for the automatic name.",
+      ),
+    );
+    input.focus();
+  }
+  shown();
 
   if (!features.showIp) return;
   const show = await get("/api/settings/get_show_ip");
   body.append(
     setting(
       "Show address on the machine",
-      "The display shows this board's address now and then",
+      "Adds this board's address to the custom message in attract mode",
       toggle("Show address on the machine", show.show_ip, (on) =>
         adminCall("/api/settings/set_show_ip", { show_ip: on ? 1 : 0 }),
       ),
-      "While the game is idle its display shows the board's address about every 30 seconds, so you can type it into a browser. If the address changes and this is off, setup (AP mode) shows the last one.",
+      "If the address changes and this is off, setup (AP mode) shows the last one.",
     ),
   );
 }

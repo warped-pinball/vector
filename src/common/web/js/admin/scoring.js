@@ -74,28 +74,33 @@ async function load(body) {
       onclick: () =>
         adminCall("/api/time/trigger_midnight_madness").catch(() => {}),
     },
-    "Start now",
+    "Trigger now",
   );
   body.append(
     h("h2", null, "Midnight Madness"),
+    h(
+      "p",
+      { class: "muted" },
+      "A mode the game starts by itself at midnight. Vector sets the game's clock, so it can also start it whenever you like.",
+    ),
     setting(
-      "Midnight Madness",
-      "Let the game run it",
+      "Enable Midnight Madness",
+      "The game starts it at midnight",
       toggle(
-        "Midnight Madness",
+        "Enable Midnight Madness",
         madness.enabled,
         (on) => ((madness.enabled = on), (now.disabled = !on), saveMadness()),
       ),
     ),
     setting(
-      "Every game",
-      "Start it in every game, whatever the time",
+      "Trigger it every game",
+      "Midnight Madness starts in each game, whatever the time",
       toggle(
-        "Midnight Madness every game",
+        "Trigger Midnight Madness every game",
         madness.always,
         (on) => ((madness.always = on), saveMadness()),
       ),
     ),
-    setting("Start Midnight Madness", "Run it once, right now", now),
+    setting("Trigger it now", "Starts Midnight Madness once, right away", now),
   );
 }

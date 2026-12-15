@@ -873,3 +873,27 @@ def test_cancelling_the_login_changes_nothing(chromium, sys11):
         assert session.errors == []
     finally:
         session.close()
+
+
+def test_network_name_is_changed_where_it_is_shown(tab, sys11):
+    tab.open()
+    tab.go("#/admin/network", 1500)
+    page = tab.page
+    row = page.locator("dl.kv dd").last
+    try:
+        assert "WP-AFM" in row.inner_text()
+        assert page.get_by_label("Network name", exact=True).count() == 0, "no field until it is asked for"
+        page.get_by_role("button", name="Change the network name").click()
+        field = page.get_by_label("Network name", exact=True)
+        assert field.evaluate("el => el === document.activeElement")
+        field.fill("arcade-afm")
+        page.keyboard.press("Escape")
+        assert sys11.board.settings["network_name"] == "" and "ARCADE" not in row.inner_text()
+        page.get_by_role("button", name="Change the network name").click()
+        page.get_by_label("Network name", exact=True).fill("arcade-afm")
+        page.get_by_role("button", name="Save", exact=True).click()
+        page.get_by_text("ARCADE-AFM from the next restart").wait_for(timeout=8000)
+        assert sys11.board.settings["network_name"] == "ARCADE-AFM"
+        assert tab.errors == []
+    finally:
+        sys11.board.settings["network_name"] = ""
