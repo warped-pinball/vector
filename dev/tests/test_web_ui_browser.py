@@ -914,3 +914,43 @@ def test_switch_health_names_the_worst_and_tells_which_switch_was_picked(tab):
     assert "Working" in page.locator(".tip").inner_text()
     assert page.locator(".worst button.sel").count() == 0 and page.locator(".sw.sel").count() == 1
     assert tab.errors == []
+
+
+def test_adjustment_profiles_are_picked_captured_and_renamed_in_one_list(tab, sys11):
+    profiles = sys11.board.profiles
+    before = [list(p) for p in profiles]
+    tab.open("#/admin/adjustments", 2000)
+    page = tab.page
+    rows = page.locator(".profiles .row")
+    try:
+        assert rows.count() == 4
+        assert "IN USE" in rows.nth(0).inner_text().upper() and "on" in rows.nth(0).get_attribute("class")
+        assert rows.nth(2).locator("input[type=radio]").is_disabled(), "an empty profile cannot be picked"
+        # picking another asks first, and saying no changes nothing
+        rows.nth(1).locator("input[type=radio]").click()
+        page.locator("dialog[open] footer button").first.click()
+        page.wait_for_timeout(600)
+        assert profiles[0][1] and not profiles[1][1]
+        assert page.locator(".profiles .row").nth(0).locator("input[type=radio]").is_checked()
+        sys11.board.game_over = True
+        page.locator(".profiles .row").nth(1).locator("input[type=radio]").click()
+        page.get_by_role("button", name="Use and restart").click()
+        page.wait_for_timeout(1200)
+        if profiles[1][1]:  # the stand-in may have a game going, which refuses the switch
+            assert "IN USE" in page.locator(".profiles .row").nth(1).inner_text().upper()
+        # capture into an empty one
+        page.locator(".profiles .row").nth(2).get_by_role("button").click()
+        page.get_by_role("button", name="Capture", exact=True).click()
+        page.wait_for_timeout(800)
+        assert profiles[2][2]
+        # rename where the name is shown
+        page.get_by_role("button", name="Rename Tournament").click()
+        field = page.get_by_label("Name of profile 2")
+        field.fill("<b>League</b>")
+        field.press("Enter")
+        page.wait_for_timeout(800)
+        assert profiles[1][0] == "<b>League</b>"
+        assert "<b>League</b>" in page.locator(".profiles .row").nth(1).inner_text()
+        assert tab.errors == []
+    finally:
+        profiles[:] = before

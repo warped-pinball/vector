@@ -1,5 +1,5 @@
 import { adminCall, get } from "../api.js";
-import { confirmAction, filled, h, toast } from "../ui.js";
+import { confirmAction, filled, h, icon, toast } from "../ui.js";
 
 export default {
   id: "adjustments",
@@ -10,7 +10,7 @@ export default {
       h(
         "p",
         { class: "muted" },
-        "Set the adjustments on the machine as usual, then save them here as a profile, for example “Free play” and “Tournament”. Using a profile restarts the game with those adjustments.",
+        "Set the adjustments on the machine as usual, then capture them here as a profile, for example “Free play” and “Tournament”. Picking a profile restarts the game with those adjustments.",
       ),
       body,
     );
@@ -41,9 +41,54 @@ async function load(body) {
     return;
   }
   const again = () => load(body).catch(console.warn);
-  body.replaceChildren(
-    ...status.profiles.map(([name, active, exists], index) => {
-      const label = name || `Profile ${index + 1}`;
+  const list = h("div", { class: "profiles", role: "radiogroup" });
+  status.profiles.forEach(([name, active, exists], index) => {
+    const label = name || `Profile ${index + 1}`;
+    const capture = async () => {
+      if (
+        !(await confirmAction(
+          `Capture the current adjustments as “${label}”?`,
+          exists ? "This replaces what the profile holds now." : "",
+          "Capture",
+        ))
+      )
+        return;
+      adminCall("/api/adjustments/capture", { index }).then(again, again);
+    };
+    // Picking a profile restarts the game, so the choice is asked about
+    // first and the mark only moves once the board has done it.
+    const radio = h("input", {
+      type: "radio",
+      name: "profile",
+      checked: !!active,
+      disabled: !exists,
+      "aria-label": exists ? label : `Profile ${index + 1}, empty`,
+    });
+    radio.onchange = async () => {
+      radio.checked = false;
+      if (
+        !(await confirmAction(
+          `Use “${label}”?`,
+          "The game restarts with these adjustments.",
+          "Use and restart",
+        ))
+      )
+        return again();
+      if ((await get("/api/game/status")).GameActive) {
+        toast("A game is in progress. Try again when it has ended.", true);
+        return again();
+      }
+      adminCall("/api/adjustments/restore", { index }).then(again, again);
+    };
+    const shown = h(
+      "span",
+      { class: exists || name ? "nm" : "nm empty" },
+      name || (exists ? label : "Empty"),
+    );
+    const row = h("label", { class: active ? "row on" : "row" }, radio, shown);
+    // The name is changed in place, like the network name
+    const rename = (event) => {
+      event.preventDefault();
       const input = h("input", {
         type: "text",
         value: name,
@@ -51,53 +96,51 @@ async function load(body) {
         maxLength: 16,
         "aria-label": `Name of profile ${index + 1}`,
       });
-      input.onchange = () =>
-        adminCall("/api/adjustments/name", { index, name: input.value }).then(
-          again,
-          again,
-        );
-      const capture = async () => {
-        if (
-          !(await confirmAction(
-            `Save the current adjustments as “${label}”?`,
-            exists ? "This replaces what the profile holds now." : "",
-            "Save",
-          ))
-        )
-          return;
-        adminCall("/api/adjustments/capture", { index }).then(again, again);
+      const save = () =>
+        input.value === name
+          ? again()
+          : adminCall("/api/adjustments/name", {
+              index,
+              name: input.value,
+            }).then(again, again);
+      input.onkeydown = (press) => {
+        if (press.key === "Enter") input.blur();
+        if (press.key === "Escape") again();
       };
-      const restore = async () => {
-        if (
-          !(await confirmAction(
-            `Use “${label}”?`,
-            "The game restarts with these adjustments.",
-            "Use and restart",
-          ))
-        )
-          return;
-        if ((await get("/api/game/status")).GameActive) {
-          toast("A game is in progress. Try again when it has ended.", true);
-          return;
-        }
-        adminCall("/api/adjustments/restore", { index }).then(again, again);
-      };
-      return h(
-        "div",
-        { class: "set profile" },
+      input.onblur = save;
+      input.onclick = (click) => click.preventDefault();
+      row.replaceChildren(radio, input);
+      input.focus();
+    };
+    if (exists || name)
+      row.append(
         h(
-          "div",
-          null,
-          input,
-          active && h("small", { class: "inuse" }, "In use"),
-        ),
-        h(
-          "div",
-          { class: "inline" },
-          h("button", { onclick: capture }, "Save current"),
-          h("button", { disabled: !exists, onclick: restore }, "Use"),
+          "button",
+          {
+            class: "pen",
+            "aria-label": `Rename ${label}`,
+            title: "Rename",
+            onclick: rename,
+          },
+          icon(
+            "M3 17.25V21h3.750L17.810 9.940l-3.750-3.750zM20.710 7.040a1 1 0 0 0 0-1.410l-2.340-2.340a1 1 0 0 0-1.410 0l-1.830 1.830 3.750 3.750z",
+          ),
         ),
       );
-    }),
-  );
+    if (active) row.append(h("span", { class: "inuse" }, "In use"));
+    row.append(
+      h("span", { class: "spacer" }),
+      h(
+        "button",
+        {
+          class: "link",
+          "aria-label": `Capture the current adjustments as ${label}`,
+          onclick: (event) => (event.preventDefault(), capture()),
+        },
+        exists ? "Capture" : "Capture current adjustments",
+      ),
+    );
+    list.append(row);
+  });
+  body.replaceChildren(list);
 }
