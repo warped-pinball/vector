@@ -60,6 +60,11 @@ class Board:
     def __init__(self, system, ap_mode):
         self.em = system == "em"
         self.ap_mode = ap_mode
+        # setup: a board that was set up before and is back in AP mode
+        self.setup_ssid = "Arcade-5G"
+        self.setup_saved = True
+        self.wifi_error = None
+        self.setup = None  # what the setup page last saved
         self.started = time.time()
         self.game_clock = 0
         self.game_scores = [0, 0, 0, 0]
@@ -137,7 +142,9 @@ class Board:
         """Returns (status, body). A dict or list body is sent as JSON."""
         s = self.settings
         if path == "/api/in_ap_mode":
-            return 200, {"in_ap_mode": self.ap_mode}
+            if not self.ap_mode:
+                return 200, {"in_ap_mode": False}
+            return 200, {"in_ap_mode": True, "wifi_password_set": self.setup_saved, "vector_password_set": self.setup_saved}
         if path == "/api/auth/challenge":
             challenge = "%064x" % random.getrandbits(256)
             self.challenges.add(challenge)
@@ -250,7 +257,10 @@ class Board:
         # setup (AP mode)
         if path == "/api/available_ssids":
             time.sleep(1)
-            return 200, [{"ssid": "Arcade-5G", "rssi": -52, "configured": True}, {"ssid": "Arcade-Guest", "rssi": -67, "configured": False}, {"ssid": "Workshop", "rssi": -81, "configured": False}]
+            seen = [{"ssid": name, "rssi": rssi, "configured": name == self.setup_ssid} for name, rssi in (("Arcade-5G", -52), ("Arcade-Guest", -67), ("Workshop", -81))]
+            if self.setup_ssid and not any(net["configured"] for net in seen):
+                seen.append({"ssid": self.setup_ssid, "rssi": None, "configured": True, "hidden": True})
+            return 200, seen
         if path == "/api/game/configs_list":
             return 200, {
                 "AttackMars_11": {"name": "Attack from Mars", "rom": "1.1"},
@@ -261,8 +271,17 @@ class Board:
         if path == "/api/game/active_config":
             return 200, {"active_config": "AttackMars_113"}
         if path == "/api/last_ip":
-            return 200, {"ip": "192.168.16.113"}
+            return 200, {"ip": "192.168.16.113", "wifi_error": self.wifi_error}
         if path == "/api/settings/set_vector_config":
+            # the sizes and the kept passwords of the real route
+            for key, most in (("ssid", 32), ("wifi_password", 32), ("vector_password", 16)):
+                if not isinstance(data.get(key), str) or len(data[key].encode()) > most:
+                    return 400, {"error": "Invalid " + key}
+            if not data["ssid"] or not (data["vector_password"] or self.setup_saved):
+                return 400, {"error": "Invalid " + ("vector_password" if data["ssid"] else "ssid")}
+            if data.get("game_config_filename") not in ("AttackMars_11", "AttackMars_113", "MM_10", "GenericEM"):
+                return 400, {"error": "Invalid game config filename"}
+            self.setup = dict(data)
             print("setup saved:", {key: value for key, value in data.items() if "password" not in key})
             return 200, "ok"
         # EM

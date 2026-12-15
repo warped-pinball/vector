@@ -285,7 +285,13 @@ async function start() {
   if (old) history.replaceState(null, "", `/#/${old}`);
 
   try {
-    board.apMode = (await get("/api/in_ap_mode")).in_ap_mode;
+    const mode = await get("/api/in_ap_mode");
+    board.apMode = mode.in_ap_mode;
+    // never the passwords themselves, only whether one is saved
+    board.saved = {
+      wifi: !!mode.wifi_password_set,
+      admin: !!mode.vector_password_set,
+    };
   } catch (error) {
     console.warn(error);
   }

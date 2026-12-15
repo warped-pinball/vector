@@ -1,7 +1,15 @@
 // Talking to the board: fetch with a timeout and retries, and the admin login.
 
 import { hmacHex } from "./sha256.js";
-import { forget, h, openDialog, recall, remember, toast } from "./ui.js";
+import {
+  forget,
+  h,
+  openDialog,
+  passwordField,
+  recall,
+  remember,
+  toast,
+} from "./ui.js";
 
 // fetch() for a Pico on WiFi, where packets get dropped and a connection
 // sometimes goes half open. The timeout covers the wait for the response
@@ -73,8 +81,7 @@ export function logout() {
 async function getPassword() {
   const known = sessionPassword ?? (recall("password") || null);
   if (known !== null) return known;
-  const input = h("input", {
-    type: "password",
+  const { input, field } = passwordField({
     placeholder: "Admin password",
     "aria-label": "Admin password",
     autocomplete: "current-password",
@@ -87,7 +94,7 @@ async function getPassword() {
   const form = h(
     "form",
     { method: "dialog" },
-    input,
+    field,
     h("label", { class: "check" }, stay, "Stay logged in on this device"),
   );
   const entered = await openDialog({

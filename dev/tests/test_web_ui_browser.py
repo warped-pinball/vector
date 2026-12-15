@@ -146,17 +146,128 @@ def test_every_page_loads_clean(chromium, sys11, em, system, width):
         session.close()
 
 
-def test_setup_page_in_ap_mode(chromium):
+@pytest.fixture
+def setup(chromium):
+    """The setup page of a board in AP mode. session.server.board is that board."""
     server = Server("sys11", ap=True)
     session = Session(chromium, server, logged_in=False)
-    try:
-        session.open("")
-        assert "Setup" in session.page.title() or session.page.locator("main").inner_text()
-        assert session.page.locator("nav.tabs").is_hidden()
-        assert session.errors == []
-    finally:
-        session.close()
-        server.close()
+    yield session
+    session.close()
+    server.close()
+
+
+def open_setup(session):
+    session.open("")
+    session.page.locator("button.net").first.wait_for(timeout=8000)
+    session.page.wait_for_timeout(300)
+    return session.page
+
+
+def test_setup_page_in_ap_mode(setup):
+    page = open_setup(setup)
+    assert "Set up your Vector" in page.locator("main").inner_text()
+    assert page.locator("nav.tabs").is_hidden()
+    assert setup.errors == []
+
+
+def test_setup_keeps_saved_passwords_when_left_blank(setup):
+    page = open_setup(setup)
+    assert "Arcade-5G (current)" in page.locator("button.net.sel").inner_text()
+    keep = "Saved (leave blank to keep)"
+    assert page.get_by_label("WiFi password", exact=True).get_attribute("placeholder") == keep
+    assert page.get_by_label("Admin password", exact=True).get_attribute("placeholder") == keep
+    # another network needs its own password
+    page.locator("button.net", has_text="Workshop").click()
+    assert page.get_by_label("WiFi password", exact=True).get_attribute("placeholder") == ""
+    page.locator("button.net", has_text="Arcade-5G").click()
+    page.get_by_role("button", name="Save", exact=True).click()
+    summary = page.locator("dialog[open]").inner_text()
+    assert "Save and restart?" in summary and "Updated" not in summary and summary.count("Unchanged") == 4
+    page.get_by_role("button", name="Save and restart").click()
+    page.locator("dialog[open]", has_text="Your game is restarting").wait_for(timeout=8000)
+    assert setup.server.board.setup == {"ssid": "Arcade-5G", "wifi_password": "", "vector_password": "", "game_config_filename": "AttackMars_113"}
+    assert setup.errors == []
+
+
+def test_setup_of_a_new_board_wants_everything(setup):
+    board = setup.server.board
+    board.setup_ssid, board.setup_saved = None, False
+    page = open_setup(setup)
+    save = page.get_by_role("button", name="Save", exact=True)
+    note = page.locator("p.note")
+    assert page.locator("button.net.sel").count() == 0
+    save.click()
+    assert "Choose a WiFi network" in note.inner_text()
+    page.locator("button.net", has_text="Workshop").click()
+    save.click()
+    assert "admin password" in note.inner_text()
+    page.get_by_label("Admin password", exact=True).fill("x" * 17)
+    save.click()
+    assert "too long" in note.inner_text()
+    page.get_by_label("WiFi password", exact=True).fill("é" * 17)  # 34 bytes
+    page.get_by_label("Admin password", exact=True).fill("  pinball ")
+    save.click()
+    assert "WiFi password is too long" in note.inner_text()
+    page.get_by_label("WiFi password", exact=True).fill(" open sesame ")
+    save.click()
+    summary = page.locator("dialog[open]").inner_text()
+    assert "Workshop" in summary and summary.count("Updated") == 3
+    assert "open sesame" not in summary and "pinball" not in summary
+    assert board.setup is None, "saved before the question was answered"
+    page.get_by_role("button", name="Save and restart").click()
+    page.locator("dialog[open]", has_text="Your game is restarting").wait_for(timeout=8000)
+    assert board.setup == {"ssid": "Workshop", "wifi_password": " open sesame ", "vector_password": "pinball", "game_config_filename": "AttackMars_113"}
+    assert setup.errors == []
+
+
+def test_setup_puts_a_saved_network_the_scan_missed_in_the_typed_field(setup):
+    setup.server.board.setup_ssid = " Back Room "
+    page = open_setup(setup)
+    typed = page.get_by_label("Hidden network name")
+    assert typed.is_visible() and typed.input_value() == " Back Room "
+    assert "not listed" in page.locator("button.net.sel").inner_text()
+    assert page.get_by_label("WiFi password", exact=True).get_attribute("placeholder").startswith("Saved")
+    typed.fill("<img src=x onerror=__xss=1> ")
+    page.get_by_label("WiFi password", exact=True).fill("pw")
+    page.get_by_role("button", name="Save", exact=True).click()
+    assert "<img src=x" in page.locator("dialog[open] dl").inner_text()
+    page.get_by_role("button", name="Save and restart").click()
+    page.locator("dialog[open]", has_text="Your game is restarting").wait_for(timeout=8000)
+    assert setup.server.board.setup["ssid"] == "<img src=x onerror=__xss=1> "
+    assert not page.evaluate("() => window.__xss")
+    assert setup.errors == []
+
+
+def test_setup_says_why_wifi_failed_and_what_the_board_refused(setup):
+    setup.server.board.wifi_error = 1
+    page = open_setup(setup)
+    assert "WiFi failed: Bad password" in page.locator("main").inner_text()
+    page.route("**/api/settings/set_vector_config", lambda route: route.fulfill(status=400, json={"error": "Invalid wifi_password"}))
+    page.get_by_role("button", name="Save", exact=True).click()
+    page.get_by_role("button", name="Save and restart").click()
+    page.locator("p.note", has_text="did not accept the WiFi password").wait_for(timeout=8000)
+    assert page.get_by_role("button", name="Save", exact=True).is_enabled()
+    assert setup.server.board.setup is None
+
+
+def test_setup_survives_a_failed_scan(setup):
+    setup.context.route("**/api/available_ssids", lambda route: route.fulfill(status=500, body="no"))
+    setup.open("")
+    page = setup.page
+    page.locator("main", has_text="Could not scan for WiFi networks").wait_for(timeout=8000)
+    assert page.get_by_label("Hidden network name").is_visible()
+    assert page.locator("select[aria-label=Game] option").count() > 1
+
+
+def test_passwords_can_be_shown_while_typing(setup):
+    page = open_setup(setup)
+    field = page.get_by_label("WiFi password", exact=True)
+    field.fill("secret")
+    assert field.get_attribute("type") == "password"
+    page.get_by_role("button", name="Show password").first.click()
+    assert field.get_attribute("type") == "text"
+    page.get_by_role("button", name="Hide password").first.click()
+    assert field.get_attribute("type") == "password"
 
 
 @pytest.mark.parametrize(

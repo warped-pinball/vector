@@ -318,6 +318,45 @@ select {
   background: var(--bg);
   color: var(--text);
 }
+.pw {
+  display: flex;
+  gap: 0.4rem;
+}
+.pw button {
+  flex: none;
+  padding: 0 0.7rem;
+  color: var(--muted);
+}
+.pw svg {
+  width: 1.2rem;
+  height: 1.2rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  display: block;
+}
+.pw [aria-pressed="true"] {
+  color: var(--text);
+}
+dl.changes {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.3rem 0.9rem;
+  margin: 0.8rem 0 0;
+}
+dl.changes dt {
+  color: var(--muted);
+}
+dl.changes dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+dl.changes dd.how {
+  font-weight: 400;
+  color: var(--muted);
+  text-align: right;
+}
 input.initials {
   max-width: 6rem;
   text-transform: uppercase;
@@ -545,6 +584,10 @@ progress {
   padding: 0.6rem 1rem;
   max-width: 90vw;
   box-shadow: 0 8px 24px #0006;
+}
+b.bad {
+  color: var(--danger);
+  font-weight: 600;
 }
 .toast.bad {
   border-color: var(--danger);

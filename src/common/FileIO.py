@@ -6,10 +6,6 @@ import gc
 import json
 
 import SPI_DataStore as DataStore
-from logger import logger_instance
-
-Log = logger_instance
-
 
 # Logic for importing scores supporting any format changes
 def upgrade_score_file_format(data):
@@ -103,27 +99,6 @@ def download_names(request):
                 "body": json.dumps({"error": "An error occurred while generating the download."}),
             }
         )
-
-
-def download_log():
-    try:
-        # Prepare the response headers
-        headers = {
-            "Content-Type": "text/plain",
-            "Content-Disposition": "attachment; filename=log.txt",
-            "Connection": "close",
-        }
-
-        # Generator function to stream
-        def log_stream_generator():
-            for line in logger_instance.get_logs_stream():
-                yield line
-
-        return log_stream_generator(), 200, headers
-
-    except Exception as e:
-        print(f"Error generating download: {e}")
-        return "An error occurred while generating the download.", 500
 
 
 def crc16_ccitt(data: bytes, crc: int = 0xFFFF) -> int:

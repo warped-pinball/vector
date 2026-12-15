@@ -20,6 +20,25 @@ export function icon(path) {
   return t.content.firstChild;
 }
 
+// A password field with a button that shows what was typed.
+export function passwordField(props) {
+  const input = h("input", { type: "password", ...props });
+  const eye = h(
+    "button",
+    { type: "button", "aria-label": "Show password", "aria-pressed": "false" },
+    icon(
+      "M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
+    ),
+  );
+  eye.onclick = () => {
+    const show = input.type === "password";
+    input.type = show ? "text" : "password";
+    eye.setAttribute("aria-pressed", show);
+    eye.setAttribute("aria-label", show ? "Hide password" : "Show password");
+  };
+  return { input, field: h("div", { class: "pw" }, input, eye) };
+}
+
 export const formatScore = (score) => {
   const n = parseInt(score, 10);
   return isNaN(n) ? String(score ?? "") : n.toLocaleString();

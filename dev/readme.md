@@ -64,7 +64,7 @@ Create a `dev/config.json` file so the sync script can configure Wi‑Fi and gam
   "ssid": "Your WiFi SSID",
   "password": "Your WiFi Password",
   "gamename": "GenericSystem11",
-  "Gpassword": ""
+  "Gpassword": "Your admin password"
 }
 ```
 
@@ -84,6 +84,37 @@ The script packages files from `build/<hardware>` by default and writes
 `update.json` to the repository root. Supplying `--build-dir` is optional; if
 you point it at the root `build` directory the script automatically selects the
 appropriate hardware subfolder.
+
+### The compressed update
+
+Every build also publishes the same update in a smaller format:
+
+```bash
+python dev/build_update.py --version 1.2.3 --target_hardware sys11 \
+  --stream-output update.bin
+```
+
+`update.bin` is every file of the build as raw bytes in one zlib stream,
+behind a header line of JSON and in front of the signature line. A board
+checks the signature and then decompresses the stream straight onto its
+flash, so it needs room for the compressed file only. The stream uses a 512
+byte window (`WINDOW_BITS` in `dev/build_update.py`), which is what the
+board holds in RAM; the stream itself says which window it needs, so that
+can change without a new updater on the boards. It always holds the whole
+build, because installing it removes every file it does not list.
+
+The updater tells the two formats apart by the file's first line, so a board
+takes either from the same update link. The site's `latest.json` lists both:
+`url` and `sha256` for the usual `update.json`, and `bin` (with its own `url`
+and `sha256`) for the compressed one. The updater reads `url` and `sha256`,
+so boards download `update.json`. Moving boards to the compressed update
+means reading `bin` there (`verify_release` in `src/common/update.py`). To
+try it before then, give a board the `.bin` address from `latest.json` as a
+developer build.
+
+`dev/tests/test_update_install.py` installs both formats on a stand-in for
+the board's flash, and runs the updater of every release since 1.0.0 (kept in
+`dev/tests/data/updaters`) on the usual update file.
 
 ## Flash and RAM report
 
