@@ -501,7 +501,7 @@ def test_a_late_bonus_stays_with_the_ball_that_earned_it(tab):
 
     tab.page.route("**/api/game/status", answer)
     tab.open(settle=1500 * len(steps) + 4000)
-    balls = lambda player: tab.page.locator(f".scoregraph g.p{player} .num").all_inner_texts()  # noqa: E731
+    balls = lambda player: tab.page.locator(f".scoregraph g.p{player} .num").all_text_contents()  # noqa: E731
     assert balls(1) == ["1", "2"]
     assert balls(2) == ["1", "2"]
     # player 2's second ball starts at 1,900: the bonus is under ball 1, and the rise to it is nearly straight up
