@@ -28,6 +28,7 @@ challenges = {}
 _CHALLENGE_EXPIRATION_SECONDS = const(60)
 _AUTH_MAX_FAILURES = const(5)
 _AUTH_LOCKOUT_SECONDS = const(30)
+_RELEASE_REFRESH_MS = const(6 * 60 * 60 * 1000)
 _auth_failures = 0
 _boot_id = 0
 _auth_locked_until = 0
@@ -128,20 +129,10 @@ def add_route(path, auth=False, cool_down_seconds=0, single_instance=False, fini
 
 
 def get_content_type(file_path):
-    content_type_mapping = {
-        ".css": "text/css",
-        ".js": "application/javascript",
-        ".html": "text/html",
-        ".png": "image/png",
-        ".jpg": "image/jpeg",
-        ".jpeg": "image/jpeg",
-        ".gif": "image/gif",
-        ".svg": "image/svg+xml",
-        ".gz": "application/gzip",
-    }
-    for extension, content_type in content_type_mapping.items():
-        if file_path.endswith(extension):
-            return content_type
+    if file_path.endswith(".html"):
+        return "text/html"
+    if file_path.endswith(".json"):
+        return "application/json"
     return "application/octet-stream"
 
 
@@ -151,18 +142,15 @@ def create_file_handler(file_path):
     is_gz = file_path.endswith(".gz")
     served_path = file_path[:-3] if is_gz else file_path
 
+    # A gzip file ends with the CRC and length of what is inside it, which
+    # changes whenever the content does. Reading those 8 bytes costs nothing
+    # at boot, where hashing the whole page took time and memory.
     try:
-        hasher = hashlib_sha256()
         with open(file_path, "rb") as f:
-            buff = bytearray(1024)
-            while True:
-                buff[0:] = f.read(1024)
-                if not buff:
-                    break
-                hasher.update(buff)
-        etag = hexlify(hasher.digest()[:8]).decode()
+            f.seek(-8, 2)
+            etag = hexlify(f.read(8)).decode()
     except Exception as e:
-        print(f"Failed to calculate ETag for {file_path}: {e}")
+        print(f"Failed to read ETag for {file_path}: {e}")
         etag = random_hex(8)
 
     def file_stream_generator():
@@ -183,22 +171,22 @@ def create_file_handler(file_path):
         headers = {
             "Content-Type": get_content_type(served_path),
             "Connection": "close",
-            "Cache-Control": "public, max-age=31536000, immutable",
+            # The browser keeps the page but asks each time whether it is
+            # still current (a 304 with no body), so an updated board never
+            # shows the page of the version before.
+            "Cache-Control": "no-cache",
             "ETag": etag,
         }
-        # Always advertise Content-Length for static assets to prevent truncated
-        # transfers from being cached as complete when using Cache-Control: immutable.
-        # For gzipped files, this is the compressed size sent over the socket.
+        # Always advertise Content-Length so a truncated transfer is never
+        # cached as complete. For gzipped files this is the compressed size
+        # sent over the socket.
         try:
             headers["Content-Length"] = os.stat(file_path)[6]
         except Exception as e:
             print(f"Failed to stat {file_path}: {e}")
 
         if is_gz:
-            if served_path.endswith(".svg"):
-                headers["Content-Type"] = "application/gzip"
-            else:
-                headers["Content-Encoding"] = "gzip"
+            headers["Content-Encoding"] = "gzip"
         return file_stream_generator(), 200, headers
 
     return route_wrapper(file_handler)
@@ -2268,7 +2256,7 @@ def app_get_switch_diagnostics(request):
 #
 # Updates
 #
-@add_route("/api/update/check", cool_down_seconds=10)
+@add_route("/api/update/check")
 def app_updates_available(request):
     """
     @api
@@ -2281,7 +2269,7 @@ def app_updates_available(request):
         - code: 502
           description: The update information could not be fetched or its signature did not check out
       body:
-        description: The release record from latest.json, once its Warped Pinball signature checks out. ``sha256`` goes to the apply route; ``notes`` is signed, so the admin page renders it as HTML.
+        description: The release record from latest.json, once its Warped Pinball signature checks out. ``sha256`` goes to the apply route. ``signed`` is the record as it was signed (``payload``, a JSON string, and its ``signature``); the admin page checks that signature again and renders the signed ``notes`` as HTML.
         example:
             {
                 "release_page": "https://github.com/...",
@@ -2290,14 +2278,15 @@ def app_updates_available(request):
                 "url": "https://github.com/...",
                 "version": "1.9.0",
                 "sha256": "<hex digest of the update file contents>",
-                "signature": "<base64 RSA signature of that digest>"
+                "signature": "<base64 RSA signature of that digest>",
+                "signed": {"payload": "<the record as a JSON string>", "signature": "<base64 RSA signature of the payload>"}
             }
     @end
     """
-    from update import fetch_latest_release
+    from update import latest_release
 
     try:
-        return fetch_latest_release()
+        return latest_release()
     except Exception as e:
         return json_dumps({"error": f"Could not verify update information: {e}"}), 502, "application/json"
 
@@ -2336,7 +2325,7 @@ def app_apply_update(request):
     @end
     """
     from logger import logger_instance as Log
-    from update import apply_update, fetch_latest_release
+    from update import apply_update, latest_release
 
     yield json_dumps({"log": "Starting update", "percent": 0})
     data = request.data
@@ -2345,7 +2334,7 @@ def app_apply_update(request):
     # Callers like Origin only send the url; take the checksum from the signed release record when it is the latest release
     if not skip_signature_check and not expected_sha256:
         try:
-            latest = fetch_latest_release()
+            latest = latest_release()
             if latest.get("url") == data["url"]:
                 expected_sha256 = latest.get("sha256")
         except Exception as e:
@@ -2587,6 +2576,11 @@ def connect_to_wifi():
                 clear_fault(ALL_WIFI)
 
             schedule(initialize_timedate, 5000, log="Server: Initialize time & date")
+            # the update check answers from what this keeps, so no page waits on the internet
+            from update import refresh_release
+
+            unschedule_by_name("refresh_release")
+            schedule(refresh_release, 30000, _RELEASE_REFRESH_MS)
             Pico_Led.on()
             return True
 
