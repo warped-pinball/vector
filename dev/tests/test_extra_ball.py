@@ -49,6 +49,8 @@ def config(path):
         ("src/sys11/config/GameShow_LA3.json", 0xAD),
         ("src/sys11/config/Pinbot_V2.json", 0xB0),
         ("src/wpc/config/AttackMars_11.json", 0x3B7),
+        ("src/whitestar/config/Monopoly_303.json", 0x2D1),
+        ("src/whitestar/config/Godzilla_205.json", 0x20D),
     ],
 )
 def test_proven_addresses(path, address):
