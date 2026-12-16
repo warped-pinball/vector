@@ -30,5 +30,11 @@
     "HighScores": {
         "Type": 30,
         "ScoreAdr": 719
+    },
+    "Bonus": {
+        "Type": 1,
+        "Address": 17,
+        "Unit": 1000,
+        "Multiplier": [[517, 128, 0, 2], [517, 64, 0, 3], [517, 32, 0, 5]]
     }
 }
