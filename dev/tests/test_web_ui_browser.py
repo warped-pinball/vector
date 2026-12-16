@@ -1041,3 +1041,25 @@ def test_adjustment_profiles_are_picked_captured_and_renamed_in_one_list(tab, sy
         assert tab.errors == []
     finally:
         profiles[:] = before
+
+
+def test_header_comes_back_on_a_small_scroll_up(tab):
+    tab.open("#/admin", 2000)
+    page = tab.page
+    top = lambda: round(page.locator("header.top").bounding_box()["y"])  # noqa: E731
+    assert top() == 0
+    page.mouse.move(400, 300)
+    page.mouse.wheel(0, 900)
+    page.wait_for_timeout(600)
+    assert page.evaluate("scrollY") > 500 and top() < -40, "out of the way while reading down"
+    page.mouse.wheel(0, -40)
+    page.wait_for_timeout(600)
+    assert page.evaluate("scrollY") > 500 and top() == 0
+    assert tab.errors == []
+
+
+def test_help_lists_every_way_to_reach_us_alike(tab):
+    tab.open("#/admin/help", 2000)
+    names = tab.page.locator(".pane .reach dt, section .reach dt").all_text_contents()
+    assert names == ["Discord", "Email", "Facebook", "GitHub", "Pinside", "YouTube"]
+    assert tab.errors == []

@@ -189,6 +189,23 @@ document.addEventListener("reach", async ({ detail: reachable }) => {
   }
 });
 
+// The header steps aside while the page is scrolled down and comes back as
+// soon as it is scrolled up, so it is never a long way off.
+let scrolledTo = 0;
+addEventListener(
+  "scroll",
+  () => {
+    const y = Math.max(0, scrollY);
+    if (Math.abs(y - scrolledTo) < 4) return;
+    document.documentElement.classList.toggle(
+      "headless",
+      y > scrolledTo && y > 64,
+    );
+    scrolledTo = y;
+  },
+  { passive: true },
+);
+
 const showLogout = () => logoutButton.classList.toggle("hide", !loggedIn());
 onAuthChange(showLogout);
 showLogout();

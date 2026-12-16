@@ -104,6 +104,22 @@ main.wrap {
 }
 
 /* header and navigation */
+/* The header leaves as the page is scrolled down and is back the moment it
+   is scrolled up at all. --head is the room it takes at the top just now,
+   for the other things that stick there. */
+:root {
+  --head: 4rem;
+}
+.headless {
+  --head: 0rem;
+}
+.top {
+  position: sticky;
+  top: calc(var(--head) - 4rem);
+  z-index: 25;
+  background: var(--bg);
+  transition: top 0.2s ease;
+}
 .top .wrap {
   position: relative;
   display: flex;
@@ -568,7 +584,8 @@ progress {
 }
 .lost {
   position: sticky;
-  top: 0;
+  top: var(--head);
+  transition: top 0.2s ease;
   z-index: 8; /* under the list of games and anything else that opens */
   display: flex;
   flex-wrap: wrap;
@@ -1244,7 +1261,8 @@ b.bad {
   flex-direction: column;
   gap: 0.15rem;
   position: sticky;
-  top: 1rem;
+  top: calc(var(--head) + 1rem);
+  transition: top 0.2s ease;
   align-self: start;
 }
 .cats a {
@@ -1264,7 +1282,7 @@ b.bad {
 }
 /* every category on one page; the last is tall enough to reach the top */
 .pane section {
-  scroll-margin-top: 1rem;
+  scroll-margin-top: 5rem;
   padding-bottom: 4rem;
 }
 .pane section:last-child {
@@ -1287,7 +1305,7 @@ b.bad {
   /* the category list stows away at the side */
   .cats {
     position: fixed;
-    z-index: 21;
+    z-index: 27; /* over the header, which stays on screen */
     top: 0;
     bottom: 0;
     left: 0;
@@ -1315,7 +1333,7 @@ b.bad {
   .shade {
     display: block;
     position: fixed;
-    z-index: 20;
+    z-index: 26;
     inset: 0;
     background: #000a;
     opacity: 0;
@@ -1331,7 +1349,8 @@ b.bad {
     align-items: center;
     gap: 0.6rem;
     position: sticky;
-    top: 0;
+    top: var(--head);
+    transition: top 0.2s ease;
     z-index: 2;
     width: calc(100% + 2.5rem);
     margin: -0.5rem -1.25rem 0.5rem;
@@ -1350,7 +1369,7 @@ b.bad {
     fill: currentColor;
   }
   .pane section {
-    scroll-margin-top: 3.75rem;
+    scroll-margin-top: 7.75rem;
   }
 }
 .pane h1 {

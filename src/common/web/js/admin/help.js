@@ -85,19 +85,56 @@ export default {
           " on our site. If your ROM is not there, ask us: we may be able to add it.",
         ),
       ),
-      help(
-        "Something else",
+      h("h3", null, "Reach us"),
+      h(
+        "p",
+        null,
+        "Questions, bugs, ideas, or a story to share: use whichever of these you like. They all reach us.",
+      ),
+      h(
+        "dl",
+        { class: "reach" },
+        h("dt", null, link("https://discord.gg/eCPxrsusCm", "Discord")),
+        h("dd", null, "Chat with us and other owners"),
         h(
-          "p",
+          "dt",
           null,
-          link("https://discord.gg/eCPxrsusCm", "Ask on Discord"),
-          ", the fastest way to reach us and other owners, or ",
+          h("a", { href: "mailto:support@warpedpinball.com" }, "Email"),
+        ),
+        h("dd", null, "support@warpedpinball.com"),
+        h(
+          "dt",
+          null,
+          link(
+            "https://www.facebook.com/profile.php?id=61582953387700",
+            "Facebook",
+          ),
+        ),
+        h("dd", null, "Message our page"),
+        h(
+          "dt",
+          null,
           link(
             "https://github.com/warped-pinball/vector/issues/new/choose",
-            "report a bug or request a feature",
+            "GitHub",
           ),
-          ".",
         ),
+        h("dd", null, "Open an issue for a bug or a feature"),
+        h(
+          "dt",
+          null,
+          link(
+            "https://pinside.com/pinball/community/pinsiders/supersonicpin",
+            "Pinside",
+          ),
+        ),
+        h("dd", null, "Send a message to supersonicpin"),
+        h(
+          "dt",
+          null,
+          link("https://www.youtube.com/@warpedpinball", "YouTube"),
+        ),
+        h("dd", null, "Comment on a video"),
       ),
     );
   },
