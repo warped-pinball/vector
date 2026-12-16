@@ -82,7 +82,7 @@ async function load(body) {
     };
     const shown = h(
       "span",
-      { class: exists || name ? "nm" : "nm empty" },
+      { class: exists || name ? "nm" : "nm unset" },
       name || (exists ? label : "Empty"),
     );
     const row = h("label", { class: active ? "row on" : "row" }, radio, shown);

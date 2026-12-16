@@ -1390,6 +1390,7 @@ b.bad {
   display: grid;
   gap: 0.125rem;
   max-width: 26rem;
+  margin-top: 0.75rem;
 }
 .profiles .row {
   display: flex;
@@ -1437,7 +1438,7 @@ b.bad {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-.profiles .nm.empty {
+.profiles .nm.unset {
   font-weight: 400;
   color: var(--muted);
 }
