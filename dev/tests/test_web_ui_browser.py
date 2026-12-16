@@ -23,6 +23,7 @@ import re
 import shutil
 import sys
 import threading
+import time
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -518,7 +519,8 @@ def test_a_streak_is_a_burst_with_more_rises_than_the_games_others(tab):
     score = [0]
 
     def answer(route):
-        began.append(time.time()) if not began else None
+        if not began:
+            began.append(time.time())
         t = time.time() - began[0]
         if t >= 24 or t % 4 < 1.2:
             score[0] += 10
