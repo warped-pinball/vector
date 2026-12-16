@@ -6,6 +6,7 @@ import DataMapper
 import SharedState as S
 from logger import logger_instance
 from origin import push_game_state
+from Shadow_Ram_Definitions import shadowRam
 
 log = logger_instance
 
@@ -43,6 +44,10 @@ def game_report():
         if modes and gameActive:
             data["Modes"] = modes
 
+        # End of ball bonus so far, before the multiplier
+        if gameActive and S.gdata.get("Bonus", {}).get("Type"):
+            data["Bonus"], data["BonusX"] = read_bonus(S.gdata["Bonus"])
+
         # Add active format name
         active_format = getattr(S, "active_format", {})
         data["ActiveFormatName"] = active_format.get("Name", "Standard")
@@ -54,6 +59,31 @@ def game_report():
         log.log(f"GSTAT: Error in report generation: {e}")
 
     return data
+
+
+def read_bonus(cfg):
+    """End of ball bonus as (points before the multiplier, multiplier).
+
+    Config section, addresses found from the game ROM (see ConfigTools):
+        "Bonus": {"Type": t, "Address": a, "Unit": u, "Multiplier": rules}
+        Type 1: Bonus = (the byte at a + "Offset", default 0) times u.
+        Type 2: Bonus = "Length" BCD bytes from a, most significant first, times u.
+    rules is a list of [address, mask, value, multiplier]: the first rule
+    where (byte & mask) == value gives the multiplier, 1 when none matches.
+    """
+    adr = cfg["Address"]
+    if cfg["Type"] == 2:
+        value = 0
+        for b in shadowRam[adr : adr + cfg.get("Length", 1)]:
+            value = value * 100 + (b >> 4) * 10 + (b & 0x0F)
+    else:
+        value = shadowRam[adr] + cfg.get("Offset", 0)
+    multiplier = 1
+    for rule in cfg.get("Multiplier", ()):
+        if shadowRam[rule[0]] & rule[1] == rule[2]:
+            multiplier = rule[3]
+            break
+    return value * cfg.get("Unit", 1), multiplier
 
 
 # this is called at 4 calls per second
