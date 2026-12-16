@@ -67,6 +67,17 @@ def test_report_counts_extra_balls_during_a_game(game):
     assert "ExtraBalls" not in game.status.game_report()
 
 
+def test_shoot_again_lamp(game):
+    """Bally: the Shoot Again lamp, a lamp bit that reads 0 while lit."""
+    section = config("src/classic/config/Supersonic_10.json")["ExtraBall"]
+    assert section == {"Type": 2, "Address": 0x20A, "Mask": 0x10}
+    game.state.gdata = {"ExtraBall": section}
+    game.ram[0x20A] = 0x7F  # credit lamp lit, Shoot Again out
+    assert game.status.game_report()["ExtraBalls"] == 0
+    game.ram[0x20A] = 0x6F  # Shoot Again lit
+    assert game.status.game_report()["ExtraBalls"] == 1
+
+
 @pytest.mark.parametrize("gdata", [{}, {"ExtraBall": {"Type": 0}}])
 def test_no_extra_ball_section(game, gdata):
     game.state.gdata = gdata
