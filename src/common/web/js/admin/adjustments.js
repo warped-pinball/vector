@@ -112,22 +112,24 @@ async function load(body) {
       row.replaceChildren(radio, input);
       input.focus();
     };
-    if (exists || name)
-      row.append(
-        h(
-          "button",
-          {
-            class: "pen",
-            "aria-label": `Rename ${label}`,
-            title: "Rename",
-            onclick: rename,
-          },
-          icon(
-            "M3 17.25V21h3.750L17.810 9.940l-3.750-3.750zM20.710 7.040a1 1 0 0 0 0-1.410l-2.340-2.340a1 1 0 0 0-1.410 0l-1.830 1.830 3.750 3.750z",
-          ),
+    // an empty profile can be named too, before anything is captured into it
+    row.append(
+      h(
+        "button",
+        {
+          class: "pen",
+          "aria-label": `Rename ${label}`,
+          title: "Rename",
+          onclick: rename,
+        },
+        icon(
+          "M3 17.25V21h3.750L17.810 9.940l-3.750-3.750zM20.710 7.040a1 1 0 0 0 0-1.410l-2.340-2.340a1 1 0 0 0-1.410 0l-1.830 1.830 3.750 3.750z",
         ),
-      );
+      ),
+    );
     if (active) row.append(h("span", { class: "inuse" }, "In use"));
+    else if (name && !exists)
+      row.append(h("small", { class: "muted" }, "Empty"));
     row.append(
       h("span", { class: "spacer" }),
       h(
@@ -137,7 +139,7 @@ async function load(body) {
           "aria-label": `Capture the current adjustments as ${label}`,
           onclick: (event) => (event.preventDefault(), capture()),
         },
-        exists ? "Capture" : "Capture current adjustments",
+        "Capture",
       ),
     );
     list.append(row);

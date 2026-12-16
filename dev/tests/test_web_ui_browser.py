@@ -1016,10 +1016,20 @@ def test_adjustment_profiles_are_picked_captured_and_renamed_in_one_list(tab, sy
         if profiles[1][1]:  # the stand-in may have a game going, which refuses the switch
             assert "IN USE" in page.locator(".profiles .row").nth(1).inner_text().upper()
         # capture into an empty one
-        page.locator(".profiles .row").nth(2).get_by_role("button").click()
-        page.get_by_role("button", name="Capture", exact=True).click()
+        assert page.locator(".profiles .row").nth(2).locator("button.link").inner_text() == "Capture"
+        page.locator(".profiles .row").nth(2).locator("button.link").click()
+        page.locator("dialog[open]").get_by_role("button", name="Capture", exact=True).click()
         page.wait_for_timeout(800)
         assert profiles[2][2]
+        # an empty profile can be named before anything is captured into it
+        assert not profiles[3][2]
+        page.get_by_role("button", name="Rename Profile 4").click()
+        field = page.get_by_label("Name of profile 4")
+        field.fill("Party")
+        field.press("Enter")
+        page.wait_for_timeout(800)
+        assert profiles[3][0] == "Party" and not profiles[3][2]
+        assert page.locator(".profiles .row").nth(3).locator("input[type=radio]").is_disabled()
         # rename where the name is shown
         page.get_by_role("button", name="Rename Tournament").click()
         field = page.get_by_label("Name of profile 2")
