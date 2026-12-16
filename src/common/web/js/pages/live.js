@@ -437,6 +437,7 @@ function strike(p) {
 // the board; the page keeps what it saw while it was open.
 //
 function scoreGraph(players, grid) {
+  const LEAD = 0.8; // how far up the graph the best score sits
   const JUMP = 0.2; // seconds a jump in score takes up, at most
   const QUIET = 0.75; // seconds of a pause in scoring that are drawn
   const REST = 1.5; // seconds without a rise before a bonus count is over
@@ -523,12 +524,11 @@ function scoreGraph(players, grid) {
       line.end = [played, p.value];
       lines.push(line);
     });
-    // the scale tops out on a round number a little above the best score
+    // the leader sits about four fifths of the way up, with room above
     const best = Math.max(1, ...players.map((p) => p.value));
-    const step = gridStep(best);
     return {
       total: Math.max(30, ...players.map(length)),
-      max: Math.ceil(best / step) * step,
+      max: best / LEAD,
       lines,
     };
   }
@@ -592,7 +592,8 @@ function scoreGraph(players, grid) {
   }
   function between(from, to, k) {
     const mix = (a, b) => a + (b - a) * k;
-    const point = (a, b) => [mix(a[0], b[0]), mix(a[1], b[1]), b[2]];
+    // time glides and so does the scale, but a score is where it is at once
+    const point = (a, b) => [mix(a[0], b[0]), b[1], b[2]];
     return {
       total: mix(from.total, to.total),
       max: mix(from.max, to.max),
@@ -659,7 +660,8 @@ function scoreGraph(players, grid) {
       marks += `<circle class="end p${i + 1}" cx="${x(end[0])}" cy="${y(
         end[1],
       )}" r="${up ? 4.5 : 3}"/>`;
-      ends.push({ i, y: +y(end[1]), score: end[1] });
+      // a jackpot can leave the graph for a moment; its name stays in sight
+      ends.push({ i, y: Math.max(top, +y(end[1])), score: end[1] });
     });
     // names at the right, nudged apart so they never sit on each other
     ends

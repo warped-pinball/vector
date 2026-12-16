@@ -1006,7 +1006,7 @@ b.bad {
   display: block;
   width: 100%;
   margin-top: 0.25rem;
-  overflow: visible;
+  overflow: hidden;
 }
 .scoregraph text {
   font-size: 11px;
