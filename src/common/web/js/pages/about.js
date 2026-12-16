@@ -6,18 +6,24 @@ import { h } from "../ui.js";
 const link = (href, text, cls) =>
   h("a", { href, target: "_blank", rel: "noopener", class: cls }, text);
 
-// One of our videos, shown only when YouTube can be reached: a board often
+// Our newest video (the channel's uploads list starts with it), shown only when YouTube can be reached: a board often
 // sits on a network with no way out, and an empty player says nothing.
-const VIDEO = "https://www.youtube-nocookie.com/embed/eGVe5E9X-2I";
+const VIDEO =
+  "https://www.youtube-nocookie.com/embed/videoseries?list=UUJy5AnD-BFx9A55_MMwzmhg";
+
+const SIGNS_OF_YOUTUBE = [
+  "https://www.youtube.com/favicon.ico",
+  "https://i.ytimg.com/vi/eGVe5E9X-2I/default.jpg",
+];
 
 function video() {
   const box = h("section", { class: "video", hidden: true });
-  const probe = new Image();
-  probe.onload = () => {
+  const show = () => {
+    if (!box.hidden) return;
     box.append(
       h("iframe", {
         src: VIDEO,
-        title: "A video from Warped Pinball",
+        title: "Our newest video",
         loading: "lazy",
         allow: "fullscreen; picture-in-picture; encrypted-media",
         allowfullscreen: true,
@@ -26,7 +32,11 @@ function video() {
     );
     box.hidden = false;
   };
-  probe.src = "https://www.youtube.com/favicon.ico";
+  for (const sign of SIGNS_OF_YOUTUBE) {
+    const probe = new Image();
+    probe.onload = show;
+    probe.src = sign;
+  }
   return box;
 }
 

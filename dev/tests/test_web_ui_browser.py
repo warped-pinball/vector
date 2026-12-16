@@ -1069,12 +1069,12 @@ def test_help_ends_with_a_plain_list_of_ways_to_reach_us(tab):
 def test_about_shows_a_video_only_when_youtube_answers(tab):
     tab.open("#/about", 2000)
     assert tab.page.locator(".video").is_hidden() and tab.page.locator("iframe").count() == 0, "no way out to YouTube here"
-    dot = base64.b64decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
-    tab.page.route("https://www.youtube.com/favicon.ico", lambda route: route.fulfill(body=dot, content_type="image/gif"))
+    dot = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
+    tab.page.route("https://i.ytimg.com/**", lambda route: route.fulfill(body=dot, content_type="image/png"))
     tab.page.route("https://www.youtube-nocookie.com/**", lambda route: route.fulfill(body="<p>video</p>", content_type="text/html"))
     tab.go("#/scores", 800)
     tab.go("#/about", 1500)
     frame = tab.page.locator(".video iframe")
-    assert frame.is_visible() and frame.get_attribute("src").startswith("https://www.youtube-nocookie.com/embed/")
+    assert frame.is_visible() and frame.get_attribute("src").startswith("https://www.youtube-nocookie.com/embed/videoseries?list=UU")
     assert tab.page.frame_locator(".video iframe").locator("p").inner_text() == "video", "the page's policy refused the player"
     assert tab.errors == []
