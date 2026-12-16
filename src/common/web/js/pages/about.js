@@ -6,6 +6,30 @@ import { h } from "../ui.js";
 const link = (href, text, cls) =>
   h("a", { href, target: "_blank", rel: "noopener", class: cls }, text);
 
+// One of our videos, shown only when YouTube can be reached: a board often
+// sits on a network with no way out, and an empty player says nothing.
+const VIDEO = "https://www.youtube-nocookie.com/embed/eGVe5E9X-2I";
+
+function video() {
+  const box = h("section", { class: "video", hidden: true });
+  const probe = new Image();
+  probe.onload = () => {
+    box.append(
+      h("iframe", {
+        src: VIDEO,
+        title: "A video from Warped Pinball",
+        loading: "lazy",
+        allow: "fullscreen; picture-in-picture; encrypted-media",
+        allowfullscreen: true,
+        referrerpolicy: "strict-origin-when-cross-origin",
+      }),
+    );
+    box.hidden = false;
+  };
+  probe.src = "https://www.youtube.com/favicon.ico";
+  return box;
+}
+
 export function mount(root) {
   root.append(
     h(
@@ -43,6 +67,7 @@ export function mount(root) {
           ),
         ),
       ),
+      video(),
       h(
         "section",
         { class: "cols2" },

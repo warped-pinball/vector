@@ -180,6 +180,7 @@ class Builder:
                 "style-src 'unsafe-inline'",
                 "img-src 'self' data: blob: https:",
                 "font-src data:",
+                "frame-src https://www.youtube-nocookie.com",  # the video on About
                 "connect-src 'self'",
                 "manifest-src 'self'",
                 "base-uri 'none'",

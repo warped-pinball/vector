@@ -1533,6 +1533,13 @@ details .notes {
 details ol {
   padding-left: 1.2rem;
 }
+.links {
+  list-style: none;
+  padding: 0;
+  margin-top: 0.5rem;
+  display: grid;
+  gap: 0.4rem;
+}
 .notes {
   overflow-wrap: anywhere;
 }
@@ -1725,14 +1732,26 @@ details ol {
   margin: 0 auto;
 }
 .hero {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 1.5rem 2rem;
+  display: grid;
+  justify-items: center;
+  gap: 1rem;
+  text-align: center;
 }
 .hero img {
   width: 150px;
   height: 150px;
+}
+.video {
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+}
+.video iframe {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  border-radius: 10px;
 }
 .tag {
   font-size: 1.7rem;
@@ -1758,7 +1777,7 @@ details ol {
 .lead {
   font-size: 1.15rem;
   max-width: 44ch;
-  margin-top: 0.75rem;
+  margin: 0.75rem auto 0;
 }
 .cols2 {
   display: grid;
@@ -1772,6 +1791,7 @@ details ol {
 .cta {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 0.6rem;
   margin-top: 1.25rem;
 }
