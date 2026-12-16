@@ -984,6 +984,8 @@ def test_switch_health_names_the_worst_and_tells_which_switch_was_picked(tab):
     worst = page.locator(".worst button")
     assert 1 <= worst.count() <= 5
     assert page.locator(".worst button.red").count() == worst.count(), "the stand-in has more than five red switches"
+    assert page.locator(".worst h3").inner_text() == "Least healthy"
+    assert worst.nth(0).locator("small").inner_text() == "0%"
     assert page.locator(".tip").is_hidden()
     worst.nth(1).click()
     number = worst.nth(1).locator("b").inner_text()

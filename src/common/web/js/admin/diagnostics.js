@@ -87,7 +87,7 @@ const STATES = {
   yellow: "Not hit for a while",
   red: "Not hit for a long time",
 };
-const WORST = 5; // how many switches the list beside the matrix calls out
+const WORST = 5; // how many switches the list beside the matrix names
 
 async function switches(box, grid, tip, worst) {
   grid.textContent = "Loading…";
@@ -179,10 +179,11 @@ async function switches(box, grid, tip, worst) {
       { class: sw.state, onclick: () => pick(sw) },
       h("i"),
       h("b", null, sw.number),
-      sw.label || "Switch",
+      h("span", null, sw.label || "Switch"),
+      h("small", null, `${sw.value}%`),
     );
   worst.replaceChildren(
-    h("h3", null, poor.length ? "Check these first" : "Nothing to check"),
+    h("h3", null, poor.length ? "Least healthy" : "All healthy"),
     ...(poor.length
       ? poor.map((sw) => sw.line)
       : [h("p", { class: "muted" }, "Every switch has closed lately.")]),

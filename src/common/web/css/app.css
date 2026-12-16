@@ -1654,7 +1654,7 @@ details ol {
 }
 .worst button {
   display: grid;
-  grid-template-columns: 0.7rem 1.6rem 1fr;
+  grid-template-columns: 0.7rem 1.6rem 1fr auto;
   gap: 0.5rem;
   align-items: center;
   text-align: left;
@@ -1663,6 +1663,10 @@ details ol {
   border-radius: 8px;
   padding: 0.4rem 0.5rem;
   margin-left: -0.5rem;
+}
+.worst small {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 .worst button.sel {
   background: var(--raised);
@@ -1732,10 +1736,34 @@ details ol {
   margin: 0 auto;
 }
 .hero {
-  display: grid;
-  justify-items: center;
-  gap: 1rem;
-  text-align: center;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 1.25rem 2rem;
+}
+/* a small label over a part of the page */
+.over {
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: -1.75rem;
+}
+.video .over {
+  margin-bottom: 0.75rem;
+}
+@media (max-width: 640px) {
+  .hero {
+    text-align: center;
+  }
+  .hero .cta {
+    justify-content: center;
+  }
+  .hero .lead {
+    margin-inline: auto;
+  }
 }
 .hero img {
   width: 150px;
@@ -1777,7 +1805,7 @@ details ol {
 .lead {
   font-size: 1.15rem;
   max-width: 44ch;
-  margin: 0.75rem auto 0;
+  margin-top: 0.75rem;
 }
 .cols2 {
   display: grid;
@@ -1791,7 +1819,6 @@ details ol {
 .cta {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   gap: 0.6rem;
   margin-top: 1.25rem;
 }

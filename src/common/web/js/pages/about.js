@@ -21,6 +21,12 @@ function video() {
   const show = () => {
     if (!box.hidden) return;
     box.append(
+      h(
+        "p",
+        { class: "over" },
+        "Our latest video on ",
+        link("https://www.youtube.com/@warpedpinball", "YouTube"),
+      ),
       h("iframe", {
         src: VIDEO,
         title: "Our newest video",
@@ -78,6 +84,7 @@ export function mount(root) {
         ),
       ),
       video(),
+      h("p", { class: "over" }, "What we make"),
       h(
         "section",
         { class: "cols2" },
