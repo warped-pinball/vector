@@ -96,6 +96,8 @@ class Session:
         self.context = browser.new_context(viewport={"width": width, "height": height})
         if logged_in:
             self.context.add_init_script(f"localStorage.setItem('password', '{PASSWORD}')")
+        # the tests must run the same with and without a way out to the internet
+        self.context.route(re.compile(r"^https://[^/]*(youtube|ytimg)"), lambda route: route.abort())
         self.page = self.context.new_page()
         self.errors = []
         self.requests = []
