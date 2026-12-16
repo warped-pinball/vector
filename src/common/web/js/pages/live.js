@@ -5,7 +5,7 @@
 import { get } from "../api.js";
 import { formatScore, h, icon, poll, recall, remember } from "../ui.js";
 
-const POST_GAME_HOLD_MS = 15000;
+const POST_GAME_HOLD_MS = 60000; // a finished game stays up this long at most
 // The board is asked for scores again a moment after each answer, never
 // before it: a slow board is asked less often, and requests cannot pile up.
 const CHECK_MS = 500; // the wait after an answer while a game is on
