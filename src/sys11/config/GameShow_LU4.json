@@ -2,5 +2,9 @@
     "GameInfo": {
         "GameName": "Bally's Game Show",
         "LinkTo": "GameShow_LA3"
+    },
+    "ExtraBall": {
+        "Type": 1,
+        "Address": 173
     }
 }

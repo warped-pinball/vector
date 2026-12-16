@@ -136,5 +136,9 @@
       ["Wheel Channel A", 60],
       ["Wheel Channel B", 60]
     ]
+  },
+  "ExtraBall": {
+      "Type": 1,
+      "Address": 1005
   }
 }

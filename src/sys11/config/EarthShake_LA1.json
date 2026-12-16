@@ -2,5 +2,9 @@
     "GameInfo": {
         "GameName": "Earth Shaker",
         "LinkTo": "EarthShake_LA3"
+    },
+    "ExtraBall": {
+        "Type": 1,
+        "Address": 182
     }
 }

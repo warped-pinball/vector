@@ -178,5 +178,9 @@
           "Format": "u8",
           "OffValue": 0
       }
+  },
+  "ExtraBall": {
+      "Type": 1,
+      "Address": 1038
   }
 }

@@ -6,6 +6,7 @@ import DataMapper
 import SharedState as S
 from logger import logger_instance
 from origin import push_game_state
+from Shadow_Ram_Definitions import shadowRam
 
 log = logger_instance
 
@@ -42,6 +43,13 @@ def game_report():
         modes = DataMapper.get_modes()
         if modes and gameActive:
             data["Modes"] = modes
+
+        # Extra balls the player up has waiting: the game counts one down
+        # as it goes into play, with the ball number unchanged. Config
+        # section, address found from the game ROM (see ConfigTools):
+        #   "ExtraBall": {"Type": 1, "Address": a}, a plain byte count
+        if gameActive and S.gdata.get("ExtraBall", {}).get("Type") == 1:
+            data["ExtraBalls"] = shadowRam[S.gdata["ExtraBall"]["Address"]]
 
         # Add active format name
         active_format = getattr(S, "active_format", {})
