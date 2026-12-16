@@ -91,5 +91,9 @@
         "Type": 1,
         "Address": 176,
         "LimitAdr": 1929
+    },
+    "BallSearch": {
+        "Type": 1,
+        "Signature": [174, 18, 174, 198, 19, 0]
     }
 }

@@ -390,6 +390,54 @@ def test_a_link_config_lays_its_own_sections_over_its_target(monkeypatch, tmp_pa
     assert loader.find_config_in_file("Base_1")["Tilt"] == {"Type": 10, "Address": 100}
 
 
+def test_system11_search_is_the_signature_showing_up_anywhere_in_ram(board):
+    signature = [0xDC, 0x8B, 0xA0, 0x6C]
+    board.shared.gdata = {"BallSearch": {"Type": 1, "Signature": signature}}
+    board.m.initialize()
+    board.ram[0x3D0:0x3D3] = bytes(signature[:3])  # part of it is not a search
+    for address in (0, 0x3D0, 0x3D0, 0, 0x514, 0):  # the thread block moves between searches
+        if address:
+            board.ram[address : address + 4] = bytes(signature)
+        board.m.poll()
+        board.ram[address : address + 4] = bytes(4)
+    assert board.m.searches == 2
+    assert board.sent == [("ball_search", {"round": 1, "count": 1}), ("ball_search", {"round": 1, "count": 2})]
+
+
+def test_system11_countdown_search_fires_when_the_marker_leaves_after_one(board):
+    marker = [0x56, 0x56, 0x60, 0x84]
+    board.shared.gdata = {"BallSearch": {"Type": 2, "Signature": marker}}
+    board.m.initialize()
+    # None = marker not in RAM. A switch hit sends the count back to 15, a drain removes the marker early.
+    for count in (None, 15, 14, 2, 1, 1, None, None, 10, 2, 1, 15, 14, None, 15, 1, None):
+        board.ram[0x410:0x415] = bytes(marker + [count]) if count else bytes(5)
+        board.m.poll()
+    assert board.m.searches == 2
+
+
+def test_system11_search_signatures_are_long_enough_to_be_unique():
+    seen = 0
+    for path in sorted((REPO_ROOT / "src" / "sys11" / "config").glob("*.json")):
+        search = json.loads(path.read_text()).get("BallSearch")
+        if search and search["Type"]:
+            seen += 1
+            assert search["Type"] in (1, 2) and set(search) == {"Type", "Signature"}, path.name
+            assert 4 <= len(search["Signature"]) <= 6 and len(set(search["Signature"])) >= 3, path.name
+            assert all(0 <= value <= 255 for value in search["Signature"]), path.name
+    assert seen == 8
+
+
+def test_every_address_is_inside_the_ram_vector_shadows():
+    # System 11 and 9 boards shadow 2K of game RAM, the others 8K
+    for system, size in (("sys11", 0x800), ("wpc", 0x2000), ("data_east", 0x2000), ("whitestar", 0x2000)):
+        for path in sorted((REPO_ROOT / "src" / system / "config").glob("*.json")):
+            config = json.loads(path.read_text())
+            for section in ("BallSearch", "Tilt"):
+                for key, value in config.get(section, {}).items():
+                    if key.endswith(("Address", "Adr")):
+                        assert 0 < value < size, (path.name, section, key)
+
+
 def test_system11_configs_point_at_the_tilt_bytes_the_roms_use():
     seen = 0
     for path in sorted((REPO_ROOT / "src" / "sys11" / "config").glob("*.json")):

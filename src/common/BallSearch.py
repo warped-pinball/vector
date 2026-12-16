@@ -5,6 +5,12 @@
 Ball searches and tilt warnings, read from a few bytes of the game's RAM.
 
 Config sections (addresses found from the game ROM, see ConfigTools):
+    "BallSearch": {"Type": 1, "Signature": [bytes]}
+        System 11. The search is a thread of the game script with no fixed
+        address; these bytes of its state are in RAM only while it fires.
+    "BallSearch": {"Type": 2, "Signature": [bytes]}
+        System 11, searches too short to catch. The bytes sit in front of a
+        countdown and leave RAM as the search fires, right after it read 1.
     "BallSearch": {"Type": 10, "Address": a}
         WPC. Search round: 0 = no search, one step up per round.
     "BallSearch": {"Type": 20, "Address": a}
@@ -40,6 +46,9 @@ searches = None  # search rounds since the admin last reset the count, None = no
 tilt_warnings = None  # warnings given at the start of every ball, 0 = the game's own setting, None = not available
 
 _search_adr = 0
+_signature = None  # System 11: bytes to look for anywhere in RAM
+_one = None  # the signature with the countdown at 1 behind it
+_was_one = False
 _tilt_adr = 0
 _limit_adr = 0  # not on WPC
 _flag_adr = 0  # Whitestar and Data East only
@@ -50,10 +59,10 @@ _banked = 0  # warnings owed beyond what the game's limit can hold (not on WPC)
 
 
 def initialize():
-    global searches, tilt_warnings, _search_adr, _tilt_adr, _limit_adr, _flag_adr, shadowRam, DataMapper
+    global searches, tilt_warnings, _search_adr, _signature, _one, _tilt_adr, _limit_adr, _flag_adr, shadowRam, DataMapper
     search = S.gdata.get("BallSearch", {})
     tilt = S.gdata.get("Tilt", {})
-    if search.get("Type") not in (10, 20) and tilt.get("Type") not in (1, 10, 20, 21):
+    if search.get("Type") not in (1, 2, 10, 20) and tilt.get("Type") not in (1, 10, 20, 21):
         return
     import DataMapper
     import Switches
@@ -63,8 +72,12 @@ def initialize():
     other = read_record("extras", 0)["other"]
     if other >> 24 != _SAVED:
         other = 0
-    if search.get("Type") in (10, 20):
-        _search_adr = search["Address"]
+    if search.get("Type") in (1, 2, 10, 20):
+        _search_adr = search.get("Address", 0)
+        if "Signature" in search:
+            _signature = bytes(search["Signature"])
+            if search["Type"] == 2:
+                _one = _signature + b"\x01"
         searches = other & 0xFFFF
     if tilt.get("Type") in (1, 10, 20):
         _tilt_adr = tilt["Address"]
@@ -87,9 +100,15 @@ def save():
 
 
 def poll():
-    global searches, _last_round, _last_left, _last_ball, _banked
-    if _search_adr:
-        search_round = shadowRam[_search_adr]
+    global searches, _last_round, _last_left, _last_ball, _banked, _was_one
+    if _search_adr or _signature:
+        if _search_adr:
+            search_round = shadowRam[_search_adr]
+        else:
+            search_round = int(_signature in shadowRam)
+            if _one:
+                search_round = int(_was_one and not search_round)
+                _was_one = _one in shadowRam
         if search_round and search_round != _last_round:
             searches = min(searches + 1, 0xFFFF)
             save()
