@@ -61,5 +61,11 @@
             ["Left Bumper", 50], ["Right Bumper", 50], ["Bottom Bumper", 50], [], ["Fire Button", 50], ["Start Button", 50], ["Slam Tilt", 50], ["Plumb Bob Tilt", 50],
             ["Left Outlane", 50], ["Left Return Lane", 50], ["Left Slingshot", 50], ["Right Outlane", 50], ["Right Return Lane", 50], ["Right Slingshot", 50], [], []
         ]
+    },
+    "Tilt": {
+        "Type": 20,
+        "Address": 417,
+        "LimitAdr": 7692,
+        "FlagAdr": 382
     }
 }

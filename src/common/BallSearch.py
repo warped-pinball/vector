@@ -12,6 +12,9 @@ Config sections (addresses found from the game ROM, see ConfigTools):
     "Tilt": {"Type": 1, "Address": a, "LimitAdr": b}
         System 11 and 9. Plumb bob hits this ball, tilted when it reaches the
         adjustment at LimitAdr. Read here as warnings left = limit - hits.
+    "Tilt": {"Type": 20, "Address": a, "LimitAdr": b, "FlagAdr": c}
+        Whitestar and Data East. Warnings given this ball; a hit with the
+        count at the limit tilts and sets bit 1 of FlagAdr.
 
 Every search round is counted (the admin can reset the count) and sent to
 Origin as "ball_search". Tilt warnings, tilts and slam tilts go to Origin as
@@ -32,18 +35,19 @@ tilt_warnings = None  # warnings given at the start of every ball, 0 = the game'
 
 _search_adr = 0
 _tilt_adr = 0
-_limit_adr = 0  # System 11 only
+_limit_adr = 0  # not on WPC
+_flag_adr = 0  # Whitestar and Data East only
 _last_round = 0
 _last_left = 0
 _last_ball = 0
-_banked = 0  # System 11: warnings owed beyond what the game's limit can hold
+_banked = 0  # warnings owed beyond what the game's limit can hold (not on WPC)
 
 
 def initialize():
-    global searches, tilt_warnings, _search_adr, _tilt_adr, _limit_adr, shadowRam, DataMapper
+    global searches, tilt_warnings, _search_adr, _tilt_adr, _limit_adr, _flag_adr, shadowRam, DataMapper
     search = S.gdata.get("BallSearch", {})
     tilt = S.gdata.get("Tilt", {})
-    if search.get("Type") != 10 and tilt.get("Type") not in (1, 10):
+    if search.get("Type") != 10 and tilt.get("Type") not in (1, 10, 20):
         return
     import DataMapper
     import Switches
@@ -56,11 +60,12 @@ def initialize():
     if search.get("Type") == 10:
         _search_adr = search["Address"]
         searches = other & 0xFFFF
-    if tilt.get("Type") in (1, 10):
+    if tilt.get("Type") in (1, 10, 20):
         _tilt_adr = tilt["Address"]
         _limit_adr = tilt.get("LimitAdr", 0)
+        _flag_adr = tilt.get("FlagAdr", 0)
         tilt_warnings = (other >> 16) & 0xFF
-    # System 11 has no switch names: slam tilt is always switch 7
+    # no switch names outside WPC: slam tilt is always switch 7 (Whitestar raises no switch events)
     Switches.subscribe(6 if _limit_adr else "Slam Tilt", slam_tilt)
     schedule(poll, 20000, _POLL_MS)
 
@@ -96,6 +101,8 @@ def poll():
         left = shadowRam[_tilt_adr]
         if _limit_adr:
             left = max(shadowRam[_limit_adr] - left, 0)
+        if _flag_adr:
+            left = 0 if shadowRam[_flag_adr] & 2 else left + 1
         if ball == _last_ball and left == _last_left - 1:
             _last_left = left
             left += _banked
@@ -115,7 +122,8 @@ def give_tilt_warnings(warnings):
     global _last_left, _banked
     _banked = 0
     if _limit_adr:
-        limit = shadowRam[_limit_adr]
+        # most hits the game's own count can hold before it tilts
+        limit = shadowRam[_limit_adr] + (1 if _flag_adr else 0)
         _banked = max(warnings - limit, 0)
         shadowRam[_tilt_adr] = limit - (warnings - _banked)
     else:

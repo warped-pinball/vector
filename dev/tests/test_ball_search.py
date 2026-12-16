@@ -6,6 +6,8 @@ record, switches and Origin messages stood in. The byte behaviour copied here
 and is reloaded by the game at each ball) is what PinMAME showed for WPC.
 System 11 counts plumb bob hits up to a limit adjustment instead (High Speed,
 Bad Cats, Taxi and Dr Dude in PinMAME: 0, 1, 2, 3 = tilted with the limit at 3).
+Whitestar and Data East count warnings and flag the tilt in another byte
+(Monopoly and Godzilla in PinMAME).
 """
 
 from __future__ import annotations
@@ -249,6 +251,79 @@ def test_system11_banked_warnings_do_not_carry_to_the_next_ball(sys11):
     sys11.m.poll()
     assert sys11.sent == [("tilt_warning", {"left": 2, "ball": 2, "player": 1})]
     assert sys11.ram[_HITS] == 1
+
+
+_WARNED = 0x1D8
+_WS_LIMIT = 0x1E11
+_FLAGS = 0x1C0
+
+
+@pytest.fixture()
+def whitestar(board):
+    # Monopoly in PinMAME: one warning, the next hit sets bit 1 of the flag byte
+    board.shared.gdata = {"Tilt": {"Type": 20, "Address": _WARNED, "LimitAdr": _WS_LIMIT, "FlagAdr": _FLAGS}}
+    board.ram[_WS_LIMIT] = 1
+    board.ram[_FLAGS] = 1
+    board.m.initialize()
+    return board
+
+
+def test_whitestar_warning_then_tilt_from_the_flag(whitestar):
+    assert (whitestar.m.searches, whitestar.m.tilt_warnings) == (None, 0)
+    whitestar.game["ball"] = 1
+    whitestar.m.poll()
+    whitestar.ram[_WARNED] = 1
+    whitestar.m.poll()
+    whitestar.ram[_FLAGS] = 3  # tilted, the count stays where it was
+    whitestar.m.poll()
+    whitestar.m.poll()
+    whitestar.game["ball"] = 2
+    whitestar.ram[_WARNED] = 0
+    whitestar.ram[_FLAGS] = 1
+    whitestar.m.poll()
+    assert whitestar.sent == [
+        ("tilt_warning", {"left": 1, "ball": 1, "player": 1}),
+        ("tilt", {"left": 0, "ball": 1, "player": 1}),
+    ]
+
+
+def test_whitestar_sudden_death_and_leniency(whitestar):
+    whitestar.m.set_tilt_warnings(1, True)
+    whitestar.game["ball"] = 1
+    whitestar.m.poll()
+    assert whitestar.ram[_WARNED] == 1  # already at the limit: the next hit tilts
+    whitestar.ram[_FLAGS] = 3
+    whitestar.m.poll()
+    assert whitestar.sent == [("tilt", {"left": 0, "ball": 1, "player": 1})]
+
+    del whitestar.sent[:]
+    whitestar.m.set_tilt_warnings(4, True)
+    whitestar.game["ball"] = 2
+    whitestar.ram[_WARNED] = 0
+    whitestar.ram[_FLAGS] = 1
+    whitestar.m.poll()
+    for _ in range(3):
+        assert whitestar.ram[_WARNED] == 0  # the hit is handed back while warnings are owed
+        whitestar.ram[_WARNED] = 1
+        whitestar.m.poll()
+        whitestar.m.poll()
+    assert whitestar.ram[_WARNED] == 1
+    whitestar.ram[_FLAGS] = 3
+    whitestar.m.poll()
+    assert [(kind, data["left"]) for kind, data in whitestar.sent] == [("tilt_warning", 3), ("tilt_warning", 2), ("tilt_warning", 1), ("tilt", 0)]
+    assert whitestar.ram[_WS_LIMIT] == 1  # the adjustment is never written
+
+
+def test_whitestar_and_data_east_configs_have_all_three_addresses():
+    seen = 0
+    for system in ("whitestar", "data_east"):
+        for path in sorted((REPO_ROOT / "src" / system / "config").glob("*.json")):
+            tilt = json.loads(path.read_text()).get("Tilt")
+            if tilt:
+                seen += 1
+                assert tilt["Type"] == 20 and tilt["FlagAdr"] < tilt["Address"] < 0x400, path.name
+                assert 0x1E0C <= tilt["LimitAdr"] <= 0x1E16, path.name
+    assert seen == 42
 
 
 def test_a_link_config_lays_its_own_sections_over_its_target(monkeypatch, tmp_path):

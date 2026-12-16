@@ -63,5 +63,11 @@
             ["Left Bumper", 50], ["Right Bumper", 50], ["Bottom Bumper", 50], ["Spinner", 50], ["Spot Ring", 50], ["Start Button", 50], ["Tournament Start", 50], ["Plumb Bob Tilt", 50],
             ["Left Outlane", 50], ["Left Return Lane", 50], ["Left Slingshot", 50], ["Right Outlane", 50], ["Right Return Lane", 50], ["Right Slingshot", 50], [], []
         ]
+    },
+    "Tilt": {
+        "Type": 20,
+        "Address": 615,
+        "LimitAdr": 7694,
+        "FlagAdr": 600
     }
 }
