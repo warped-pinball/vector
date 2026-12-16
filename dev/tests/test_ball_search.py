@@ -12,7 +12,6 @@ import importlib
 import json
 import sys
 import types
-import zlib
 from pathlib import Path
 
 import pytest
