@@ -120,7 +120,14 @@ async function ballSearch(play) {
           "div",
           { class: "inline" },
           count,
-          h("button", { onclick: () => reset().catch(() => {}) }, "Reset"),
+          h(
+            "button",
+            {
+              "aria-label": "Reset the ball search count",
+              onclick: () => reset().catch(() => {}),
+            },
+            "Reset",
+          ),
         ),
       ),
     );

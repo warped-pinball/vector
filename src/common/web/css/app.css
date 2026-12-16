@@ -1404,6 +1404,9 @@ b.bad {
 .set .inline {
   margin: 0;
 }
+.set select {
+  width: auto;
+}
 /* adjustment profiles: one is in use, picked like a radio button */
 .profiles {
   display: grid;
