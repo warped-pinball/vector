@@ -90,3 +90,12 @@ def test_pinbot_bcd_value(game):
     assert game.status.read_bonus(bonus) == (12000, 3)
     game.ram[0x11] = 0x0F
     assert game.status.read_bonus(bonus) == (12000, 5)
+
+
+def test_game_show_multiplier_number(game):
+    bonus = load_bonus("src/sys11/config/GameShow_LA3.json")
+    game.ram[0xE7:0xEA] = bytes((0x00, 0x02, 0x50))  # 25,000
+    game.ram[0x10] = 0x84  # multiplier 1 in bits 2-5, other lamps on
+    assert game.status.read_bonus(bonus) == (25000, 1)
+    game.ram[0x10] = 0x94  # 5
+    assert game.status.read_bonus(bonus) == (25000, 5)
