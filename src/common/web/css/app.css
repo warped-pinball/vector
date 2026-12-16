@@ -569,12 +569,39 @@ progress {
 .lost {
   position: sticky;
   top: 0;
-  z-index: 20;
+  z-index: 8; /* under the list of games and anything else that opens */
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 1rem;
   margin: 0;
   padding: 0.5rem 1rem;
-  text-align: center;
   background: var(--raised);
   border-bottom: 1px solid var(--warn);
+}
+.lost button:disabled {
+  opacity: 0.5;
+}
+/* three dots that fill in one by one, for as long as the page keeps trying */
+.dots {
+  display: inline-block;
+  width: 1.2em;
+  text-align: left;
+}
+.dots::after {
+  content: "";
+  animation: dots 1.6s steps(1) infinite;
+}
+@keyframes dots {
+  25% {
+    content: ".";
+  }
+  50% {
+    content: "..";
+  }
+  75% {
+    content: "...";
+  }
 }
 .toast {
   position: fixed;

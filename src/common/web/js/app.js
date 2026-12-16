@@ -111,10 +111,32 @@ function setTheme(theme) {
 }
 document.documentElement.dataset.theme = recall("theme") || "dark";
 
+// The line shown while the board does not answer. Its dots keep moving so
+// it is plain the page is still trying, and the button tries right away.
+const askBoard = () => get("/api/version", { retries: 0, timeoutMs: 4000 });
+const tryNow = h(
+  "button",
+  {
+    class: "link",
+    type: "button",
+    onclick: async () => {
+      tryNow.disabled = true;
+      await askBoard().catch(() => {});
+      tryNow.disabled = false;
+    },
+  },
+  "Try now",
+);
 const lost = h(
   "p",
   { class: "lost hide", role: "status" },
-  "Can't reach the board. Trying again.",
+  h(
+    "span",
+    null,
+    "Can't reach the board. Trying again",
+    h("span", { class: "dots", "aria-hidden": "true" }),
+  ),
+  tryNow,
 );
 const main = h("main", { class: "wrap" });
 document
@@ -154,8 +176,7 @@ document.addEventListener("reach", async ({ detail: reachable }) => {
   lost.classList.toggle("hide", reachable);
   clearInterval(asking);
   if (!reachable) {
-    const ask = () => get("/api/version", { retries: 0, timeoutMs: 4000 });
-    asking = setInterval(() => ask().catch(() => {}), 3000);
+    asking = setInterval(() => askBoard().catch(() => {}), 3000);
     return;
   }
   if (document.querySelector("dialog[open]")) return; // an update watches its own restart
