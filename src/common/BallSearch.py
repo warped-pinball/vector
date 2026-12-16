@@ -43,6 +43,7 @@ _POLL_MS = const(250)
 _SAVED = const(0xB5)
 
 searches = None  # search rounds since the admin last reset the count, None = not available on this title
+tilt_left = None  # hits the ball in play can take before it tilts, 0 = tilted, None = not available
 tilt_warnings = None  # warnings given at the start of every ball, 0 = the game's own setting, None = not available
 
 _search_adr = 0
@@ -100,7 +101,7 @@ def save():
 
 
 def poll():
-    global searches, _last_round, _last_left, _last_ball, _banked, _was_one
+    global searches, tilt_left, _last_round, _last_left, _last_ball, _banked, _was_one
     if _search_adr or _signature:
         if _search_adr:
             search_round = shadowRam[_search_adr]
@@ -140,6 +141,7 @@ def poll():
         else:
             _last_left = left
         _last_ball = ball
+        tilt_left = _last_left + _banked
 
 
 def give_tilt_warnings(warnings):

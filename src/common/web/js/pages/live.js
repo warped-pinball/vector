@@ -11,6 +11,7 @@ const POST_GAME_HOLD_MS = 60000; // a finished game stays up this long at most
 const CHECK_MS = 500; // the wait after an answer while a game is on
 const WAIT_MS = 1500; // and while there is none
 const COUNT_MS = 800; // how long a score takes to count up
+const LOOK_MS = 25000; // a ball search is taken to go on this long after its last round
 const RECENT = 32; // rises kept to know what a typical one is
 const NICE = 3; // a rise this many times the typical one
 const BIG = 10;
@@ -58,6 +59,10 @@ export function liveGame(stops) {
   let asked = 0; // when the scores were last looked at
   let playing = false;
   let crackle = 0;
+  let turn = ""; // the ball and player of the last look
+  let searches = null; // the board's ball search count then
+  let hitsLeft = null; // and the tilt bob hits the ball could still take
+  let looking = 0; // the game is taken to be searching for the ball until then
 
   function reset() {
     recent = [];
@@ -199,11 +204,25 @@ export function liveGame(stops) {
         const fresh = section.classList.contains("hide");
         section.classList.toggle("hide", !shown);
         if (!shown) return reset();
-        status.textContent = held
-          ? "Game over"
-          : shown.BallInPlay > 0
-          ? `Game in progress · Ball ${shown.BallInPlay}`
-          : "Game in progress";
+        // The board counts ball searches and the hits left before a tilt.
+        // A count that rose is a search; hits left that fell on the same
+        // ball are a danger, or the tilt once none are left.
+        const here = held ? "" : `${shown.BallInPlay}/${shown.PlayerUp}`;
+        const same = here && here === turn;
+        if (same && searches !== null && shown.BallSearches > searches)
+          looking = now + LOOK_MS;
+        else if (!same) looking = 0;
+        const hit =
+          same && hitsLeft !== null && shown.TiltLeft < hitsLeft
+            ? shown.TiltLeft > 0
+              ? "!"
+              : "TILT"
+            : "";
+        turn = here;
+        searches = Number.isInteger(shown.BallSearches)
+          ? shown.BallSearches
+          : null;
+        hitsLeft = Number.isInteger(shown.TiltLeft) ? shown.TiltLeft : null;
         const count = Math.max(
           shown.PlayersInGame || 0,
           shown.Scores.reduce((n, s, i) => (s ? i + 1 : n), 1),
@@ -219,6 +238,8 @@ export function liveGame(stops) {
           }
           const before = p.value;
           const rise = showScore(p, score);
+          if (rise > 0) looking = 0; // the ball turned up
+          if (up && hit) graph.mark(p, hit);
           streak(p, held ? 0 : streakLevel(p));
           graph.note(
             p,
@@ -229,6 +250,13 @@ export function liveGame(stops) {
             passed,
           );
         });
+        status.textContent = held
+          ? "Game over"
+          : (shown.BallInPlay > 0
+              ? `Game in progress · Ball ${shown.BallInPlay}`
+              : "Game in progress") +
+            (now < looking ? " · Looking for the ball" : "");
+        status.classList.toggle("looking", !held && now < looking);
         graph.draw();
       },
       () => (playing ? CHECK_MS : WAIT_MS),
@@ -433,7 +461,8 @@ function strike(p) {
 //
 // The graph: every player's score over their own playing time. Time spent
 // waiting for other players is not on it, a long pause is squeezed short,
-// and a numbered circle marks where each ball began. Nothing is stored on
+// a numbered circle marks where each ball began, a warning sign each tilt
+// danger and a TILT plate the tilt itself. Nothing is stored on
 // the board; the page keeps what it saw while it was open.
 //
 function scoreGraph(players, grid) {
@@ -468,7 +497,9 @@ function scoreGraph(players, grid) {
   function note(p, ball, up, rose, before, passed) {
     let part = last(p.hist);
     const begin = () =>
-      p.hist.push((part = { ball, len: 0, quiet: 0, points: [[0, before]] }));
+      p.hist.push(
+        (part = { ball, len: 0, quiet: 0, points: [[0, before]], marks: [] }),
+      );
     if (!part) begin();
     // (a bonus that lands once the next player is up never starts a ball)
     else if (part.ball !== ball && up) {
@@ -502,6 +533,12 @@ function scoreGraph(players, grid) {
     }
   }
 
+  // A tilt danger ("!") or the tilt itself, where the player's line is now.
+  function mark(p, kind) {
+    const part = last(p.hist);
+    if (part) part.marks.push([part.len, p.value, kind]);
+  }
+
   // What the graph should show now, in seconds played and points.
   function layout() {
     const length = (p) => p.hist.reduce((n, part) => n + part.len, 0);
@@ -513,11 +550,15 @@ function scoreGraph(players, grid) {
         up: p.box.classList.contains("up"),
         pts: [],
         balls: [],
+        marks: [],
       };
       let played = 0;
       p.hist.forEach((part) => {
         part.points.forEach(([t, v]) => line.pts.push([played + t, v]));
         line.balls.push([played, part.points[0][1], part.ball]);
+        part.marks.forEach(([t, v, kind]) =>
+          line.marks.push([played + t, v, kind]),
+        );
         played += part.len;
         line.pts.push([played, last(part.points)[1]]);
       });
@@ -605,6 +646,7 @@ function scoreGraph(players, grid) {
           ...line,
           pts: line.pts.map((pt, n) => point(was.pts[n] || was.end, pt)),
           balls: line.balls.map((b, n) => point(was.balls[n] || was.end, b)),
+          marks: line.marks.map((m, n) => point(was.marks[n] || was.end, m)),
           end: point(was.end, line.end),
         };
       }),
@@ -645,7 +687,7 @@ function scoreGraph(players, grid) {
         "0",
       )}</text>`;
     const ends = [];
-    lines.forEach(({ i, up, pts, balls, end }) => {
+    lines.forEach(({ i, up, pts, balls, marks: hits, end }) => {
       const cls = `p${i + 1}${up ? " up" : ""}`;
       balls.forEach(([t, v, ball]) => {
         marks += `<g class="${cls}"><circle class="ball" cx="${x(t)}" cy="${y(
@@ -653,6 +695,23 @@ function scoreGraph(players, grid) {
         )}" r="8"/><text class="num" x="${x(t)}" y="${
           +y(v) + 3.5
         }" text-anchor="middle">${ball}</text></g>`;
+      });
+      // a danger or tilt sits just above the line, clear of the ball marks
+      hits.forEach(([t, v, kind]) => {
+        const cx = +x(t);
+        const cy = Math.max(top + 4, +y(v) - 15);
+        marks +=
+          kind === "!"
+            ? `<g class="hit p${i + 1}"><path d="M${cx},${
+                cy - 10
+              }l10,17h-20z"/><text x="${cx}" y="${
+                cy + 5
+              }" text-anchor="middle">!</text></g>`
+            : `<g class="hit p${i + 1}"><rect x="${cx - 16}" y="${
+                cy - 8
+              }" width="32" height="15" rx="3"/><text x="${cx}" y="${
+                cy + 3.5
+              }" text-anchor="middle">TILT</text></g>`;
       });
       out += `<path class="line ${cls}" d="M${pts
         .map(([t, v]) => `${x(t)},${y(v)}`)
@@ -677,5 +736,5 @@ function scoreGraph(players, grid) {
     chart.innerHTML = out + marks;
   }
   show(recall("graph") === "1");
-  return { chart, button, note, draw };
+  return { chart, button, note, mark, draw };
 }

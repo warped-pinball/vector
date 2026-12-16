@@ -181,6 +181,16 @@ def test_one_time_leniency_only_touches_the_ball_in_play(board):
     assert board.m.tilt_warnings == 0
 
 
+def test_hits_left_are_kept_for_the_live_game_status(board):
+    board.m.initialize()
+    assert board.m.tilt_left is None  # nothing read yet
+    board.game["ball"] = 1
+    for left, expected in ((3, 3), (2, 2), (0, 0)):
+        board.ram[_TILT] = left
+        board.m.poll()
+        assert board.m.tilt_left == expected
+
+
 _HITS = 0xB3
 _LIMIT = 0x789
 

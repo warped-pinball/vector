@@ -2,6 +2,7 @@
 
 import time
 
+import BallSearch
 import DataMapper
 import SharedState as S
 from logger import logger_instance
@@ -42,6 +43,12 @@ def game_report():
         modes = DataMapper.get_modes()
         if modes and gameActive:
             data["Modes"] = modes
+
+        # for the live page: a search is a rise in the count, a danger or tilt a drop in the hits left
+        if gameActive and BallSearch.searches is not None:
+            data["BallSearches"] = BallSearch.searches
+        if gameActive and BallSearch.tilt_left is not None:
+            data["TiltLeft"] = BallSearch.tilt_left
 
         # Add active format name
         active_format = getattr(S, "active_format", {})

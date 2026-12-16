@@ -107,7 +107,9 @@ class Board:
     def game_status(self):
         # A four player, three ball game played one second at a time: mostly
         # small scores, a pause now and then, a steady run in the middle of
-        # every other turn, the odd big score and a rare huge one.
+        # every other turn, the odd big score and a rare huge one. Player 2
+        # gets a tilt danger, player 3 two and then tilts, and player 4's ball
+        # goes missing for a while, so the game searches for it twice.
         now = int(time.time() - self.started)
         while self.game_clock < now:
             self.game_clock += 1
@@ -124,12 +126,25 @@ class Board:
                 rise = 30000 + random.randrange(6000) * 10
             if roll > 0.985:
                 rise = 300000 + random.randrange(30000) * 10
+            if (turn % 4 == 2 and second >= 17) or (turn % 4 == 3 and 4 <= second < 19):
+                rise = 0
+            if turn % 4 == 3 and second in (10, 16):
+                self.ball_searches += 1
             self.game_scores[turn % 4] += rise
         t = self.game_clock % 290
         if t >= 264:
             return {"GameActive": False, "Scores": [0, 0, 0, 0], "BallInPlay": 0, "PlayerUp": 0, "PlayersInGame": 0}
-        turn = t // 22
-        return {"GameActive": True, "Scores": list(self.game_scores), "BallInPlay": 1 + turn // 4, "PlayerUp": 1 + turn % 4, "PlayersInGame": 4}
+        turn, second = divmod(t, 22)
+        hits = {1: (7,), 2: (6, 12, 17)}.get(turn % 4, ())
+        return {
+            "GameActive": True,
+            "Scores": list(self.game_scores),
+            "BallInPlay": 1 + turn // 4,
+            "PlayerUp": 1 + turn % 4,
+            "PlayersInGame": 4,
+            "BallSearches": self.ball_searches,
+            "TiltLeft": 3 - sum(second >= at for at in hits),
+        }
 
     def bests(self):
         rows = []
