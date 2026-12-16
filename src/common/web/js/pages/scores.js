@@ -52,9 +52,10 @@ function claimBar(stops) {
       h(
         "b",
         null,
-        open === 1 ? "1 score to claim." : `${open} scores to claim.`,
+        open === 1
+          ? "1 score available to claim"
+          : `${open} scores available to claim`,
       ),
-      " Just played? Add your initials.",
     );
   }
   stops.push(poll(refresh, 4000));
