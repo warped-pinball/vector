@@ -155,6 +155,6 @@ export function webhook() {
         "How webhooks work",
       ),
     ),
-    setting("Webhook", line, controls),
+    setting("Status", line, controls),
   ];
 }

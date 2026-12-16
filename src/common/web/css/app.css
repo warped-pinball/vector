@@ -330,6 +330,7 @@ button:disabled {
 input[type="text"],
 input[type="password"],
 input[type="number"],
+input[type="url"],
 select {
   width: 100%;
   padding: 0.5rem 0.7rem;
