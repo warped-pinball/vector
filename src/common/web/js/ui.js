@@ -298,8 +298,9 @@ export function saveFile(name, content, type = "text/plain") {
   URL.revokeObjectURL(url);
 }
 
-// Runs `tick` now and then every `ms` until the returned function is called.
-// A tick that is still running is never overlapped.
+// Runs `tick` now and then again `ms` after each run has finished, until the
+// returned function is called, so runs never overlap or queue up. `ms` can
+// be a function, for a wait that depends on what the last run found.
 export function poll(tick, ms) {
   let stopped = false;
   let timer;
@@ -309,7 +310,7 @@ export function poll(tick, ms) {
     } catch (error) {
       console.warn(error);
     }
-    if (!stopped) timer = setTimeout(run, ms);
+    if (!stopped) timer = setTimeout(run, typeof ms === "function" ? ms() : ms);
   };
   run();
   return () => {

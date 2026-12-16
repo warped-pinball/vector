@@ -6,16 +6,20 @@ import { get } from "../api.js";
 import { formatScore, h, icon, poll, recall, remember } from "../ui.js";
 
 const POST_GAME_HOLD_MS = 15000;
-const CHECK_MS = 1500; // how often the board is asked for scores
+// The board is asked for scores again a moment after each answer, never
+// before it: a slow board is asked less often, and requests cannot pile up.
+const CHECK_MS = 500; // the wait after an answer while a game is on
+const WAIT_MS = 1500; // and while there is none
 const COUNT_MS = 800; // how long a score takes to count up
-const RECENT = 16; // rises kept to know what a typical one is
+const RECENT = 32; // rises kept to know what a typical one is
 const NICE = 3; // a rise this many times the typical one
 const BIG = 10;
 const HUGE = 30;
 const BIG_SHARE = 0.1; // or a rise adding this much to the player's score
 const HUGE_SHARE = 0.25;
 const HUGE_REST_MS = 8000; // one huge reaction per player in this time
-const STREAK_CHECKS = [4, 8, 12]; // steady checks in a row for each step
+const STREAK_CHECKS = [8, 16, 24]; // steady rises in a row for each step
+const REST_CHECKS = 6; // quiet checks in a row that end a streak
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const last = (list) => list[list.length - 1];
 
@@ -45,6 +49,8 @@ export function liveGame(stops) {
   let recent = []; // the latest rises of this game, every player's
   let seen = null; // the last report of a game in play
   let seenAt = 0;
+  let asked = 0; // when the scores were last looked at
+  let playing = false;
   let crackle = 0;
 
   function reset() {
@@ -138,60 +144,74 @@ export function liveGame(stops) {
     } else if (rise < 0) {
       p.value = score;
       countTo(p, COUNT_MS);
-    } else if (++p.idle >= 2) p.run = 0;
+    } else if (++p.idle >= REST_CHECKS) p.run = 0;
     return rise;
   }
 
   stops.push(
-    poll(async () => {
-      const report = await get("/api/game/status");
-      const now = Date.now();
-      if (report.GameActive) {
-        // every score back at zero is a new game, not a moment to hold
-        if (
-          seen &&
-          report.Scores.every((s) => !s) &&
-          seen.Scores.some((s) => s)
-        )
-          reset();
-        seen = report;
-        seenAt = now;
-      }
-      // a finished game stays up for a moment so the last score can be read
-      const held =
-        !report.GameActive && seen && now - seenAt < POST_GAME_HOLD_MS;
-      const shown = report.GameActive ? report : held ? seen : null;
-      // a game already under way when the page opens shows its scores as
-      // they are, with no count up from zero
-      const fresh = section.classList.contains("hide");
-      section.classList.toggle("hide", !shown);
-      if (!shown) return reset();
-      status.textContent = held
-        ? "Game over"
-        : shown.BallInPlay > 0
-        ? `Game in progress · Ball ${shown.BallInPlay}`
-        : "Game in progress";
-      const count = Math.max(
-        shown.PlayersInGame || 0,
-        shown.Scores.reduce((n, s, i) => (s ? i + 1 : n), 1),
-      );
-      players.forEach((p, i) => {
-        const score = shown.Scores[i] || 0;
-        const up = !held && shown.PlayerUp === i + 1;
-        p.box.classList.toggle("hide", i >= count);
-        p.box.classList.toggle("up", up);
-        if (fresh) {
-          p.value = p.shown = score;
-          p.score.textContent = formatScore(score);
+    poll(
+      async () => {
+        const report = await get("/api/game/status");
+        const now = Date.now();
+        // seconds since the last look, for the graph's sense of time
+        const passed = asked ? Math.min(2, (now - asked) / 1000) : 0;
+        asked = now;
+        playing = !!report.GameActive;
+        if (report.GameActive) {
+          // every score back at zero is a new game, not a moment to hold
+          if (
+            seen &&
+            report.Scores.every((s) => !s) &&
+            seen.Scores.some((s) => s)
+          )
+            reset();
+          seen = report;
+          seenAt = now;
         }
-        const before = p.value;
-        const rise = showScore(p, score);
-        const run = held ? 0 : p.run;
-        streak(p, STREAK_CHECKS.filter((n) => run >= n).length);
-        graph.note(p, Number(shown.BallInPlay) || 1, up, rise > 0, before);
-      });
-      graph.draw();
-    }, CHECK_MS),
+        // a finished game stays up for a moment so the last score can be read
+        const held =
+          !report.GameActive && seen && now - seenAt < POST_GAME_HOLD_MS;
+        const shown = report.GameActive ? report : held ? seen : null;
+        // a game already under way when the page opens shows its scores as
+        // they are, with no count up from zero
+        const fresh = section.classList.contains("hide");
+        section.classList.toggle("hide", !shown);
+        if (!shown) return reset();
+        status.textContent = held
+          ? "Game over"
+          : shown.BallInPlay > 0
+          ? `Game in progress · Ball ${shown.BallInPlay}`
+          : "Game in progress";
+        const count = Math.max(
+          shown.PlayersInGame || 0,
+          shown.Scores.reduce((n, s, i) => (s ? i + 1 : n), 1),
+        );
+        players.forEach((p, i) => {
+          const score = shown.Scores[i] || 0;
+          const up = !held && shown.PlayerUp === i + 1;
+          p.box.classList.toggle("hide", i >= count);
+          p.box.classList.toggle("up", up);
+          if (fresh) {
+            p.value = p.shown = score;
+            p.score.textContent = formatScore(score);
+          }
+          const before = p.value;
+          const rise = showScore(p, score);
+          const run = held ? 0 : p.run;
+          streak(p, STREAK_CHECKS.filter((n) => run >= n).length);
+          graph.note(
+            p,
+            Number(shown.BallInPlay) || 1,
+            up,
+            rise > 0,
+            before,
+            passed,
+          );
+        });
+        graph.draw();
+      },
+      () => (playing ? CHECK_MS : WAIT_MS),
+    ),
     () => {
       clearInterval(crackle);
       players.forEach((p) => cancelAnimationFrame(p.rolling));
@@ -396,7 +416,9 @@ function strike(p) {
 // the board; the page keeps what it saw while it was open.
 //
 function scoreGraph(players, grid) {
-  const JUMP = 0.15; // how much of one check a jump in score takes up
+  const JUMP = 0.2; // seconds a jump in score takes up, at most
+  const QUIET = 0.75; // seconds of a pause in scoring that are drawn
+  const REST = 1.5; // seconds without a rise before a bonus count is over
   const chart = svg("scoregraph hide");
   // a quiet little button under the scores, there to be found; open, it
   // sits at the graph's top right corner
@@ -419,11 +441,12 @@ function scoreGraph(players, grid) {
     draw();
   }
 
-  // One check of one player: `len` counts the checks they were playing.
-  function note(p, ball, up, rose, before) {
+  // One look at one player, `passed` seconds after the one before. `len` is
+  // the time they have spent scoring, in seconds.
+  function note(p, ball, up, rose, before, passed) {
     let part = last(p.hist);
     const begin = () =>
-      p.hist.push((part = { ball, len: 0, points: [[0, before]] }));
+      p.hist.push((part = { ball, len: 0, quiet: 0, points: [[0, before]] }));
     if (!part) begin();
     // (a bonus that lands once the next player is up never starts a ball)
     else if (part.ball !== ball && up) {
@@ -433,18 +456,28 @@ function scoreGraph(players, grid) {
       if (part.next !== ball) {
         part.next = ball;
         part.hold = rose;
+        part.rest = 0;
       }
-      if (!rose) part.hold = false;
+      part.rest = rose ? 0 : part.rest + passed;
+      if (part.rest >= REST) part.hold = false;
       if (!part.hold) begin();
     }
-    // time only runs while the score does: one quiet check adds half a
-    // step, and after that a held flipper or a long shot adds nothing
     if (rose) {
-      part.len++;
       // scores jump, they do not ramp: flat up to the jump, then nearly
       // straight up
-      part.points.push([part.len - JUMP, before], [part.len, p.value]);
-    } else if (up && p.idle === 1) part.len += 0.5;
+      part.len += passed;
+      part.quiet = 0;
+      part.points.push(
+        [part.len - Math.min(JUMP, passed / 2), before],
+        [part.len, p.value],
+      );
+    } else if (up && part.quiet < QUIET) {
+      // time only runs while the score does: a pause is drawn short, so a
+      // held flipper or a long shot is not a wide flat stretch
+      const more = Math.min(passed, QUIET - part.quiet);
+      part.len += more;
+      part.quiet += more;
+    }
   }
 
   // What the graph should show now, in seconds played and points.
@@ -473,7 +506,7 @@ function scoreGraph(players, grid) {
     const best = Math.max(1, ...players.map((p) => p.value));
     const step = gridStep(best);
     return {
-      total: Math.max(20, ...players.map(length)),
+      total: Math.max(30, ...players.map(length)),
       max: Math.ceil(best / step) * step,
       lines,
     };
@@ -580,11 +613,10 @@ function scoreGraph(players, grid) {
       out += `<path class="rule" d="M${left},${y(v)}h${w}"/><text x="${
         left - 8
       }" y="${+y(v) + 4}" text-anchor="end">${short(v)}</text>`;
-    const seconds = (total * CHECK_MS) / 1000;
     const stepX =
-      [15, 30, 60, 120, 300, 600].find((n) => seconds / n <= 6) || 900;
-    for (let t = stepX; t <= seconds; t += stepX)
-      out += `<text x="${x((t * 1000) / CHECK_MS)}" y="${
+      [15, 30, 60, 120, 300, 600].find((n) => total / n <= 6) || 900;
+    for (let t = stepX; t <= total; t += stepX)
+      out += `<text x="${x(t)}" y="${
         height - 4
       }" text-anchor="middle">${Math.floor(t / 60)}:${String(t % 60).padStart(
         2,
