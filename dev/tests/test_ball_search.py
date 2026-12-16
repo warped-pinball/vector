@@ -424,7 +424,7 @@ def test_system11_search_signatures_are_long_enough_to_be_unique():
             assert search["Type"] in (1, 2) and set(search) == {"Type", "Signature"}, path.name
             assert 4 <= len(search["Signature"]) <= 6 and len(set(search["Signature"])) >= 3, path.name
             assert all(0 <= value <= 255 for value in search["Signature"]), path.name
-    assert seen == 8
+    assert seen == 9
 
 
 def test_every_address_is_inside_the_ram_vector_shadows():
