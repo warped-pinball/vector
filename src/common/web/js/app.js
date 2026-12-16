@@ -65,8 +65,7 @@ const footer = h(
   h(
     "a",
     { class: "mark", href: "#/about" },
-    h("img", { src: logoUrl, alt: "" }),
-    "Warped Pinball",
+    h("img", { src: logoUrl, alt: "Warped Pinball" }),
   ),
   h(
     "span",

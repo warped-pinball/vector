@@ -1757,14 +1757,8 @@ a.btn.primary {
   font-size: 0.85rem;
 }
 .foot .mark {
-  display: grid;
-  justify-items: center;
-  gap: 0.35rem;
-  text-decoration: none;
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  display: block;
+  line-height: 0;
 }
 .foot .mark img {
   width: 64px;
