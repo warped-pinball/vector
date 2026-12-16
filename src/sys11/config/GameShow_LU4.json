@@ -2,5 +2,10 @@
     "GameInfo": {
         "GameName": "Bally's Game Show",
         "LinkTo": "GameShow_LA3"
+    },
+    "Tilt": {
+        "Type": 1,
+        "Address": 176,
+        "LimitAdr": 1929
     }
 }

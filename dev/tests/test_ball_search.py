@@ -1,9 +1,11 @@
-"""Ball search counting, tilt events and tilt warning control on WPC.
+"""Ball search counting, tilt events and tilt warning control.
 
 Runs the board's own BallSearch module under CPython with the game RAM, FRAM
 record, switches and Origin messages stood in. The byte behaviour copied here
 (search round steps 1, 2, 3 and returns to 0; warnings left counts down to 0
 and is reloaded by the game at each ball) is what PinMAME showed for WPC.
+System 11 counts plumb bob hits up to a limit adjustment instead (High Speed,
+Bad Cats, Taxi and Dr Dude in PinMAME: 0, 1, 2, 3 = tilted with the limit at 3).
 """
 
 from __future__ import annotations
@@ -45,7 +47,7 @@ def board(monkeypatch):
     module("Switches", subscribe=lambda name, callback: subscribed.update({name: callback}))
     module("phew")
     module("phew.server", schedule=lambda *args: None)
-    monkeypatch.syspath_prepend(str(REPO_ROOT / "src" / "wpc"))
+    monkeypatch.syspath_prepend(str(REPO_ROOT / "src" / "common"))
     monkeypatch.delitem(sys.modules, "BallSearch", raising=False)
     ball_search = importlib.import_module("BallSearch")
     return types.SimpleNamespace(m=ball_search, ram=ram, sent=sent, extras=extras, game=game, subscribed=subscribed, shared=shared)
@@ -177,6 +179,78 @@ def test_one_time_leniency_only_touches_the_ball_in_play(board):
     assert board.m.tilt_warnings == 0
 
 
+_HITS = 0xB3
+_LIMIT = 0x789
+
+
+@pytest.fixture()
+def sys11(board):
+    board.shared.gdata = {"Tilt": {"Type": 1, "Address": _HITS, "LimitAdr": _LIMIT}}
+    board.ram[_LIMIT] = 3
+    board.m.initialize()
+    return board
+
+
+def test_system11_hits_count_up_to_the_limit(sys11):
+    assert (sys11.m.searches, sys11.m.tilt_warnings) == (None, 0)
+    sys11.game["ball"] = 1
+    for hits in (0, 1, 2, 3, 3):
+        sys11.ram[_HITS] = hits
+        sys11.m.poll()
+    sys11.subscribed[6](6)
+    assert sys11.sent == [
+        ("tilt_warning", {"left": 2, "ball": 1, "player": 1}),
+        ("tilt_warning", {"left": 1, "ball": 1, "player": 1}),
+        ("tilt", {"left": 0, "ball": 1, "player": 1}),
+        ("slam_tilt", {"ball": 1, "player": 1}),
+    ]
+
+
+def test_system11_sudden_death_and_back(sys11):
+    sys11.m.set_tilt_warnings(1, True)
+    sys11.game["ball"] = 1
+    sys11.m.poll()
+    assert sys11.ram[_HITS] == 2  # one hit from the limit
+    sys11.ram[_HITS] = 3
+    sys11.m.poll()
+    assert sys11.sent == [("tilt", {"left": 0, "ball": 1, "player": 1})]
+
+    sys11.game["ball"] = 2
+    sys11.ram[_HITS] = 0  # the game clears its count for the new ball
+    sys11.m.poll()
+    assert sys11.ram[_HITS] == 2
+
+
+def test_system11_leniency_beyond_the_games_limit(sys11):
+    sys11.m.set_tilt_warnings(5, True)
+    sys11.game["ball"] = 1
+    sys11.m.poll()
+    assert sys11.ram[_HITS] == 0
+    left = []
+    for _ in range(5):
+        sys11.ram[_HITS] += 1  # a hit
+        sys11.m.poll()
+        left.append(sys11.sent[-1])
+        sys11.m.poll()  # nothing new between hits
+    assert [data["left"] for kind, data in left] == [4, 3, 2, 1, 0]
+    assert [kind for kind, data in left] == ["tilt_warning"] * 4 + ["tilt"]
+    assert sys11.ram[_HITS] == 3
+    assert sys11.ram[_LIMIT] == 3  # the adjustment is never written
+
+
+def test_system11_banked_warnings_do_not_carry_to_the_next_ball(sys11):
+    sys11.game["ball"] = 1
+    sys11.m.poll()
+    sys11.m.set_tilt_warnings(6, False)
+    sys11.game["ball"] = 2
+    sys11.ram[_HITS] = 0
+    sys11.m.poll()
+    sys11.ram[_HITS] = 1
+    sys11.m.poll()
+    assert sys11.sent == [("tilt_warning", {"left": 2, "ball": 2, "player": 1})]
+    assert sys11.ram[_HITS] == 1
+
+
 def test_a_link_config_lays_its_own_sections_over_its_target(monkeypatch, tmp_path):
     lines = [
         'Base_1{"GameInfo": {"GameName": "Game"}, "BallInPlay": {"Type": 1, "Address": 5}, "Tilt": {"Type": 10, "Address": 100}}',
@@ -193,6 +267,16 @@ def test_a_link_config_lays_its_own_sections_over_its_target(monkeypatch, tmp_pa
     assert loader.find_config_in_file("Link_2") == {"GameInfo": {"GameName": "Game"}, "BallInPlay": {"Type": 1, "Address": 5}, "Tilt": {"Type": 10, "Address": 104}}
     assert loader.find_config_in_file("Plain_3")["Tilt"] == {"Type": 10, "Address": 100}
     assert loader.find_config_in_file("Base_1")["Tilt"] == {"Type": 10, "Address": 100}
+
+
+def test_system11_configs_point_at_the_tilt_bytes_the_roms_use():
+    seen = 0
+    for path in sorted((REPO_ROOT / "src" / "sys11" / "config").glob("*.json")):
+        tilt = json.loads(path.read_text()).get("Tilt")
+        if tilt and tilt["Type"] == 1:
+            seen += 1
+            assert (tilt["Address"], tilt["LimitAdr"]) in {(173, 1929), (175, 1929), (176, 1929), (179, 1929), (185, 1929), (212, 1933)}, path.name
+    assert seen >= 35
 
 
 def test_every_wpc_config_with_addresses_has_both_and_in_low_ram():

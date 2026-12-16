@@ -2,22 +2,25 @@
 # https://creativecommons.org/licenses/by-nc/4.0/
 # This work is licensed under CC BY-NC 4.0
 """
-Ball searches and tilt warnings, read from two bytes of WPC system RAM.
+Ball searches and tilt warnings, read from a few bytes of the game's RAM.
 
 Config sections (addresses found from the game ROM, see ConfigTools):
-    "BallSearch": {"Type": 10, "Address": a}   search round: 0 = no search, one step up per round
-    "Tilt":       {"Type": 10, "Address": a}   tilt warnings left this ball, 0 = tilted
+    "BallSearch": {"Type": 10, "Address": a}
+        WPC. Search round: 0 = no search, one step up per round.
+    "Tilt": {"Type": 10, "Address": a}
+        WPC. Tilt warnings left this ball, 0 = tilted.
+    "Tilt": {"Type": 1, "Address": a, "LimitAdr": b}
+        System 11 and 9. Plumb bob hits this ball, tilted when it reaches the
+        adjustment at LimitAdr. Read here as warnings left = limit - hits.
 
 Every search round is counted (the admin can reset the count) and sent to
 Origin as "ball_search". Tilt warnings, tilts and slam tilts go to Origin as
 "tilt_warning", "tilt" and "slam_tilt". The warnings left can be written, now
 or at the start of every ball, for more leniency or sudden death.
 """
-import DataMapper
 import SharedState as S
 from micropython import const
 from origin import send_origin_message
-from Shadow_Ram_Definitions import shadowRam
 from SPI_DataStore import read_record, write_record
 
 _POLL_MS = const(250)
@@ -29,28 +32,37 @@ tilt_warnings = None  # warnings given at the start of every ball, 0 = the game'
 
 _search_adr = 0
 _tilt_adr = 0
+_limit_adr = 0  # System 11 only
 _last_round = 0
 _last_left = 0
 _last_ball = 0
+_banked = 0  # System 11: warnings owed beyond what the game's limit can hold
 
 
 def initialize():
-    global searches, tilt_warnings, _search_adr, _tilt_adr
+    global searches, tilt_warnings, _search_adr, _tilt_adr, _limit_adr, shadowRam, DataMapper
+    search = S.gdata.get("BallSearch", {})
+    tilt = S.gdata.get("Tilt", {})
+    if search.get("Type") != 10 and tilt.get("Type") not in (1, 10):
+        return
+    import DataMapper
+    import Switches
+    from phew.server import schedule
+    from Shadow_Ram_Definitions import shadowRam
+
     other = read_record("extras", 0)["other"]
     if other >> 24 != _SAVED:
         other = 0
-    if S.gdata.get("BallSearch", {}).get("Type") == 10:
-        _search_adr = S.gdata["BallSearch"]["Address"]
+    if search.get("Type") == 10:
+        _search_adr = search["Address"]
         searches = other & 0xFFFF
-    if S.gdata.get("Tilt", {}).get("Type") == 10:
-        _tilt_adr = S.gdata["Tilt"]["Address"]
+    if tilt.get("Type") in (1, 10):
+        _tilt_adr = tilt["Address"]
+        _limit_adr = tilt.get("LimitAdr", 0)
         tilt_warnings = (other >> 16) & 0xFF
-    if _search_adr or _tilt_adr:
-        import Switches
-        from phew.server import schedule
-
-        Switches.subscribe("Slam Tilt", slam_tilt)
-        schedule(poll, 20000, _POLL_MS)
+    # System 11 has no switch names: slam tilt is always switch 7
+    Switches.subscribe(6 if _limit_adr else "Slam Tilt", slam_tilt)
+    schedule(poll, 20000, _POLL_MS)
 
 
 def slam_tilt(switch_index):
@@ -64,7 +76,7 @@ def save():
 
 
 def poll():
-    global searches, _last_round, _last_left, _last_ball
+    global searches, _last_round, _last_left, _last_ball, _banked
     if _search_adr:
         search_round = shadowRam[_search_adr]
         if search_round > _last_round:
@@ -79,21 +91,43 @@ def poll():
             _last_ball = 0
             return
         ball = (ball << 3) | DataMapper.get_player_up()
+        if ball != _last_ball:
+            _banked = 0
         left = shadowRam[_tilt_adr]
+        if _limit_adr:
+            left = max(shadowRam[_limit_adr] - left, 0)
         if ball == _last_ball and left == _last_left - 1:
+            _last_left = left
+            left += _banked
             send_origin_message("tilt_warning" if left else "tilt", {"left": left, "ball": ball >> 3, "player": ball & 7})
+            if _banked:
+                give_tilt_warnings(left)
         elif tilt_warnings and (ball != _last_ball or left != _last_left):
             # a new ball, or the game loaded its own count again (extra ball)
-            left = shadowRam[_tilt_adr] = tilt_warnings
+            give_tilt_warnings(tilt_warnings)
+        else:
+            _last_left = left
         _last_ball = ball
-        _last_left = left
+
+
+def give_tilt_warnings(warnings):
+    """Write the warnings left for the ball in play"""
+    global _last_left, _banked
+    _banked = 0
+    if _limit_adr:
+        limit = shadowRam[_limit_adr]
+        _banked = max(warnings - limit, 0)
+        shadowRam[_tilt_adr] = limit - (warnings - _banked)
+    else:
+        shadowRam[_tilt_adr] = warnings
+    _last_left = warnings - _banked
 
 
 def set_tilt_warnings(warnings, every_ball):
     """Give the ball in play this many tilt warnings. every_ball keeps doing it for each new ball; 0 goes back to the game's setting."""
-    global tilt_warnings, _last_left
+    global tilt_warnings
     if every_ball:
         tilt_warnings = warnings
         save()
     if warnings and _last_ball:
-        shadowRam[_tilt_adr] = _last_left = warnings
+        give_tilt_warnings(warnings)
