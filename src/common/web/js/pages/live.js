@@ -18,8 +18,13 @@ const HUGE = 30;
 const BIG_SHARE = 0.1; // or a rise adding this much to the player's score
 const HUGE_SHARE = 0.25;
 const HUGE_REST_MS = 8000; // one huge reaction per player in this time
-const STREAK_CHECKS = [8, 16, 24]; // steady rises in a row for each step
-const REST_CHECKS = 6; // quiet checks in a row that end a streak
+// A streak is about how often a player scores, the way a reaction is about
+// how much: a burst is a run of rises with no rest between them, and it is
+// a streak once it has more rises than most of the game's other bursts.
+const BURST_REST_MS = 2500; // this long without a rise ends a burst
+const BURST_RISES = 4; // rises a burst needs before it can be a streak
+const BURSTS = 5; // earlier bursts needed before any can be called a streak
+const STREAK_BEATS = [0.6, 0.8, 0.95]; // share of them beaten, for each step
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const last = (list) => list[list.length - 1];
 
@@ -47,6 +52,7 @@ export function liveGame(stops) {
   );
 
   let recent = []; // the latest rises of this game, every player's
+  let bursts = []; // how many rises each finished burst of this game had
   let seen = null; // the last report of a game in play
   let seenAt = 0;
   let asked = 0; // when the scores were last looked at
@@ -55,9 +61,11 @@ export function liveGame(stops) {
 
   function reset() {
     recent = [];
+    bursts = [];
     players.forEach((p) => {
       cancelAnimationFrame(p.rolling);
-      p.value = p.shown = p.run = p.idle = p.rested = 0;
+      p.value = p.shown = p.rested = 0;
+      p.burst = null;
       p.score.textContent = "0";
       p.hist = [];
       streak(p, 0);
@@ -79,8 +87,6 @@ export function liveGame(stops) {
       else if (level && share >= BIG_SHARE) level = Math.max(level, 2);
       if (level === 3 && Date.now() < p.rested) level = 2;
       if (level === 3) p.rested = Date.now() + HUGE_REST_MS;
-      // a streak is scoring at least the typical rise, check after check
-      p.run = rise >= typical ? p.run + 1 : Math.max(0, p.run - 1);
     }
     recent.push(rise);
     if (recent.length > RECENT) recent.shift();
@@ -138,14 +144,30 @@ export function liveGame(stops) {
     if (rise > 0) {
       const level = judge(p, rise);
       p.value = score;
-      p.idle = 0;
+      p.burst = p.burst || { rises: 0 };
+      p.burst.rises++;
+      p.burst.at = Date.now();
       countTo(p, level === 3 ? COUNT_MS * 2 : COUNT_MS);
       react(p, level);
     } else if (rise < 0) {
       p.value = score;
       countTo(p, COUNT_MS);
-    } else if (++p.idle >= REST_CHECKS) p.run = 0;
+    } else if (p.burst && Date.now() - p.burst.at > BURST_REST_MS) {
+      // the burst is over: it joins the ones later bursts are held against
+      if (p.burst.rises > 1) bursts.push(p.burst.rises);
+      p.burst = null;
+    }
     return rise;
+  }
+
+  // How the burst a player is in compares with the game's bursts so far:
+  // 0 for nothing special, then one step for each share of them it beats.
+  function streakLevel(p) {
+    const now = p.burst;
+    if (!now || now.rises < BURST_RISES || bursts.length < BURSTS) return 0;
+    const beaten =
+      bursts.filter((rises) => rises < now.rises).length / bursts.length;
+    return STREAK_BEATS.filter((share) => beaten >= share).length;
   }
 
   stops.push(
@@ -197,8 +219,7 @@ export function liveGame(stops) {
           }
           const before = p.value;
           const rise = showScore(p, score);
-          const run = held ? 0 : p.run;
-          streak(p, STREAK_CHECKS.filter((n) => run >= n).length);
+          streak(p, held ? 0 : streakLevel(p));
           graph.note(
             p,
             Number(shown.BallInPlay) || 1,

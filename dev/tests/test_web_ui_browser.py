@@ -512,6 +512,25 @@ def test_a_late_bonus_stays_with_the_ball_that_earned_it(tab):
     assert tab.errors == []
 
 
+def test_a_streak_is_a_burst_with_more_rises_than_the_games_others(tab):
+    # six short bursts of scoring with a rest after each, then scoring that does not stop
+    began = []
+    score = [0]
+
+    def answer(route):
+        began.append(time.time()) if not began else None
+        t = time.time() - began[0]
+        if t >= 24 or t % 4 < 1.2:
+            score[0] += 10
+        route.fulfill(status=200, body=json.dumps({"GameActive": True, "Scores": [score[0], 0, 0, 0], "PlayerUp": 1, "BallInPlay": 1, "PlayersInGame": 1}))
+
+    tab.page.route("**/api/game/status", answer)
+    tab.open(settle=23000)
+    assert tab.page.locator(".live .arc").count() == 0
+    tab.page.wait_for_selector(".live .arc", timeout=10000)
+    assert tab.errors == []
+
+
 def test_leaving_a_page_stops_its_work(tab):
     tab.open()
     for _ in range(40):  # back and forth, faster than any request answers
