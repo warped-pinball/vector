@@ -481,6 +481,28 @@ def test_the_score_graph_glides_to_new_scores(tab):
     assert tab.errors == []
 
 
+def test_the_graph_keeps_recording_while_another_page_is_up(tab):
+    tab.context.add_init_script("localStorage.setItem('graph', '1')")
+    seen = []
+
+    def answer(route):
+        seen.append(1)
+        route.fulfill(status=200, body=json.dumps({"GameActive": True, "Scores": [len(seen) * 40000, 0, 0, 0], "PlayerUp": 1, "BallInPlay": 1, "PlayersInGame": 1}))
+
+    tab.page.route("**/api/game/status", answer)
+    tab.open("#/about", 2500)  # the game starts with the scores off screen
+    assert len(seen) >= 3 and tab.page.locator(".fx").count() == 0, "nothing of the game shows on another page"
+    tab.go("#/scores", 1200)
+    points = lambda: len(tab.page.locator(".scoregraph .line").first.get_attribute("d").split("L"))  # noqa: E731
+    first = points()
+    assert first > 6, "what happened before the scores were opened is on the graph"
+    tab.go("#/admin", 2500)
+    tab.go("#/scores", 1200)
+    assert points() > first + 6, "the visit to the admin page is not a hole in the graph"
+    assert tab.page.locator(".livegame").count() == 1
+    assert tab.errors == []
+
+
 def test_a_late_bonus_stays_with_the_ball_that_earned_it(tab):
     tab.context.add_init_script("localStorage.setItem('graph', '1')")
     # (scores, player up, ball): player 2's bonus is still counting when the game says ball 2, player 1
@@ -544,8 +566,10 @@ def test_leaving_a_page_stops_its_work(tab):
     tab.requests.clear()
     nodes = tab.page.evaluate("() => document.querySelectorAll('*').length")
     tab.page.wait_for_timeout(4000)
-    polls = [r.url for r in tab.requests if "/api/game/status" in r.url or "/api/leaders" in r.url]
+    polls = [r.url for r in tab.requests if "/api/leaders" in r.url or "/api/scores" in r.url]
     assert polls == [], "the scores page kept asking after it was left"
+    # the game itself is watched from every page, by one loop however often the page changed
+    assert 1 <= len([r for r in tab.requests if "/api/game/status" in r.url]) <= 9
     assert tab.page.evaluate("() => document.querySelectorAll('*').length") <= nodes + 5
     assert tab.page.evaluate("() => document.querySelectorAll('.fx, dialog').length") == 0
     assert tab.errors == []
