@@ -1,0 +1,209 @@
+"""Ball search counting, tilt events and tilt warning control on WPC.
+
+Runs the board's own BallSearch module under CPython with the game RAM, FRAM
+record, switches and Origin messages stood in. The byte behaviour copied here
+(search round steps 1, 2, 3 and returns to 0; warnings left counts down to 0
+and is reloaded by the game at each ball) is what PinMAME showed for WPC.
+"""
+
+from __future__ import annotations
+
+import importlib
+import json
+import sys
+import types
+import zlib
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+_SEARCH = 1171
+_TILT = 1175
+
+
+@pytest.fixture()
+def board(monkeypatch):
+    ram = bytearray(0x2000)
+    sent = []
+    extras = {"other": 1}
+    game = {"ball": 0, "player": 1}
+    subscribed = {}
+
+    def module(name, **attrs):
+        mod = types.ModuleType(name)
+        for key, value in attrs.items():
+            setattr(mod, key, value)
+        monkeypatch.setitem(sys.modules, name, mod)
+        return mod
+
+    module("micropython", const=lambda value: value)
+    module("Shadow_Ram_Definitions", shadowRam=ram)
+    module("DataMapper", get_ball_in_play=lambda: game["ball"], get_player_up=lambda: game["player"])
+    shared = module("SharedState", gdata={"BallSearch": {"Type": 10, "Address": _SEARCH}, "Tilt": {"Type": 10, "Address": _TILT}})
+    module("origin", send_origin_message=lambda kind, data=None: sent.append((kind, data)))
+    module("SPI_DataStore", read_record=lambda name, index=0: dict(extras), write_record=lambda name, record, index=0: extras.update(record))
+    module("Switches", subscribe=lambda name, callback: subscribed.update({name: callback}))
+    module("phew")
+    module("phew.server", schedule=lambda *args: None)
+    monkeypatch.syspath_prepend(str(REPO_ROOT / "src" / "wpc"))
+    monkeypatch.delitem(sys.modules, "BallSearch", raising=False)
+    ball_search = importlib.import_module("BallSearch")
+    return types.SimpleNamespace(m=ball_search, ram=ram, sent=sent, extras=extras, game=game, subscribed=subscribed, shared=shared)
+
+
+def test_every_search_round_is_counted_and_sent(board):
+    board.m.initialize()
+    assert board.m.searches == 0
+    for search_round in (0, 1, 1, 2, 3, 0, 0, 1):
+        board.ram[_SEARCH] = search_round
+        board.m.poll()
+    assert board.m.searches == 4
+    assert [data for kind, data in board.sent if kind == "ball_search"] == [
+        {"round": 1, "count": 1},
+        {"round": 2, "count": 2},
+        {"round": 3, "count": 3},
+        {"round": 1, "count": 4},
+    ]
+
+
+def test_count_survives_a_restart_and_resets(board):
+    board.m.initialize()
+    board.ram[_SEARCH] = 1
+    board.m.poll()
+    board.m.set_tilt_warnings(5, True)
+    other = board.extras["other"]
+
+    board.m.searches = board.m.tilt_warnings = None
+    board.m.initialize()
+    assert (board.m.searches, board.m.tilt_warnings) == (1, 5)
+
+    board.m.searches = 0
+    board.m.save()
+    assert board.extras["other"] != other
+    board.m.initialize()
+    assert (board.m.searches, board.m.tilt_warnings) == (0, 5)
+
+
+def test_a_board_that_never_saved_starts_at_zero(board):
+    board.extras["other"] = 1
+    board.m.initialize()
+    assert (board.m.searches, board.m.tilt_warnings) == (0, 0)
+
+
+def test_title_without_the_sections_reports_not_available(board):
+    board.shared.gdata = {"BallSearch": {"Type": 0}, "Tilt": {"Type": 0}}
+    board.m.initialize()
+    assert (board.m.searches, board.m.tilt_warnings) == (None, None)
+    assert board.subscribed == {}
+
+
+def test_warnings_tilt_and_slam_go_to_origin(board):
+    board.m.initialize()
+    board.game["ball"] = 2
+    for left in (3, 3, 2, 1, 0, 0):
+        board.ram[_TILT] = left
+        board.m.poll()
+    board.subscribed["Slam Tilt"](20)
+    assert board.sent == [
+        ("tilt_warning", {"left": 2, "ball": 2, "player": 1}),
+        ("tilt_warning", {"left": 1, "ball": 2, "player": 1}),
+        ("tilt", {"left": 0, "ball": 2, "player": 1}),
+        ("slam_tilt", {"ball": 2, "player": 1}),
+    ]
+
+
+def test_the_games_reload_at_a_new_ball_is_not_a_warning(board):
+    board.m.initialize()
+    board.game["ball"] = 1
+    for left in (3, 2, 1):
+        board.ram[_TILT] = left
+        board.m.poll()
+    board.sent.clear()
+    board.game["ball"] = 2
+    board.ram[_TILT] = 3
+    board.m.poll()
+    board.game["ball"] = 0
+    board.m.poll()
+    assert board.sent == []
+
+
+def test_every_ball_setting_is_applied_to_each_ball_and_after_an_extra_ball(board):
+    board.m.initialize()
+    board.m.set_tilt_warnings(1, True)
+    board.game["ball"] = 1
+    board.ram[_TILT] = 3
+    board.m.poll()
+    assert board.ram[_TILT] == 1
+
+    board.ram[_TILT] = 0  # sudden death: the first hit tilts
+    board.m.poll()
+    assert board.sent == [("tilt", {"left": 0, "ball": 1, "player": 1})]
+
+    board.ram[_TILT] = 3  # same ball number again (extra ball): the game loads its own count
+    board.m.poll()
+    assert board.ram[_TILT] == 1
+
+    board.game["player"] = 2
+    board.ram[_TILT] = 3
+    board.m.poll()
+    assert board.ram[_TILT] == 1
+
+    board.m.set_tilt_warnings(0, True)  # back to the game's setting
+    board.game["ball"] = 2
+    board.ram[_TILT] = 3
+    board.m.poll()
+    assert board.ram[_TILT] == 3
+
+
+def test_one_time_leniency_only_touches_the_ball_in_play(board):
+    board.m.initialize()
+    board.m.set_tilt_warnings(9, False)  # no game running: nothing to write
+    assert board.ram[_TILT] == 0
+
+    board.game["ball"] = 1
+    board.ram[_TILT] = 1
+    board.m.poll()
+    board.m.set_tilt_warnings(9, False)
+    assert board.ram[_TILT] == 9
+    board.m.poll()
+    board.ram[_TILT] = 8
+    board.m.poll()
+    assert board.sent == [("tilt_warning", {"left": 8, "ball": 1, "player": 1})]
+
+    board.game["ball"] = 2
+    board.ram[_TILT] = 3
+    board.m.poll()
+    assert board.ram[_TILT] == 3
+    assert board.m.tilt_warnings == 0
+
+
+def test_a_link_config_lays_its_own_sections_over_its_target(monkeypatch, tmp_path):
+    lines = [
+        'Base_1{"GameInfo": {"GameName": "Game"}, "BallInPlay": {"Type": 1, "Address": 5}, "Tilt": {"Type": 10, "Address": 100}}',
+        'Link_2{"GameInfo": {"GameName": "Game", "LinkTo": "Base_1"}, "Tilt": {"Type": 10, "Address": 104}}',
+        'Plain_3{"GameInfo": {"GameName": "Game", "LinkTo": "Base_1"}}',
+    ]
+    for name in ("logger", "SPI_DataStore", "SharedState", "faults", "deflate"):
+        monkeypatch.setitem(sys.modules, name, types.SimpleNamespace(logger_instance=types.SimpleNamespace(log=lambda line: None)))
+    monkeypatch.syspath_prepend(str(REPO_ROOT / "src" / "common"))
+    monkeypatch.delitem(sys.modules, "GameDefsLoad", raising=False)
+    loader = importlib.import_module("GameDefsLoad")
+    monkeypatch.setattr(loader, "iter_config_lines", lambda: iter(lines))
+
+    assert loader.find_config_in_file("Link_2") == {"GameInfo": {"GameName": "Game"}, "BallInPlay": {"Type": 1, "Address": 5}, "Tilt": {"Type": 10, "Address": 104}}
+    assert loader.find_config_in_file("Plain_3")["Tilt"] == {"Type": 10, "Address": 100}
+    assert loader.find_config_in_file("Base_1")["Tilt"] == {"Type": 10, "Address": 100}
+
+
+def test_every_wpc_config_with_addresses_has_both_and_in_low_ram():
+    seen = 0
+    for path in sorted((REPO_ROOT / "src" / "wpc" / "config").glob("*.json")):
+        config = json.loads(path.read_text())
+        search, tilt = config.get("BallSearch"), config.get("Tilt")
+        assert (search is None) == (tilt is None), path.name
+        if search and search["Type"] == 10:
+            seen += 1
+            assert tilt["Type"] == 10 and 2 <= tilt["Address"] - search["Address"] <= 4, path.name
+            assert 0x400 < search["Address"] < 0x600, path.name
+    assert seen >= 55

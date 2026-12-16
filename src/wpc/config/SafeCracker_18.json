@@ -136,5 +136,13 @@
       ["Wheel Channel A", 60],
       ["Wheel Channel B", 60]
     ]
+  },
+  "BallSearch": {
+      "Type": 10,
+      "Address": 1228
+  },
+  "Tilt": {
+      "Type": 10,
+      "Address": 1232
   }
 }

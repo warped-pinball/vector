@@ -2,5 +2,11 @@
     "GameInfo": {
         "GameName": "Terminator 2",
         "LinkTo": "Terminator2_L8"
+    },
+    "BallSearch": {
+        "Type": 0
+    },
+    "Tilt": {
+        "Type": 0
     }
 }

@@ -2,5 +2,13 @@
     "GameInfo": {
         "GameName": "Attack from Mars",
         "LinkTo": "AttackMars_11"
+    },
+    "BallSearch": {
+        "Type": 10,
+        "Address": 1172
+    },
+    "Tilt": {
+        "Type": 10,
+        "Address": 1176
     }
 }

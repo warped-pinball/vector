@@ -1,0 +1,99 @@
+# This file is part of the Warped Pinball Vector Project.
+# https://creativecommons.org/licenses/by-nc/4.0/
+# This work is licensed under CC BY-NC 4.0
+"""
+Ball searches and tilt warnings, read from two bytes of WPC system RAM.
+
+Config sections (addresses found from the game ROM, see ConfigTools):
+    "BallSearch": {"Type": 10, "Address": a}   search round: 0 = no search, one step up per round
+    "Tilt":       {"Type": 10, "Address": a}   tilt warnings left this ball, 0 = tilted
+
+Every search round is counted (the admin can reset the count) and sent to
+Origin as "ball_search". Tilt warnings, tilts and slam tilts go to Origin as
+"tilt_warning", "tilt" and "slam_tilt". The warnings left can be written, now
+or at the start of every ball, for more leniency or sudden death.
+"""
+import DataMapper
+import SharedState as S
+from micropython import const
+from origin import send_origin_message
+from Shadow_Ram_Definitions import shadowRam
+from SPI_DataStore import read_record, write_record
+
+_POLL_MS = const(250)
+# top byte of the extras record's spare field once it holds our two values
+_SAVED = const(0xB5)
+
+searches = None  # search rounds since the admin last reset the count, None = not available on this title
+tilt_warnings = None  # warnings given at the start of every ball, 0 = the game's own setting, None = not available
+
+_search_adr = 0
+_tilt_adr = 0
+_last_round = 0
+_last_left = 0
+_last_ball = 0
+
+
+def initialize():
+    global searches, tilt_warnings, _search_adr, _tilt_adr
+    other = read_record("extras", 0)["other"]
+    if other >> 24 != _SAVED:
+        other = 0
+    if S.gdata.get("BallSearch", {}).get("Type") == 10:
+        _search_adr = S.gdata["BallSearch"]["Address"]
+        searches = other & 0xFFFF
+    if S.gdata.get("Tilt", {}).get("Type") == 10:
+        _tilt_adr = S.gdata["Tilt"]["Address"]
+        tilt_warnings = (other >> 16) & 0xFF
+    if _search_adr or _tilt_adr:
+        import Switches
+        from phew.server import schedule
+
+        Switches.subscribe("Slam Tilt", slam_tilt)
+        schedule(poll, 20000, _POLL_MS)
+
+
+def slam_tilt(switch_index):
+    send_origin_message("slam_tilt", {"ball": _last_ball >> 3, "player": _last_ball & 7})
+
+
+def save():
+    record = read_record("extras", 0)
+    record["other"] = (_SAVED << 24) | ((tilt_warnings or 0) << 16) | (searches or 0)
+    write_record("extras", record, 0)
+
+
+def poll():
+    global searches, _last_round, _last_left, _last_ball
+    if _search_adr:
+        search_round = shadowRam[_search_adr]
+        if search_round > _last_round:
+            searches = min(searches + 1, 0xFFFF)
+            save()
+            send_origin_message("ball_search", {"round": search_round, "count": searches})
+        _last_round = search_round
+
+    if _tilt_adr:
+        ball = DataMapper.get_ball_in_play()
+        if ball == 0:
+            _last_ball = 0
+            return
+        ball = (ball << 3) | DataMapper.get_player_up()
+        left = shadowRam[_tilt_adr]
+        if ball == _last_ball and left == _last_left - 1:
+            send_origin_message("tilt_warning" if left else "tilt", {"left": left, "ball": ball >> 3, "player": ball & 7})
+        elif tilt_warnings and (ball != _last_ball or left != _last_left):
+            # a new ball, or the game loaded its own count again (extra ball)
+            left = shadowRam[_tilt_adr] = tilt_warnings
+        _last_ball = ball
+        _last_left = left
+
+
+def set_tilt_warnings(warnings, every_ball):
+    """Give the ball in play this many tilt warnings. every_ball keeps doing it for each new ball; 0 goes back to the game's setting."""
+    global tilt_warnings, _last_left
+    if every_ball:
+        tilt_warnings = warnings
+        save()
+    if warnings and _last_ball:
+        shadowRam[_tilt_adr] = _last_left = warnings

@@ -79,6 +79,34 @@ async function getShowIP() {
   });
 }
 
+// Ball search count and tilt warnings (titles with those addresses in their config)
+async function loadBallSearch() {
+  const response = await window.smartFetch("/api/ball_search", null, false);
+  if (!response.ok) return;
+  const data = await response.json();
+  const section = await window.waitForElementById("ball-search-section");
+  const count = document.getElementById("ball-search-count");
+  const tilt = document.getElementById("tilt-warnings");
+  if (data.searches == null && data.tilt_warnings == null) return;
+  section.classList.remove("hide");
+  count.textContent = data.searches ?? "not available";
+
+  document.getElementById("ball-search-reset").onclick = async () => {
+    await window.smartFetch("/api/ball_search/reset", null, true, {
+      retries: 0,
+    });
+    count.textContent = 0;
+  };
+
+  if (data.tilt_warnings == null) return;
+  document.getElementById("tilt-warnings-label").classList.remove("hide");
+  tilt.value = data.tilt_warnings;
+  tilt.onchange = async () => {
+    const payload = { warnings: Number(tilt.value), every_ball: true };
+    await window.smartFetch("/api/tilt/warnings", payload, true);
+  };
+}
+
 async function loadSwitchDiagnostics() {
   const grid = await window.waitForElementById("switch-diagnostics-grid");
   grid.textContent = "Loading switch diagnostics...";
@@ -515,12 +543,14 @@ if (typeof window !== "undefined") {
   getShowIP();
   initMidnightMadness();
   loadSwitchDiagnostics();
+  loadBallSearch().catch(() => {});
 
   window
     .waitForElementById("switch-diagnostics-refresh")
     .then((refreshButton) => {
       refreshButton.addEventListener("click", () => {
         loadSwitchDiagnostics();
+        loadBallSearch().catch(() => {});
       });
     })
     .catch(() => {});
