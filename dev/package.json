@@ -1,0 +1,8 @@
+{
+  "name": "vector-web-build",
+  "private": true,
+  "description": "Tools dev/build.py uses to bundle the web UI. Installed by the build itself with npm ci.",
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}
