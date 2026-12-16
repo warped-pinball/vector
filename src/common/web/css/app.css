@@ -1091,8 +1091,49 @@ b.bad {
   font-size: 10px;
   font-weight: 800;
 }
-.eyebrow.looking {
+/* The ball search ribbon: a thin amber band with a light that sweeps
+   across it, like a scanner. */
+.searching {
+  position: relative;
+  overflow: hidden;
+  margin: 0.9rem 0 0;
+  padding: 0.2rem 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
   color: var(--accent);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-align: center;
+  text-transform: uppercase;
+}
+.searching::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 30%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--accent) 55%, transparent),
+    transparent
+  );
+  animation: scan 1.8s ease-in-out infinite alternate;
+}
+@keyframes scan {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(433%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .searching::after {
+    animation: none;
+    width: 100%;
+    opacity: 0.4;
+  }
 }
 @media (max-width: 899px) {
   .live {

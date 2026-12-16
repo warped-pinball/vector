@@ -43,11 +43,14 @@ export function liveGame(stops) {
     players.map((p) => p.box),
   );
   const graph = scoreGraph(players, grid);
+  // a thin ribbon under the scores while the game hunts for the ball
+  const search = h("p", { class: "searching hide" }, "Searching for ball");
   const section = h(
     "section",
     { class: "livegame hide", "aria-live": "off" },
     status,
     grid,
+    search,
     h("div", { class: "graphbar" }, graph.button),
     graph.chart,
   );
@@ -252,11 +255,10 @@ export function liveGame(stops) {
         });
         status.textContent = held
           ? "Game over"
-          : (shown.BallInPlay > 0
-              ? `Game in progress · Ball ${shown.BallInPlay}`
-              : "Game in progress") +
-            (now < looking ? " · Looking for the ball" : "");
-        status.classList.toggle("looking", !held && now < looking);
+          : shown.BallInPlay > 0
+          ? `Game in progress · Ball ${shown.BallInPlay}`
+          : "Game in progress";
+        search.classList.toggle("hide", held || now >= looking);
         graph.draw();
       },
       () => (playing ? CHECK_MS : WAIT_MS),
