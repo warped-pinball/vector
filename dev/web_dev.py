@@ -128,7 +128,10 @@ class Board:
         if t >= 264:
             return {"GameActive": False, "Scores": [0, 0, 0, 0], "BallInPlay": 0, "PlayerUp": 0, "PlayersInGame": 0}
         turn = t // 22
-        return {"GameActive": True, "Scores": list(self.game_scores), "BallInPlay": 1 + turn // 4, "PlayerUp": 1 + turn % 4, "PlayersInGame": 4}
+        # end of ball bonus: builds through the turn, multiplier from the second half
+        second = t % 22
+        bonus = {"Bonus": 1000 * (1 + second), "BonusX": 2 if second >= 11 else 1}
+        return {"GameActive": True, "Scores": list(self.game_scores), "BallInPlay": 1 + turn // 4, "PlayerUp": 1 + turn % 4, "PlayersInGame": 4, **bonus}
 
     def bests(self):
         rows = []

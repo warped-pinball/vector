@@ -204,6 +204,11 @@ export function liveGame(stops) {
           : shown.BallInPlay > 0
           ? `Game in progress · Ball ${shown.BallInPlay}`
           : "Game in progress";
+        // the end of ball bonus so far, on games whose config can read it
+        if (!held && shown.Bonus != null)
+          status.textContent +=
+            ` · Bonus ${formatScore(shown.Bonus)}` +
+            (shown.BonusX > 1 ? ` × ${shown.BonusX}` : "");
         const count = Math.max(
           shown.PlayersInGame || 0,
           shown.Scores.reduce((n, s, i) => (s ? i + 1 : n), 1),
