@@ -69,8 +69,8 @@ def initialize():
     if tilt.get("Type") in (1, 10, 20):
         _tilt_adr = tilt["Address"]
         _limit_adr = tilt.get("LimitAdr", 0)
-    _flag_adr = tilt.get("FlagAdr", 0)
         tilt_warnings = (other >> 16) & 0xFF
+    _flag_adr = tilt.get("FlagAdr", 0)
     # no switch names outside WPC: slam tilt is always switch 7 (Whitestar raises no switch events)
     Switches.subscribe(6 if _limit_adr else "Slam Tilt", slam_tilt)
     schedule(poll, 20000, _POLL_MS)
