@@ -112,10 +112,8 @@ def verify_release(latest):
     same Warped Pinball key as the update files; nothing outside it is trusted.
     """
     from binascii import a2b_base64
-    from json import loads as json_loads
 
     from rsa.pkcs1 import verify
-    from systemConfig import vectorSystem
 
     signed = latest.get("signed") or {}
     payload = signed.get("payload")
@@ -129,19 +127,41 @@ def verify_release(latest):
     if result != "SHA-256":
         raise Exception(f"Release signature invalid: {result}")
 
+    return _release_record(payload)
+
+
+def _release_record(payload):
+    """The release record in a signed payload whose signature has been checked"""
+    from json import loads as json_loads
+
+    from systemConfig import vectorSystem
+
     release = json_loads(payload)
     if release.pop("product", None) != vectorSystem:
         raise Exception("Release is for a different system")
     return release
 
 
-def fetch_latest_release():
-    """latest.json comes over plain HTTP; only its signed release record is used"""
+# latest.json's signed release record ({"payload", "signature"}, about 2 KB), kept so the
+# update check answers from memory instead of going out while a page is loading
+_release = None
+_release_tried = 0
+
+
+def refresh_release():
+    """Fetch latest.json and keep its signed release record once the signature checks out.
+
+    backend schedules this once WiFi is up and every few hours after. latest.json comes
+    over plain HTTP; only its signed release record is used.
+    """
+    global _release, _release_tried
     from gc import collect as gc_collect
+    from time import time
 
     from mrequests.mrequests import get
     from systemConfig import updatesURL
 
+    _release_tried = time()
     # the site may redirect to HTTPS, and a TLS handshake needs a large free block of RAM
     gc_collect()
     resp = get(updatesURL, timeout=10)
@@ -150,9 +170,24 @@ def fetch_latest_release():
     finally:
         resp.close()
     try:
-        return verify_release(latest)
+        verify_release(latest)
     finally:
         _unload_signature_code()
+    _release = latest["signed"]
+
+
+def latest_release():
+    """The release record last fetched, with the signed copy the admin page checks for itself"""
+    from time import time
+
+    if _release is None:
+        # nothing fetched yet (no internet so far): try now, but not on every request
+        if time() - _release_tried < 10:
+            raise Exception("The update server could not be reached a moment ago")
+        refresh_release()
+    release = _release_record(_release["payload"])
+    release["signed"] = _release
+    return release
 
 
 def _unload_signature_code():
@@ -231,6 +266,28 @@ def download_update(url):
                 yield {"percent": percent}
     finally:
         response.close()
+
+
+def read_header():
+    """The first line of an update file: what it is for and how it is packed"""
+    from json import loads as json_loads
+
+    with open("update.json", "rb") as f:
+        return json_loads(f.readline())
+
+
+def check_compatible(header):
+    """Raise unless the update is for this Pico, this MicroPython and this system"""
+    from sys import implementation
+
+    pico = "2w" if "RP2350" in implementation._machine else "1w"
+    micropython = ".".join([str(i) for i in implementation.version])
+    try:
+        from systemConfig import vectorSystem
+    except Exception:
+        vectorSystem = None
+    if [pico, micropython] not in header["compatible"] or vectorSystem not in (None, header["system"]):
+        raise Exception(f"Update not supported on this board: {pico} / {micropython} / {vectorSystem}")
 
 
 class LowMemoryMode:
@@ -317,6 +374,13 @@ def apply_update(url, skip_signature_check=False, expected_sha256=None):
 
             yield {"log": "Validating signature and checksum", "percent": 30}
             validate_signature(skip_signature_check=skip_signature_check, expected_sha256=expected_sha256)
+            header = read_header()
+
+            # the compressed format is installed by write_stream, the older one of base64 lines by write_files
+            writer = write_files
+            if header.get("update_file_format") == "2.0":
+                check_compatible(header)
+                writer = write_stream
         except Exception:
             # a refused or partial download is never used, so don't leave it taking up flash
             _remove_update_file()
@@ -325,12 +389,12 @@ def apply_update(url, skip_signature_check=False, expected_sha256=None):
 
         yield {"log": "Writing files to board", "percent": 40}
         try:
-            yield from write_files()
+            yield from writer()
         except Exception as e:
             yield {"log": f"Failed to write files: {e}", "percent": 40}
             yield {"log": "Trying to write files again", "percent": 40}
             try:
-                yield from write_files()
+                yield from writer()
             except Exception as e:
                 yield {"log": f"Failed to write files: {e}", "percent": 40}
                 yield {
@@ -338,6 +402,7 @@ def apply_update(url, skip_signature_check=False, expected_sha256=None):
                     "percent": 40,
                 }
                 return
+        _remove_update_file()
         gc_collect()
 
         yield {"log": "Update complete, Device will now reboot", "percent": 99}
@@ -467,3 +532,67 @@ def execute_file(path, remove_after=True):
                 pass  # if the file doesn't exist, that's fine
     except Exception as e:
         raise Exception(f"Failed to execute {path}: {e}")
+
+
+def write_stream():
+    """Install the files of an update, decompressing them straight onto the flash.
+
+    After the header line the file is one zlib stream: the path of every file, one per line, then a
+    blank line, then for each file its size on a line followed by that many bytes. The stream says
+    how big a window it needs, so the build chooses how much RAM this takes.
+    """
+    from os import listdir, mkdir, remove, stat
+
+    import deflate
+
+    with open("update.json", "rb") as f:
+        f.seek(0, 2)
+        size = f.tell()
+        f.seek(0)
+        f.readline()
+        stream = deflate.DeflateIO(f, deflate.ZLIB)
+
+        names = []
+        while True:
+            name = stream.readline().decode().strip()
+            if not name:
+                break
+            names.append(name)
+
+        # remove files left over from the version being replaced, to make room first
+        def remove_extra_files(top):
+            for entry in listdir(top):
+                found = top + entry
+                if stat(found)[0] & 0x4000:
+                    remove_extra_files(found + "/")
+                elif found not in names and found != "/update.json":
+                    remove(found)
+
+        remove_extra_files("/")
+
+        buffer = memoryview(bytearray(512))
+        for name in names:
+            yield {"log": f"Writing {name}", "percent": 40 + 58 * f.tell() / size}
+
+            current = ""
+            for part in name.split("/")[1:-1]:
+                current += "/" + part
+                try:
+                    mkdir(current)
+                except OSError:
+                    pass
+
+            # delete the original first so the two never take up flash together
+            try:
+                remove(name)
+            except OSError:
+                pass
+
+            left = int(stream.readline())
+            with open(name, "wb") as out_f:
+                while left:
+                    count = stream.readinto(buffer[: min(left, 512)])
+                    if not count:
+                        raise Exception("Update file ended early")
+                    out_f.write(buffer[:count])
+                    left -= count

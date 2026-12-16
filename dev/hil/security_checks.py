@@ -17,7 +17,7 @@ is checked in turn:
   auth  a correctly signed request is accepted
   F-08  a signed /api/player/scores/reset refuses an out of range player id
   F-02  five bad signatures lock every signed route for 30 seconds
-  F-05  /api/update/check returns only a verified release record
+  F-05  /api/update/check returns only a verified release record, with its signed copy
   F-04  /api/update/apply refuses a package with no checksum, a wrong
         checksum, a bad signature or a corrupted body, the board keeps its
         version, and the refused download is deleted from flash
@@ -245,7 +245,16 @@ def check_update_check(board):
     if status == 200:
         record = json.loads(body)
         missing = [key for key in ("version", "url", "sha256") if not record.get(key)]
-        if missing or "signed" in record:
+        # The board sends the signed copy along so the admin page can check it too.
+        # What it reports beside it has to be that signed record and nothing else.
+        signed = record.pop("signed", None) or {}
+        try:
+            payload = json.loads(signed["payload"])
+            payload.pop("product", None)
+            differs = not signed["signature"] or payload != record
+        except (KeyError, TypeError, ValueError):
+            differs = True
+        if missing or differs:
             raise CheckFailure(f"F-05 /api/update/check returned something other than a verified release record: {body[:200]!r}")
         log(f"    ok  F-05 update check: verified record for {record['version']}")
     elif status == 502 and "Could not verify" in body:

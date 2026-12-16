@@ -64,29 +64,27 @@ class Logger:
         address_bytes = self.NextWriteAddress.to_bytes(4, "big")
         fram.write(AddressPointer, address_bytes)
 
-    def get_logs_stream(self):
+    def get_logs_stream(self, chunk_bytes=1024):
+        """The whole log region, oldest first, as chunks of up to chunk_bytes.
+
+        Yields what FRAM holds, byte for byte. It used to yield one byte at a
+        time, which the web server sent as one network packet per byte.
+        """
         gc.collect()
 
-        if self.NextWriteAddress < AddressStart or self.NextWriteAddress > AddressEnd:
+        if self.NextWriteAddress < AddressStart or self.NextWriteAddress >= AddressEnd:
             self.NextWriteAddress = AddressStart
         current_address = self.NextWriteAddress
-        read_size = 16
         remaining_bytes = AddressEnd - AddressStart  # whole logger space
 
-        while True:
-            bytes_to_read = min(read_size, remaining_bytes)
-            data = fram.read(current_address, bytes_to_read)
-
-            for byte in data:
-                yield chr(byte).encode("utf-8")
-                current_address += 1
-                remaining_bytes -= 1
-                if current_address >= AddressEnd:
-                    current_address = AddressStart
-                    break
-
-            if remaining_bytes < 1:
-                return
+        while remaining_bytes > 0:
+            # never read across the end of the region, wrap to its start instead
+            bytes_to_read = min(chunk_bytes, remaining_bytes, AddressEnd - current_address)
+            yield bytes(fram.read(current_address, bytes_to_read))
+            current_address += bytes_to_read
+            remaining_bytes -= bytes_to_read
+            if current_address >= AddressEnd:
+                current_address = AddressStart
 
 
 # Singleton instance

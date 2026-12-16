@@ -18,7 +18,7 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
-from dev.build_update import build_update_file, resolve_build_dir
+from dev.build_update import build_stream_file, build_update_file, resolve_build_dir
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -40,9 +40,7 @@ def board_update_module():
 def signed_update(tmp_path):
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     key_path = tmp_path / "key.pem"
-    key_path.write_bytes(
-        key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
-    )
+    key_path.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
     build_dir = tmp_path / "build" / "sys11"
     (build_dir / "web").mkdir(parents=True)
     (build_dir / "main.py").write_text("print('hi')\n", encoding="utf-8")
@@ -56,6 +54,8 @@ def signed_update(tmp_path):
         private_key_path=str(key_path),
         target_hardware="sys11",
     )
+    # the same update in the compressed format
+    build_stream_file(str(build_dir), str(tmp_path / "update.bin"), "9.9.9", str(key_path), "sys11")
     return output, key.public_key().public_numbers()
 
 
@@ -97,3 +97,13 @@ def test_update_carries_every_file_and_the_target(signed_update):
     body = "\n".join(lines[1:-1])
     assert "main.py" in body and "web/index.html" in body
     assert set(json.loads(lines[-1])) == {"sha256", "signature"}
+
+
+def test_board_accepts_the_signed_compressed_update(signed_update):
+    output, numbers = signed_update
+    board, PublicKey, verify, _ = board_update_module()
+
+    calculated, expected, signature = board.get_check_data(str(output.parent / "update.bin"))
+
+    assert calculated == expected
+    assert verify(calculated, signature, PublicKey(n=numbers.n, e=numbers.e)) == "SHA-256"

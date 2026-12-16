@@ -28,6 +28,7 @@ challenges = {}
 _CHALLENGE_EXPIRATION_SECONDS = const(60)
 _AUTH_MAX_FAILURES = const(5)
 _AUTH_LOCKOUT_SECONDS = const(30)
+_RELEASE_REFRESH_MS = const(6 * 60 * 60 * 1000)
 _auth_failures = 0
 _boot_id = 0
 _auth_locked_until = 0
@@ -128,20 +129,10 @@ def add_route(path, auth=False, cool_down_seconds=0, single_instance=False, fini
 
 
 def get_content_type(file_path):
-    content_type_mapping = {
-        ".css": "text/css",
-        ".js": "application/javascript",
-        ".html": "text/html",
-        ".png": "image/png",
-        ".jpg": "image/jpeg",
-        ".jpeg": "image/jpeg",
-        ".gif": "image/gif",
-        ".svg": "image/svg+xml",
-        ".gz": "application/gzip",
-    }
-    for extension, content_type in content_type_mapping.items():
-        if file_path.endswith(extension):
-            return content_type
+    if file_path.endswith(".html"):
+        return "text/html"
+    if file_path.endswith(".json"):
+        return "application/json"
     return "application/octet-stream"
 
 
@@ -151,18 +142,15 @@ def create_file_handler(file_path):
     is_gz = file_path.endswith(".gz")
     served_path = file_path[:-3] if is_gz else file_path
 
+    # A gzip file ends with the CRC and length of what is inside it, which
+    # changes whenever the content does. Reading those 8 bytes costs nothing
+    # at boot, where hashing the whole page took time and memory.
     try:
-        hasher = hashlib_sha256()
         with open(file_path, "rb") as f:
-            buff = bytearray(1024)
-            while True:
-                buff[0:] = f.read(1024)
-                if not buff:
-                    break
-                hasher.update(buff)
-        etag = hexlify(hasher.digest()[:8]).decode()
+            f.seek(-8, 2)
+            etag = hexlify(f.read(8)).decode()
     except Exception as e:
-        print(f"Failed to calculate ETag for {file_path}: {e}")
+        print(f"Failed to read ETag for {file_path}: {e}")
         etag = random_hex(8)
 
     def file_stream_generator():
@@ -183,22 +171,22 @@ def create_file_handler(file_path):
         headers = {
             "Content-Type": get_content_type(served_path),
             "Connection": "close",
-            "Cache-Control": "public, max-age=31536000, immutable",
+            # The browser keeps the page but asks each time whether it is
+            # still current (a 304 with no body), so an updated board never
+            # shows the page of the version before.
+            "Cache-Control": "no-cache",
             "ETag": etag,
         }
-        # Always advertise Content-Length for static assets to prevent truncated
-        # transfers from being cached as complete when using Cache-Control: immutable.
-        # For gzipped files, this is the compressed size sent over the socket.
+        # Always advertise Content-Length so a truncated transfer is never
+        # cached as complete. For gzipped files this is the compressed size
+        # sent over the socket.
         try:
             headers["Content-Length"] = os.stat(file_path)[6]
         except Exception as e:
             print(f"Failed to stat {file_path}: {e}")
 
         if is_gz:
-            if served_path.endswith(".svg"):
-                headers["Content-Type"] = "application/gzip"
-            else:
-                headers["Content-Encoding"] = "gzip"
+            headers["Content-Encoding"] = "gzip"
         return file_stream_generator(), 200, headers
 
     return route_wrapper(file_handler)
@@ -1559,12 +1547,14 @@ def app_getLastIP(request):
         - code: 200
           description: IP returned
       body:
-        description: Last recorded IP address
-        example: {"ip": "192.168.0.10"}
+        description: Last recorded IP address, and why the board last failed to join WiFi (null after a successful join; 1 network found but join refused, usually the password; 2 network not found; 3 joined but no IP address; 4 other)
+        example: {"ip": "192.168.0.10", "wifi_error": null}
     @end
     """
-    ip_address = ds_read_record("extras", 0)["lastIP"]
-    return {"ip": ip_address}
+    import wifi_health
+
+    ip_address, wifi_error = wifi_health.last_ip()
+    return {"ip": ip_address, "wifi_error": wifi_error}
 
 
 @add_route("/api/wifi/status")
@@ -1583,7 +1573,11 @@ def app_getWifiStatus(request):
                 "ssid": "MyNetwork",
                 "rssi": -40,
                 "connected": true,
-                "hostname": "WP-TNG"
+                "hostname": "WP-TNG",
+                "failed_sends": 0,
+                "radio_restarts": 0,
+                "radio_restart_count": 0,
+                "radio_restart_error": null
             }
     @end
     """
@@ -1601,7 +1595,36 @@ def app_getWifiStatus(request):
         except Exception:
             rssi = None
 
-    return {"ssid": ssid, "rssi": rssi, "connected": connected, "hostname": network.hostname()}
+    import wifi_health
+
+    result = {"ssid": ssid, "rssi": rssi, "connected": connected, "hostname": network.hostname()}
+    result.update(wifi_health.status())
+    return result
+
+
+@add_route("/api/wifi/restart_radio", auth=True)
+def app_restartWifiRadio(request):
+    """
+    @api
+    summary: Power the Wi-Fi radio off and on and rejoin the network, without restarting the board (mostly for testing)
+    auth: true
+    response:
+      status_codes:
+        - code: 200
+          description: Restart scheduled; the board is unreachable over Wi-Fi for a few seconds
+      body:
+        example: "ok"
+    @end
+    """
+    # Mostly for the bench test, which calls this over USB to prove the radio
+    # restarts without the board restarting. It has little practical use in the
+    # field: when the radio is stuck, a request over Wi-Fi cannot reach this
+    # route, and the firmware restarts the radio by itself (wifi_health.check).
+    import wifi_health
+
+    # a moment later, so this response gets out first
+    schedule(wifi_health.restart_radio, 1500)
+    return "ok"
 
 
 @add_route("/api/network/peers")
@@ -1812,9 +1835,11 @@ def app_memory_snapshot(request):
         description: Text stream of byte values
     @end
     """
+    # One packet per byte value floods the network stack with thousands of tiny
+    # sends; group them so the whole snapshot goes out in a few dozen.
     ram_access = bytes(uctypes.bytearray_at(SRAM_DATA_BASE, SRAM_DATA_LENGTH))
-    for value in ram_access:
-        yield f"{value}\n".encode("utf-8")
+    for start in range(0, len(ram_access), 128):
+        yield "".join(f"{value}\n" for value in ram_access[start : start + 128]).encode("utf-8")
 
 
 def _valid_ipv4(ip):
@@ -1846,7 +1871,8 @@ def _make_memory_snapshot_sender(ip):
             chunk = ram_access[offset : offset + chunk_size]
             # Prepend 4-byte offset header to each chunk
             message = offset.to_bytes(4, "big") + chunk
-            discovery.send_sock.sendto(message, (ip, 2040))
+            if not discovery.send_bytes(message, (ip, 2040)):
+                return
             offset += chunk_size
 
     return send_memory_snapshot
@@ -2167,19 +2193,24 @@ def app_address_write(request):
 def app_getLogs(request):
     """
     @api
-    summary: Download the system log file
+    summary: Download the system log, with a report on the board's state
     auth: true
     response:
       status_codes:
         - code: 200
           description: Log download streaming
       body:
-        description: Log file content
+        description: Plain text. The FRAM log oldest first, then board and version, raised faults, WiFi state (link status, RSSI, last join failure), every file with its size and CRC16 (the checksum update files carry), and last heap usage with micropython.mem_info(1) and its block by block map
     @end
     """
-    from FileIO import download_log
+    from diagnostics import report_stream
 
-    return download_log()
+    headers = {
+        "Content-Type": "text/plain",
+        "Content-Disposition": "attachment; filename=log.txt",
+        "Connection": "close",
+    }
+    return report_stream(), 200, headers
 
 
 #
@@ -2338,7 +2369,7 @@ def app_get_switch_diagnostics(request):
 #
 # Updates
 #
-@add_route("/api/update/check", cool_down_seconds=10)
+@add_route("/api/update/check")
 def app_updates_available(request):
     """
     @api
@@ -2351,7 +2382,7 @@ def app_updates_available(request):
         - code: 502
           description: The update information could not be fetched or its signature did not check out
       body:
-        description: The release record from latest.json, once its Warped Pinball signature checks out. ``sha256`` goes to the apply route; ``notes`` is signed, so the admin page renders it as HTML.
+        description: The release record from latest.json, once its Warped Pinball signature checks out. ``sha256`` goes to the apply route. ``signed`` is the record as it was signed (``payload``, a JSON string, and its ``signature``); the admin page checks that signature again and renders the signed ``notes`` as HTML.
         example:
             {
                 "release_page": "https://github.com/...",
@@ -2360,14 +2391,15 @@ def app_updates_available(request):
                 "url": "https://github.com/...",
                 "version": "1.9.0",
                 "sha256": "<hex digest of the update file contents>",
-                "signature": "<base64 RSA signature of that digest>"
+                "signature": "<base64 RSA signature of that digest>",
+                "signed": {"payload": "<the record as a JSON string>", "signature": "<base64 RSA signature of the payload>"}
             }
     @end
     """
-    from update import fetch_latest_release
+    from update import latest_release
 
     try:
-        release = fetch_latest_release()
+        release = latest_release()
     except Exception as e:
         return json_dumps({"error": f"Could not verify update information: {e}"}), 502, "application/json"
 
@@ -2414,7 +2446,7 @@ def app_apply_update(request):
     @end
     """
     from logger import logger_instance as Log
-    from update import apply_update, fetch_latest_release
+    from update import apply_update, latest_release
 
     yield json_dumps({"log": "Starting update", "percent": 0})
     data = request.data
@@ -2423,7 +2455,7 @@ def app_apply_update(request):
     # Callers like Origin only send the url; take the checksum from the signed release record when it is the latest release
     if not skip_signature_check and not expected_sha256:
         try:
-            latest = fetch_latest_release()
+            latest = latest_release()
             if latest.get("url") == data["url"]:
                 expected_sha256 = latest.get("sha256")
         except Exception as e:
@@ -2462,7 +2494,7 @@ def add_app_mode_routes():
             - code: 200
               description: Mode reported
           body:
-            description: Flag showing AP mode status
+            description: Flag showing AP mode status. In AP mode it also says whether a WiFi and an admin password are saved (wifi_password_set, vector_password_set)
             example: {"in_ap_mode": false}
         @end
         """
@@ -2477,8 +2509,15 @@ def add_ap_mode_routes():
 
     @add_route("/api/in_ap_mode")
     def app_inAPMode(request):
-        # This replaces the app mode version when in AP mode
-        return {"in_ap_mode": True}
+        # This replaces the app mode version when in AP mode. Says whether
+        # passwords are saved (never what they are), so setup can tell the
+        # user a blank field keeps them.
+        saved = ds_read_record("configuration", 0)
+        return {
+            "in_ap_mode": True,
+            "wifi_password_set": bool(saved["password"]),
+            "vector_password_set": bool(saved["Gpassword"]),
+        }
 
     @add_route("/api/settings/set_vector_config")
     def app_setWifi(request):
@@ -2494,11 +2533,11 @@ def add_ap_mode_routes():
             - name: wifi_password
               type: string
               required: true
-              description: Wi-Fi network password
+              description: Wi-Fi network password; blank keeps the saved one when the ssid is unchanged
             - name: vector_password
               type: string
               required: true
-              description: Password for authenticated API access
+              description: Password for authenticated API access. Required; blank keeps the saved one, and is refused when none is saved
             - name: game_config_filename
               type: string
               required: true
@@ -2524,13 +2563,32 @@ def add_ap_mode_routes():
             value = data.get(key)
             if not isinstance(value, str) or len(value.encode("utf-8")) > max_len:
                 return json_dumps({"error": f"Invalid {key}"}), 400
+        # Any SSID is accepted, including one the scan never saw: hidden networks
+        # don't broadcast their name, and the board finds them by asking for it
+        if not data["ssid"]:
+            return json_dumps({"error": "Invalid ssid"}), 400
+
+        # A blank password keeps the saved one. The WiFi password only carries
+        # over for the same network; a blank one for a new network means open.
+        saved = ds_read_record("configuration", 0)
+        wifi_password = data["wifi_password"]
+        if not wifi_password and data["ssid"] == saved["ssid"]:
+            wifi_password = saved["password"]
+
+        # Setup needs an admin password, typed now or saved before. A board
+        # already running without one keeps working; it is only asked for one
+        # the next time it is set up.
+        # Spaces at either end are dropped: the login prompt trims what is typed.
+        vector_password = data["vector_password"].strip() or saved["Gpassword"]
+        if not vector_password:
+            return json_dumps({"error": "Invalid vector_password: a password is required"}), 400
 
         ds_write_record(
             "configuration",
             {
                 "ssid": data["ssid"],
-                "password": data["wifi_password"],
-                "Gpassword": data["vector_password"],
+                "password": wifi_password,
+                "Gpassword": vector_password,
                 "gamename": data["game_config_filename"],
             },
         )
@@ -2554,13 +2612,19 @@ def add_ap_mode_routes():
             - code: 200
               description: Networks listed
           body:
-            description: Array of SSID records with signal quality and configuration flag
+            description: SSID records with signal quality and configuration flag; a saved network the scan missed (hidden, or out of range) is last, with hidden true
             example:
                 [
                     {
                         "ssid": "MyNetwork",
                         "rssi": -40,
                         "configured": true
+                    },
+                    {
+                        "ssid": "MyHiddenNetwork",
+                        "rssi": null,
+                        "configured": true,
+                        "hidden": true
                     }
                 ]
         @end
@@ -2574,6 +2638,9 @@ def add_ap_mode_routes():
             if network["ssid"] == ssid:
                 network["configured"] = True
                 break
+        else:
+            if ssid:
+                available_networks.append({"ssid": ssid, "rssi": None, "configured": True, "hidden": True})
 
         return available_networks
 
@@ -2598,6 +2665,7 @@ def connect_to_wifi():
     from displayMessage import init as init_display
     from faults import (
         ALL_WIFI,
+        WIFI00,
         WIFI01,
         WIFI02,
         clear_fault,
@@ -2629,19 +2697,33 @@ def connect_to_wifi():
                 clear_fault(ALL_WIFI)
 
             schedule(initialize_timedate, 5000, log="Server: Initialize time & date")
+            # the update check answers from what this keeps, so no page waits on the internet
+            from update import refresh_release
+
+            unschedule_by_name("refresh_release")
+            schedule(refresh_release, 30000, _RELEASE_REFRESH_MS)
             Pico_Led.on()
             return True
 
-    # If there's signal that means the credentials are wrong
+    # Why it failed, read before the scan changes the radio's state. The setup
+    # page message and the fault come from the same code, so they agree.
+    import network
     import scanwifi
+    import wifi_health
 
-    networks = scanwifi.scan_wifi2()
-    for network in networks:
-        if network["ssid"] == ssid:
-            raise_fault(WIFI01, f"Invalid wifi credentials for ssid: {ssid}")
-            return False
-
-    raise_fault(WIFI02, f"No wifi signal for ssid: {ssid}")
+    try:
+        status = network.WLAN(network.STA_IF).status()
+    except Exception:
+        status = None
+    # A rejected password needs no scan, and a hidden network never shows in one
+    seen = status == network.STAT_WRONG_PASSWORD or any(found["ssid"] == ssid for found in scanwifi.scan_wifi2())
+    code = wifi_health.save_join_error(status, seen)
+    if code == 1:
+        raise_fault(WIFI01, f"Invalid wifi credentials for ssid: {ssid}")
+    elif code == 2:
+        raise_fault(WIFI02, f"No wifi signal for ssid: {ssid}")
+    else:
+        raise_fault(WIFI00, f"Could not join ssid: {ssid} (wifi status {status})")
     return False
 
 

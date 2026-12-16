@@ -53,10 +53,11 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r dev/requirements.txt
+          pip install -r dev/requirements.txt -r "$RUNNER_TEMP/base-src/dev/requirements.txt"
 
       # Each tree is built with its own build scripts, so a change to the
-      # build shows up as a change in size.
+      # build shows up as a change in size. That is why the step above
+      # installs both trees' requirements.
       - name: Build this change and its base
         run: |
           python dev/ci/size_report.py build --src . --out "$RUNNER_TEMP/head"

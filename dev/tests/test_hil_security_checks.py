@@ -15,6 +15,8 @@ import sys
 import types
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 # bench.py imports pyserial (which ships with mpremote) and dev/usb_coms_demo.
@@ -79,3 +81,37 @@ def test_sign_matches_the_web_ui_message_layout():
 
 def test_compact_matches_json_stringify_spacing():
     assert sc.compact({"url": "x", "skip_signature_check": True}) == '{"url":"x","skip_signature_check":true}'
+
+
+class _UpdateCheckBoard:
+    def __init__(self, answer):
+        self.answer = answer
+
+    def request(self, path, timeout=None):
+        return 200, json.dumps(self.answer)
+
+
+def _update_answer(**changes):
+    record = {"version": "2.1.3", "url": "http://example.invalid/update.json", "sha256": "ab" * 32, "notes": "n"}
+    answer = dict(record, signed={"payload": json.dumps(dict(record, product="sys11")), "signature": "c2ln"})
+    answer.update(changes)
+    return answer
+
+
+def test_update_check_accepts_the_record_with_its_signed_copy():
+    sc.check_update_check(_UpdateCheckBoard(_update_answer()))
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"url": "http://example.invalid/other.json"},
+        {"signed": None},
+        {"signed": {"payload": "{}", "signature": "c2ln"}},
+        {"signed": {"payload": "not json", "signature": "c2ln"}},
+        {"extra": "field"},
+    ],
+)
+def test_update_check_refuses_a_record_that_is_not_the_signed_one(changes):
+    with pytest.raises(sc.CheckFailure):
+        sc.check_update_check(_UpdateCheckBoard(_update_answer(**changes)))

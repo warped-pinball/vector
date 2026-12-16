@@ -30,16 +30,24 @@ def load_targets(path: Path) -> List[Dict[str, Any]]:
     return json.loads(path.read_text())
 
 
-def pr_raw_artifact_metadata(targets: Iterable[Dict[str, Any]]) -> List[Dict[str, str]]:
+def compressed_update_file(name: str) -> str:
+    """Beside the update file `name`: the same update in the compressed format.
+
+    It is published with every build so it can be tried on real boards. A
+    board takes it in place of the usual file once the site's latest.json
+    names it.
+    """
+    return str(Path(name).with_suffix(".bin"))
+
+
+def pr_raw_artifact_metadata(targets: Iterable[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The files a PR build publishes, each with a link in the PR comment: the compressed update's in its own column."""
     metadata = []
     for target in targets:
-        metadata.append(
-            {
-                "label": target["label"],
-                "source": target["output"],
-                "filename": target.get("raw_filename", target["artifact"]),
-            }
-        )
+        filename = target.get("raw_filename", target["artifact"])
+        metadata.append({"label": target["label"], "source": target["output"], "filename": filename})
+        if not target.get("tiny"):
+            metadata.append({"label": target["label"], "smaller": True, "source": compressed_update_file(target["output"]), "filename": compressed_update_file(filename)})
     return metadata
 
 
@@ -60,10 +68,7 @@ def determine_versions(
     shared_state_path: Path,
 ) -> DetermineResult:
     base_version = _extract_version(shared_state_path, VECTOR_VERSION_PATTERN)
-    target_base_versions = {
-        target["id"]: _extract_version(Path(target["config_path"]), TARGET_VERSION_PATTERN)
-        for target in targets
-    }
+    target_base_versions = {target["id"]: _extract_version(Path(target["config_path"]), TARGET_VERSION_PATTERN) for target in targets}
 
     if event_name == "pull_request":
         suffix = f"-dev{pr_number}" if pr_number else "-dev"
@@ -77,7 +82,7 @@ def determine_versions(
 
     version = f"{base_version}{suffix}"
     target_versions = {key: f"{value}{suffix}" for key, value in target_base_versions.items()}
-    release_files = "\n".join(target["output"] for target in targets)
+    release_files = "\n".join(name for target in targets for name in (target["output"],) + (() if target.get("tiny") else (compressed_update_file(target["output"]),)))
 
     return DetermineResult(
         version=version,
@@ -131,6 +136,7 @@ def build_updates(
     sign: bool,
     private_key: str | None,
 ) -> None:
+    """Build every target's update file, and with it the same update in the compressed format."""
     for target in targets:
         target_id = target["id"]
         hardware_id = target.get("hardware_id", target_id)
@@ -151,6 +157,8 @@ def build_updates(
 
         if target.get("tiny"):
             base_command.append("--tiny")
+        else:
+            base_command += ["--stream-output", compressed_update_file(target["output"])]
 
         if sign and private_key:
             with tempfile.NamedTemporaryFile("w", delete=False) as key_file:
@@ -167,11 +175,12 @@ def build_updates(
 def prepare_pr_artifacts(targets: Iterable[Dict[str, Any]], artifact_dir: Path) -> None:
     artifact_dir.mkdir(parents=True, exist_ok=True)
     for target in targets:
-        source = Path(target["output"])
-        if not source.exists():
-            continue
-        destination = artifact_dir / target["artifact"]
-        shutil.copy2(source, destination)
+        files = [(target["output"], target["artifact"])]
+        if not target.get("tiny"):
+            files.append((compressed_update_file(target["output"]), compressed_update_file(target["artifact"])))
+        for source, name in files:
+            if Path(source).exists():
+                shutil.copy2(source, artifact_dir / name)
 
 
 def render_versions_section(
