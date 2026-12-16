@@ -18,6 +18,9 @@ Config sections (addresses found from the game ROM, see ConfigTools):
     "Tilt": {"Type": 20, "Address": a, "LimitAdr": b, "FlagAdr": c}
         Whitestar and Data East. Warnings given this ball; a hit with the
         count at the limit tilts and sets bit 1 of FlagAdr.
+    "Tilt": {"Type": 21, "FlagAdr": c}
+        Data East, Back to the Future to Hook. The tilted flag alone: tilts
+        are reported, warnings cannot be read or set.
 
 Every search round is counted (the admin can reset the count) and sent to
 Origin as "ball_search". Tilt warnings, tilts and slam tilts go to Origin as
@@ -50,7 +53,7 @@ def initialize():
     global searches, tilt_warnings, _search_adr, _tilt_adr, _limit_adr, _flag_adr, shadowRam, DataMapper
     search = S.gdata.get("BallSearch", {})
     tilt = S.gdata.get("Tilt", {})
-    if search.get("Type") not in (10, 20) and tilt.get("Type") not in (1, 10, 20):
+    if search.get("Type") not in (10, 20) and tilt.get("Type") not in (1, 10, 20, 21):
         return
     import DataMapper
     import Switches
@@ -66,7 +69,7 @@ def initialize():
     if tilt.get("Type") in (1, 10, 20):
         _tilt_adr = tilt["Address"]
         _limit_adr = tilt.get("LimitAdr", 0)
-        _flag_adr = tilt.get("FlagAdr", 0)
+    _flag_adr = tilt.get("FlagAdr", 0)
         tilt_warnings = (other >> 16) & 0xFF
     # no switch names outside WPC: slam tilt is always switch 7 (Whitestar raises no switch events)
     Switches.subscribe(6 if _limit_adr else "Slam Tilt", slam_tilt)
@@ -93,7 +96,7 @@ def poll():
             send_origin_message("ball_search", {"round": search_round, "count": searches})
         _last_round = search_round
 
-    if _tilt_adr:
+    if _tilt_adr or _flag_adr:
         ball = DataMapper.get_ball_in_play()
         if ball == 0:
             _last_ball = 0
@@ -101,7 +104,7 @@ def poll():
         ball = (ball << 3) | DataMapper.get_player_up()
         if ball != _last_ball:
             _banked = 0
-        left = shadowRam[_tilt_adr]
+        left = shadowRam[_tilt_adr] if _tilt_adr else 0
         if _limit_adr:
             left = max(shadowRam[_limit_adr] - left, 0)
         if _flag_adr:

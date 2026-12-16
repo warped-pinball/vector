@@ -324,12 +324,46 @@ def test_whitestar_search_rounds_start_again_from_two(whitestar):
     assert [data["round"] for kind, data in whitestar.sent] == [1, 2, 3, 4, 2, 3, 1]
 
 
+def test_early_data_east_counts_one_past_the_limit(board):
+    # Time Machine in PinMAME: limit 1, a warning, then the count goes to 2 and the flag to 3
+    board.shared.gdata = {"Tilt": {"Type": 20, "Address": 0x67D, "LimitAdr": 0x1F95, "FlagAdr": 0x660}}
+    board.ram[0x1F95] = 1
+    board.m.initialize()
+    board.game["ball"] = 1
+    board.m.poll()
+    board.ram[0x67D], board.ram[0x660] = 1, 1
+    board.m.poll()
+    board.ram[0x67D], board.ram[0x660] = 2, 3
+    board.m.poll()
+    assert [(kind, data["left"]) for kind, data in board.sent] == [("tilt_warning", 1), ("tilt", 0)]
+
+
+def test_a_title_with_only_the_tilted_flag_reports_tilts(board):
+    board.shared.gdata = {"Tilt": {"Type": 21, "FlagAdr": 0xB8}}
+    board.m.initialize()
+    assert board.m.tilt_warnings is None  # nothing to set
+    board.game["ball"] = 2
+    board.ram[0xB8] = 1
+    board.m.poll()
+    board.ram[0xB8] = 3
+    board.m.poll()
+    board.m.poll()
+    board.game["ball"] = 3
+    board.ram[0xB8] = 0x21
+    board.m.poll()
+    assert board.sent == [("tilt", {"left": 0, "ball": 2, "player": 1})]
+
+
 def test_whitestar_and_data_east_configs_have_all_three_addresses():
     seen = 0
     for system in ("whitestar", "data_east"):
         for path in sorted((REPO_ROOT / "src" / system / "config").glob("*.json")):
             tilt = json.loads(path.read_text()).get("Tilt")
-            if tilt:
+            if tilt and tilt["Type"] == 21:
+                assert set(tilt) == {"Type", "FlagAdr"} and tilt["FlagAdr"] < 0x100, path.name
+            elif tilt and tilt["Address"] == 0x67D:
+                assert (tilt["LimitAdr"], tilt["FlagAdr"]) in {(0x795, 0x660), (0x1F95, 0x660)}, path.name
+            elif tilt:
                 seen += 1
                 assert tilt["Type"] == 20 and tilt["FlagAdr"] < tilt["Address"] < 0x400, path.name
                 assert 0x1E0C <= tilt["LimitAdr"] <= 0x1E16, path.name
