@@ -532,12 +532,12 @@ def test_dangers_tilts_and_ball_searches_show_on_the_live_page(tab):
     tab.page.route("**/api/game/status", answer)
     tab.open(settle=700 * len(steps) + 1500)
     assert len(seen) >= len(steps)
-    assert tab.page.locator(".scoregraph .hit.p1 text").all_inner_texts() == ["!", "!", "TILT"]
+    assert tab.page.locator(".scoregraph .hit.p1 text").all_text_contents() == ["!", "!", "TILT"]
     assert tab.page.locator(".scoregraph .hit.p2").count() == 0  # a new ball loading its warnings is not a hit
-    assert "Looking for the ball" in tab.page.locator(".livegame .eyebrow").inner_text()
+    assert "Looking for the ball" in tab.page.locator(".livegame .eyebrow").text_content()
     steps.append((700, 3, 5, 2))
     tab.page.wait_for_timeout(1500)
-    assert "Looking for the ball" not in tab.page.locator(".livegame .eyebrow").inner_text()
+    assert "Looking for the ball" not in tab.page.locator(".livegame .eyebrow").text_content()
     assert tab.errors == []
 
 
