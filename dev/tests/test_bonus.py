@@ -63,3 +63,30 @@ def test_report_has_bonus_only_during_a_game(game):
 def test_no_bonus_section(game):
     game.state.gdata = {}
     assert "Bonus" not in game.status.game_report()
+
+
+def load_bonus(path):
+    return json.loads((REPO_ROOT / path).read_text(encoding="utf-8"))["Bonus"]
+
+
+def test_elvira_count_plus_one(game):
+    bonus = load_bonus("src/sys11/config/Elvira_LA2.json")
+    game.ram[0x106] = 0  # a new ball: 1,000
+    game.ram[0x12D] = 0
+    assert game.status.read_bonus(bonus) == (1000, 1)
+    game.ram[0x106] = 9
+    game.ram[0x12D] = 3
+    assert game.status.read_bonus(bonus) == (10000, 4)
+    game.ram[0x12D] = 6  # the game counts higher but pays 5x at most
+    assert game.status.read_bonus(bonus) == (10000, 5)
+
+
+def test_pinbot_bcd_value(game):
+    bonus = load_bonus("src/sys11/config/Pinbot_V2.json")
+    game.ram[0xD7:0xDA] = bytes((0x00, 0x01, 0x20))  # BCD 000120 hundreds
+    game.ram[0x11] = 0x00
+    assert game.status.read_bonus(bonus) == (12000, 1)
+    game.ram[0x11] = 0x03  # 2x and 3x lamps lit
+    assert game.status.read_bonus(bonus) == (12000, 3)
+    game.ram[0x11] = 0x0F
+    assert game.status.read_bonus(bonus) == (12000, 5)

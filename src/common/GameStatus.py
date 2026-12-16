@@ -65,12 +65,19 @@ def read_bonus(cfg):
     """End of ball bonus as (points before the multiplier, multiplier).
 
     Config section, addresses found from the game ROM (see ConfigTools):
-        "Bonus": {"Type": 1, "Address": a, "Unit": u, "Multiplier": rules}
-            Bonus = the byte at a (binary) times u.
+        "Bonus": {"Type": t, "Address": a, "Unit": u, "Multiplier": rules}
+        Type 1: Bonus = (the byte at a + "Offset", default 0) times u.
+        Type 2: Bonus = "Length" BCD bytes from a, most significant first, times u.
     rules is a list of [address, mask, value, multiplier]: the first rule
     where (byte & mask) == value gives the multiplier, 1 when none matches.
     """
-    value = shadowRam[cfg["Address"]]
+    adr = cfg["Address"]
+    if cfg["Type"] == 2:
+        value = 0
+        for b in shadowRam[adr : adr + cfg.get("Length", 1)]:
+            value = value * 100 + (b >> 4) * 10 + (b & 0x0F)
+    else:
+        value = shadowRam[adr] + cfg.get("Offset", 0)
     multiplier = 1
     for rule in cfg.get("Multiplier", ()):
         if shadowRam[rule[0]] & rule[1] == rule[2]:
