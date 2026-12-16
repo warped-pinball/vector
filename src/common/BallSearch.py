@@ -7,6 +7,9 @@ Ball searches and tilt warnings, read from a few bytes of the game's RAM.
 Config sections (addresses found from the game ROM, see ConfigTools):
     "BallSearch": {"Type": 10, "Address": a}
         WPC. Search round: 0 = no search, one step up per round.
+    "BallSearch": {"Type": 20, "Address": a}
+        Whitestar and Data East. The same, but after the last round the game
+        starts again from 2, so any change to a value other than 0 is a round.
     "Tilt": {"Type": 10, "Address": a}
         WPC. Tilt warnings left this ball, 0 = tilted.
     "Tilt": {"Type": 1, "Address": a, "LimitAdr": b}
@@ -47,7 +50,7 @@ def initialize():
     global searches, tilt_warnings, _search_adr, _tilt_adr, _limit_adr, _flag_adr, shadowRam, DataMapper
     search = S.gdata.get("BallSearch", {})
     tilt = S.gdata.get("Tilt", {})
-    if search.get("Type") != 10 and tilt.get("Type") not in (1, 10, 20):
+    if search.get("Type") not in (10, 20) and tilt.get("Type") not in (1, 10, 20):
         return
     import DataMapper
     import Switches
@@ -57,7 +60,7 @@ def initialize():
     other = read_record("extras", 0)["other"]
     if other >> 24 != _SAVED:
         other = 0
-    if search.get("Type") == 10:
+    if search.get("Type") in (10, 20):
         _search_adr = search["Address"]
         searches = other & 0xFFFF
     if tilt.get("Type") in (1, 10, 20):
@@ -84,7 +87,7 @@ def poll():
     global searches, _last_round, _last_left, _last_ball, _banked
     if _search_adr:
         search_round = shadowRam[_search_adr]
-        if search_round > _last_round:
+        if search_round and search_round != _last_round:
             searches = min(searches + 1, 0xFFFF)
             save()
             send_origin_message("ball_search", {"round": search_round, "count": searches})

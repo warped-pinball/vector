@@ -69,5 +69,9 @@
         "Address": 604,
         "LimitAdr": 7694,
         "FlagAdr": 589
+    },
+    "BallSearch": {
+        "Type": 20,
+        "Address": 801
     }
 }

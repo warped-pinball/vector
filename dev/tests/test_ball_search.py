@@ -314,6 +314,16 @@ def test_whitestar_sudden_death_and_leniency(whitestar):
     assert whitestar.ram[_WS_LIMIT] == 1  # the adjustment is never written
 
 
+def test_whitestar_search_rounds_start_again_from_two(whitestar):
+    whitestar.shared.gdata["BallSearch"] = {"Type": 20, "Address": _SEARCH}
+    whitestar.m.initialize()
+    for search_round in (0, 1, 2, 3, 4, 4, 2, 3, 0, 0, 1):
+        whitestar.ram[_SEARCH] = search_round
+        whitestar.m.poll()
+    assert whitestar.m.searches == 7
+    assert [data["round"] for kind, data in whitestar.sent] == [1, 2, 3, 4, 2, 3, 1]
+
+
 def test_whitestar_and_data_east_configs_have_all_three_addresses():
     seen = 0
     for system in ("whitestar", "data_east"):
@@ -323,6 +333,8 @@ def test_whitestar_and_data_east_configs_have_all_three_addresses():
                 seen += 1
                 assert tilt["Type"] == 20 and tilt["FlagAdr"] < tilt["Address"] < 0x400, path.name
                 assert 0x1E0C <= tilt["LimitAdr"] <= 0x1E16, path.name
+                search = json.loads(path.read_text())["BallSearch"]
+                assert search["Type"] == 0 or (search["Type"] == 20 and tilt["Address"] < search["Address"] < 0x400), path.name
     assert seen == 42
 
 
