@@ -90,7 +90,7 @@ class Board:
         ]
         self.tournament = [{"initials": i, "score": s, "game": g, "index": n} for n, (g, i, s) in enumerate([(1, "MAX", 3120400), (1, "PSB", 2877010), (2, "ERN", 5410220), (2, "ROB", 1200340)])]
         self.claimable = [[["", 3906120], ["", 1220480], ["PSB", 2874300]], [["", 987650]]]
-        self.ball_searches, self.tilt_warnings = 4, 0
+        self.ball_searches, self.searches_per_game = 4, 0.31
         self.settings = {"tournament_mode": False, "show_ip": True, "on-machine": True, "web-ui": True, "enabled": True, "always": False, "network_name": ""}
         self.profiles = [["Free play", True, True], ["Tournament", False, True], ["", False, False], ["", False, False]]
         self.em_config = {"name": self.name, "players": 4, "reels_per_player": 4, "dummy_reels": 1, "startpause": 9, "endpause": 5, "hardware_version": "4player"}
@@ -267,12 +267,11 @@ class Board:
         if path == "/api/diagnostics/switches":
             return 200, [{"row": r, "col": c, "val": (r * 37 + c * 53) % 101 if (r + c) % 7 else 0, "label": f"Switch {c}{r}"} for r in range(1, 9) for c in range(1, 9)]
         if path == "/api/ball_search":
-            return 200, {"searches": self.ball_searches, "tilt_warnings": self.tilt_warnings}
+            return 200, {"per_game": self.searches_per_game, "games": 100, "tilt_warnings": 0}
         if path == "/api/ball_search/reset":
-            self.ball_searches = 0
+            self.searches_per_game = 0
             return 200, "ok"
         if path == "/api/tilt/warnings":
-            self.tilt_warnings = data.get("warnings", 0)
             return 200, "ok"
         if path in ("/api/logs", "/api/memory-snapshot"):
             return 200, "made-up content\n"

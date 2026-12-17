@@ -70,28 +70,56 @@ def test_every_search_round_is_counted_and_sent(board):
     ]
 
 
-def test_count_survives_a_restart_and_resets(board):
-    board.m.initialize()
-    board.ram[_SEARCH] = 1
+def play_game(board, searches):
+    board.game["ball"] = 1
     board.m.poll()
+    for _ in range(searches):
+        board.ram[_SEARCH] = 1
+        board.m.poll()
+        board.ram[_SEARCH] = 0
+        board.m.poll()
+    board.game["ball"] = 0
+    board.m.poll()
+
+
+def test_searches_per_game_is_a_plain_average_for_the_first_games(board):
+    board.m.initialize()
+    for searches in (2, 0, 1, 1):
+        play_game(board, searches)
+    assert (board.m.games, board.m.average) == (4, 256)  # 4 searches in 4 games, in 256ths
+    assert board.extras["other"] == (0xB6 << 24) | (4 << 16) | 256
+
+
+def test_after_a_hundred_games_each_new_game_moves_the_average_a_little(board):
+    board.extras["other"] = (0xB6 << 24) | (100 << 16) | 256  # one search a game so far
+    board.m.initialize()
+    play_game(board, 3)
+    assert board.m.games == 100
+    assert board.m.average == (256 * 100 + 3 * 256) // 101
+    for _ in range(600):
+        play_game(board, 0)
+    assert board.m.average == 0  # and it fades all the way out
+
+
+def test_only_the_average_is_kept_across_a_restart(board):
+    board.m.initialize()
+    play_game(board, 2)
     board.m.set_tilt_warnings(5, True)
-    other = board.extras["other"]
+    writes = board.extras["other"]
+    board.ram[_SEARCH] = 1
+    board.m.poll()  # a search outside a game changes nothing that is stored
+    assert board.extras["other"] == writes
 
     board.m.searches = board.m.tilt_warnings = None
+    board.m.average = board.m.games = 0
     board.m.initialize()
-    assert (board.m.searches, board.m.tilt_warnings) == (1, 5)
-
-    board.m.searches = 0
-    board.m.save()
-    assert board.extras["other"] != other
-    board.m.initialize()
-    assert (board.m.searches, board.m.tilt_warnings) == (0, 5)
+    assert (board.m.searches, board.m.games, board.m.average, board.m.tilt_warnings) == (0, 1, 512, 0)
 
 
 def test_a_board_that_never_saved_starts_at_zero(board):
     board.extras["other"] = 1
     board.m.initialize()
-    assert (board.m.searches, board.m.tilt_warnings) == (0, 0)
+    assert (board.m.searches, board.m.games, board.m.average, board.m.tilt_warnings) == (0, 0, 0, 0)
 
 
 def test_title_without_the_sections_reports_not_available(board):

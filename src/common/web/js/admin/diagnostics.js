@@ -18,7 +18,7 @@ export default {
       const tip = h("div", { class: "tip hide", role: "status" });
       const worst = h("div", { class: "worst" });
       const box = h("div", { class: "swbox" }, grid, tip);
-      const play = h("div"); // ball search and tilt, on titles that have them
+      const play = h("div"); // ball searches per game, on titles that have it
       const load = () => {
         ballSearch(play).catch(() => play.replaceChildren());
         return switches(box, grid, tip, worst).catch(() => {
@@ -86,89 +86,39 @@ export default {
   },
 };
 
-const TILT_CHOICES = [
-  [0, "Game setting"],
-  [1, "1 (sudden death)"],
-  [2, "2"],
-  [3, "3"],
-  [4, "4"],
-  [5, "5"],
-  [7, "7"],
-  [10, "10"],
-];
-
-// The ball search count and the tilt warnings control. Each is null on a
-// title whose config has no address for it, and then it is left out.
+// Ball searches per game, a running average the board keeps over about
+// its last 100 games. Null on a title whose config has no way to see a
+// search, and then it is left out.
 async function ballSearch(play) {
   const report = await get("/api/ball_search");
-  const rows = [];
-  if (report.searches != null) {
-    const count = h("b", null, report.searches);
-    const reset = async () => {
-      await adminCall(
-        "/api/ball_search/reset",
-        {},
-        "The count could not be reset.",
-      );
-      count.textContent = "0";
-    };
-    rows.push(
-      setting(
-        "Ball searches",
-        "Times the game has searched for a missing ball, since the last reset",
+  if (report.per_game == null) return play.replaceChildren();
+  const average = h("b", null, report.per_game.toFixed(2));
+  const reset = async () => {
+    await adminCall(
+      "/api/ball_search/reset",
+      {},
+      "The average could not be reset.",
+    );
+    average.textContent = "0.00";
+  };
+  play.replaceChildren(
+    setting(
+      "Ball searches per game",
+      "How often the game has to look for a missing ball, averaged over its latest games",
+      h(
+        "div",
+        { class: "inline" },
+        average,
         h(
-          "div",
-          { class: "inline" },
-          count,
-          h(
-            "button",
-            {
-              "aria-label": "Reset the ball search count",
-              onclick: () => reset().catch(() => {}),
-            },
-            "Reset",
-          ),
+          "button",
+          {
+            "aria-label": "Reset the ball search average",
+            onclick: () => reset().catch(() => {}),
+          },
+          "Reset",
         ),
       ),
-    );
-  }
-  if (report.tilt_warnings != null) {
-    const select = h(
-      "select",
-      { "aria-label": "Tilt warnings each ball" },
-      TILT_CHOICES.map(([value, label]) =>
-        h("option", { value }, label),
-      ),
-    );
-    let saved = String(report.tilt_warnings);
-    // a value set some other way still shows as itself
-    if (!TILT_CHOICES.some(([value]) => String(value) === saved))
-      select.append(h("option", { value: saved }, saved));
-    select.value = saved;
-    select.onchange = async () => {
-      select.disabled = true;
-      try {
-        await adminCall(
-          "/api/tilt/warnings",
-          { warnings: Number(select.value), every_ball: true },
-          "The tilt warnings could not be changed.",
-        );
-        saved = select.value;
-      } catch (error) {
-        select.value = saved;
-      }
-      select.disabled = false;
-    };
-    rows.push(
-      setting(
-        "Tilt warnings each ball",
-        "Given at the start of every ball, kept across restarts",
-        select,
-      ),
-    );
-  }
-  play.replaceChildren(
-    ...(rows.length ? [h("h2", null, "Ball search and tilt"), ...rows] : []),
+    ),
   );
 }
 

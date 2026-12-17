@@ -2257,7 +2257,7 @@ def app_get_switch_diagnostics(request):
 def app_ball_search(request):
     """
     @api
-    summary: Ball search count and tilt warning setting
+    summary: Ball searches per game and the tilt warning setting
     response:
       status_codes:
         - code: 200
@@ -2265,26 +2265,31 @@ def app_ball_search(request):
       body:
         example:
             {
-                "searches": 4,
+                "per_game": 0.25,
+                "games": 100,
                 "tilt_warnings": 0
             }
     @end
     """
     import BallSearch
 
-    return {"searches": BallSearch.searches, "tilt_warnings": BallSearch.tilt_warnings}
+    return {
+        "per_game": None if BallSearch.searches is None else round(BallSearch.average / 256, 2),
+        "games": BallSearch.games,
+        "tilt_warnings": BallSearch.tilt_warnings,
+    }
 
 
 @add_route("/api/ball_search/reset", auth=True)
 def app_ball_search_reset(request):
     """
     @api
-    summary: Set the ball search count back to zero
+    summary: Start the ball searches per game average again from nothing
     auth: true
     response:
       status_codes:
         - code: 200
-          description: Count reset
+          description: Average reset
       body:
         example: "ok"
     @end
@@ -2292,7 +2297,7 @@ def app_ball_search_reset(request):
     import BallSearch
 
     if BallSearch.searches is not None:
-        BallSearch.searches = 0
+        BallSearch.average = BallSearch.games = 0
         BallSearch.save()
 
 
@@ -2311,7 +2316,7 @@ def app_tilt_warnings(request):
         - name: every_ball
           type: bool
           required: false
-          description: Also give this many at the start of every ball from now on, kept across restarts
+          description: Also give this many at the start of every ball from now on, until the board restarts
     response:
       status_codes:
         - code: 200
