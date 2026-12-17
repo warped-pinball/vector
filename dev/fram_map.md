@@ -155,12 +155,14 @@ Addressed as a 2D array: `set` = player number (0–29), `index` = score slot (0
 
 ### extras — 48 bytes (all systems)
 
+Board settings: scoring options, tournament mode, show IP, midnight madness, the last IP address and the network name. Webhooks do not use this record; they have their own, below.
+
 | Field | Type | Size | Notes |
 |-------|------|------|-------|
 | enable | `I` (uint32) | 4 B | Feature flags (see below) |
 | other | `I` (uint32) | 4 B | Reserved |
-| lastIP | `20s` | 20 B | Last known IP address string |
-| message | `20s` | 20 B | Short status/message string |
+| lastIP | `20s` | 20 B | Last known IP address string, then `!` and a WiFi failure code when there is one |
+| message | `20s` | 20 B | Network name set by hand (see `src/common/phew/__init__.py`) |
 
 **`enable` flag bits:**
 
@@ -187,7 +189,9 @@ Addressed as a 2D array: `set` = player number (0–29), `index` = score slot (0
 | url | `128s` | 128 B | The URL after its `https://` or `http://`, null padded |
 | secret | `32s` | 32 B | Signing secret, null padded |
 
-Read and written by `src/common/webhook.py`. EM boards put this record directly below `EMData`.
+The webhook's URL and signing secret. Read and written by `src/common/webhook.py`; `src/common/origin.py` reads the marker byte. Origin itself keeps its address and secret in RAM and stores nothing in FRAM.
+
+It is the lowest record on every system: below `switches` on System 11, Classic, WPC and WhiteStar, below `extras` on Data East, and below `EMData` on EM (`0x5362`–`0x5402`).
 
 ---
 
