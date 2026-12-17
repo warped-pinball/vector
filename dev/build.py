@@ -14,6 +14,9 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from split_modules import split_build  # noqa: E402
+
 BUILD_DIR_DEFAULT = "build"
 SOURCE_DIR_DEFAULT = "src"
 MPY_CROSS = "mpy-cross"
@@ -100,6 +103,11 @@ class Builder:
                 src_file = os.path.join(root, file)
                 dest_file = os.path.join(dest_dir, file)
                 shutil.copy2(src_file, dest_file)
+
+    @step_report
+    def split_big_modules(self):
+        """Split the modules whose code only has to be in RAM while it is used."""
+        split_build(self.build_dir)
 
     @step_report
     def compile_py_files(self):
@@ -330,6 +338,7 @@ def main():
 
     # Run build steps in sequence
     builder.copy_files_to_build()
+    builder.split_big_modules()
     builder.compile_py_files()
     builder.bundle_web()
     builder.combine_json_configs()

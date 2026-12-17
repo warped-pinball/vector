@@ -32,6 +32,7 @@ _RELEASE_REFRESH_MS = const(6 * 60 * 60 * 1000)
 _auth_failures = 0
 _boot_id = 0
 _auth_locked_until = 0
+_last_calls = {}  # when each route with a cool down was last called
 
 
 #
@@ -96,8 +97,8 @@ def route_wrapper(func):
     return wrapped_route
 
 
-def add_route(path, auth=False, cool_down_seconds=0, single_instance=False, finish_on_disconnect=False):
-    """Decorator to add a route to the server with gc_collect() and error handling
+def wrap_route(path, func, auth=False, cool_down_seconds=0, single_instance=False, finish_on_disconnect=False):
+    """The handler the server calls for a route: ``func`` with the login check, cool down and error handling around it.
 
     finish_on_disconnect: the route streams progress for a job that has to run to its end even if the client stops listening
     """
@@ -105,25 +106,28 @@ def add_route(path, auth=False, cool_down_seconds=0, single_instance=False, fini
     if auth:
         single_instance = True
 
+    if cool_down_seconds > 0 or single_instance:
+        func = cool_down(cool_down_seconds, single_instance)(func)
+
+    if auth:
+        func = require_auth(func)
+
+    if finish_on_disconnect:
+        from phew.server import finish_on_disconnect as phew_finish_on_disconnect
+
+        phew_finish_on_disconnect(path)
+
+    return route_wrapper(func)
+
+
+def add_route(path, **options):
+    """Decorator to add a route to the server, with the options of wrap_route().
+
+    In a build, dev/split_modules.py moves most routes to parts that are loaded when a request comes in.
+    """
+
     def decorator(func):
-        if cool_down_seconds > 0 or single_instance:
-            func = cool_down(cool_down_seconds, single_instance)(func)
-
-        if auth:
-            func = require_auth(func)
-
-        wrapped = route_wrapper(func)
-
-        from phew.server import add_route as phew_add_route
-
-        phew_add_route(path, wrapped)
-
-        if finish_on_disconnect:
-            from phew.server import finish_on_disconnect as phew_finish_on_disconnect
-
-            phew_finish_on_disconnect(path)
-
-        # return route
+        phew_add_route(path, wrap_route(path, func, **options))
 
     return decorator
 
@@ -196,19 +200,21 @@ def cool_down(cool_down_seconds=0, single_instance=False):
     """Decorator to prevent a route from being called more than once within a given time period and optionally ensuring the previous call has completed before another can be made"""
 
     def decorator(func):
-        last_call = 0
+        # not in this closure: a route in an on-demand part is wrapped again for every request
+        name = func.__name__
         running = False
 
         def wrapped_route(request):
-            nonlocal last_call, running
+            nonlocal running
             if running and single_instance:
                 return "Already running", 409
 
-            if (time() - last_call) < cool_down_seconds:
+            if cool_down_seconds and (time() - _last_calls.get(name, 0)) < cool_down_seconds:
                 return json_dumps({"msg": "cooling down"}), 429
 
             running = True
-            last_call = time()
+            if cool_down_seconds:
+                _last_calls[name] = time()
             try:
                 return func(request)
             finally:
@@ -2325,8 +2331,10 @@ def app_apply_update(request):
     @end
     """
     from logger import logger_instance as Log
+    from on_demand import unload
     from update import apply_update, latest_release
 
+    unload()  # an update needs all the RAM it can get
     yield json_dumps({"log": "Starting update", "percent": 0})
     data = request.data
     skip_signature_check = data.get("skip_signature_check", False)
@@ -2524,6 +2532,30 @@ def add_ap_mode_routes():
         return available_networks
 
 
+def report_failed_join(ssid):
+    """Raise the WiFi fault that says why the board could not join ``ssid``."""
+    # Why it failed, read before the scan changes the radio's state. The setup
+    # page message and the fault come from the same code, so they agree.
+    import network
+    import scanwifi
+    import wifi_health
+    from faults import WIFI00, WIFI01, WIFI02, raise_fault
+
+    try:
+        status = network.WLAN(network.STA_IF).status()
+    except Exception:
+        status = None
+    # A rejected password needs no scan, and a hidden network never shows in one
+    seen = status == network.STAT_WRONG_PASSWORD or any(found["ssid"] == ssid for found in scanwifi.scan_wifi2())
+    code = wifi_health.save_join_error(status, seen)
+    if code == 1:
+        raise_fault(WIFI01, f"Invalid wifi credentials for ssid: {ssid}")
+    elif code == 2:
+        raise_fault(WIFI02, f"No wifi signal for ssid: {ssid}")
+    else:
+        raise_fault(WIFI00, f"Could not join ssid: {ssid} (wifi status {status})")
+
+
 def connect_to_wifi():
     from phew import is_connected_to_wifi as phew_is_connected
     from phew import set_dhcp_hostname
@@ -2542,15 +2574,7 @@ def connect_to_wifi():
     Pico_Led.start_slow_blink()
 
     from displayMessage import init as init_display
-    from faults import (
-        ALL_WIFI,
-        WIFI00,
-        WIFI01,
-        WIFI02,
-        clear_fault,
-        fault_is_raised,
-        raise_fault,
-    )
+    from faults import ALL_WIFI, clear_fault, fault_is_raised
     from phew import connect_to_wifi as phew_connect
     from SPI_DataStore import writeIP
 
@@ -2584,25 +2608,7 @@ def connect_to_wifi():
             Pico_Led.on()
             return True
 
-    # Why it failed, read before the scan changes the radio's state. The setup
-    # page message and the fault come from the same code, so they agree.
-    import network
-    import scanwifi
-    import wifi_health
-
-    try:
-        status = network.WLAN(network.STA_IF).status()
-    except Exception:
-        status = None
-    # A rejected password needs no scan, and a hidden network never shows in one
-    seen = status == network.STAT_WRONG_PASSWORD or any(found["ssid"] == ssid for found in scanwifi.scan_wifi2())
-    code = wifi_health.save_join_error(status, seen)
-    if code == 1:
-        raise_fault(WIFI01, f"Invalid wifi credentials for ssid: {ssid}")
-    elif code == 2:
-        raise_fault(WIFI02, f"No wifi signal for ssid: {ssid}")
-    else:
-        raise_fault(WIFI00, f"Could not join ssid: {ssid} (wifi status {status})")
+    report_failed_join(ssid)
     return False
 
 
@@ -2640,6 +2646,10 @@ def go(ap_mode):
     if not wifi_credentials["ssid"]:
         print("No wifi credentials configured")
         ap_mode = True
+
+    from on_demand import preload
+
+    preload()
 
     if ap_mode:
         from phew import access_point, dns

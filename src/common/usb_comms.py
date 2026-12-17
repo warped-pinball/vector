@@ -3,7 +3,7 @@ import sys
 
 import uselect
 from nonblocking_print import reliable_print
-from phew.server import Request, Response, _routes, catchall_handler
+from phew.server import Request, Response, catchall_handler, find_route
 
 incoming_data = []  # complete lines only
 buffer = ""  # partial input line
@@ -98,10 +98,9 @@ def handle_usb_api_request(route_url, headers_text, data_text):
             except Exception as exc:
                 print(f"USB REQ: failed to parse JSON body: {exc}")
 
-    handler = catchall_handler
-    try:
-        handler = _routes[request.path]
-    except KeyError:
+    handler = find_route(request.path)
+    if handler is None:
+        handler = catchall_handler
         print(f"USB REQ: route not found: {request.path}")
 
     if handler is None:

@@ -2,6 +2,7 @@ import time
 
 import faults
 import ntptime
+import on_demand
 import uasyncio
 from micropython import const
 from ScoreTrack import (
@@ -178,10 +179,9 @@ async def _handle_request(reader, writer):
         except Exception:
             pass  # no peer info available; leave client_ip as None
 
-        handler = catchall_handler
-        try:
-            handler = _routes[request.path]
-        except KeyError:
+        handler = find_route(request.path)
+        if handler is None:
+            handler = catchall_handler
             logging.info(f"Route not found: {request.path}")
 
         response = handler(request)
@@ -267,6 +267,11 @@ def add_route(path, handler):
     if path in _routes:
         raise ValueError(f"Route already exists: {path}")
     _routes[path] = handler
+
+
+def find_route(path):
+    """The handler for a path, or None"""
+    return _routes.get(path) or on_demand.find_route(path)
 
 
 def set_callback(handler):
@@ -427,6 +432,9 @@ def create_schedule(ap_mode: bool = False):
 
     # print out memory usage
     schedule(resource_go, 5000, 10000)
+
+    # give back the memory of code that was loaded for a request
+    schedule(on_demand.drop_idle, 5000, 5000)
 
     #
     # reoccuring tasks
