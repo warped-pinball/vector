@@ -91,6 +91,7 @@ class Board:
         self.tournament = [{"initials": i, "score": s, "game": g, "index": n} for n, (g, i, s) in enumerate([(1, "MAX", 3120400), (1, "PSB", 2877010), (2, "ERN", 5410220), (2, "ROB", 1200340)])]
         self.claimable = [[["", 3906120], ["", 1220480], ["PSB", 2874300]], [["", 987650]]]
         self.webhook_url = None
+        self.webhook_https = True  # False on an original Pico W
         self.settings = {"tournament_mode": False, "show_ip": True, "on-machine": True, "web-ui": True, "enabled": True, "always": False, "network_name": ""}
         self.profiles = [["Free play", True, True], ["Tournament", False, True], ["", False, False], ["", False, False]]
         self.em_config = {"name": self.name, "players": 4, "reels_per_player": 4, "dummy_reels": 1, "startpause": 9, "endpause": 5, "hardware_version": "4player"}
@@ -252,7 +253,7 @@ class Board:
         if path == "/api/diagnostics/switches":
             return 200, [{"row": r, "col": c, "val": (r * 37 + c * 53) % 101 if (r + c) % 7 else 0, "label": f"Switch {c}{r}"} for r in range(1, 9) for c in range(1, 9)]
         if path == "/api/webhook/status":
-            return 200, {"url": self.webhook_url, "queued": 0, "last_status": 200 if self.webhook_url else None, "last_error": None}
+            return 200, {"url": self.webhook_url, "queued": 0, "last_status": 200 if self.webhook_url else None, "last_error": None, "https": self.webhook_https}
         if path == "/api/webhook/target":
             if not data.get("enable", True):
                 self.webhook_url = None

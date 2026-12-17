@@ -2087,19 +2087,24 @@ def app_webhook_status(request):
         - code: 200
           description: Webhook status returned
       body:
-        description: The registered URL (null when none), events waiting, and the last attempt's HTTP status or error
-        example: {"url": "https://example.com/hook", "queued": 0, "last_status": 200, "last_error": null}
+        description: The registered URL (null when none), events waiting, the last attempt's HTTP status or error, and whether this board has the memory for https:// (false on an original Pico W)
+        example: {"url": "https://example.com/hook", "queued": 0, "last_status": 200, "last_error": null, "https": true}
     @end
     """
+    import os
+
     from origin import webhook_registered
 
     # webhook.py stays unloaded on a board that has no webhook
-    if not webhook_registered():
-        return {"url": None, "queued": 0, "last_status": None, "last_error": None}
+    if webhook_registered():
+        import webhook
 
-    import webhook
+        status = webhook.get_status()
+    else:
+        status = {"url": None, "queued": 0, "last_status": None, "last_error": None}
 
-    return webhook.get_status()
+    status["https"] = "RP2040" not in os.uname().machine
+    return status
 
 
 #

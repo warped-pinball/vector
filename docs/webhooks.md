@@ -22,7 +22,7 @@ The registration is saved in the board's FRAM, so it survives reboots and softwa
 [`/api/webhook/status`](routes.md) (authenticated) shows the registered URL, how many events are waiting, and the result of the last attempt. That's useful while you are setting up a receiver:
 
 ```json
-{"url": "https://example.com/hooks/vector", "queued": 0, "last_status": 200, "last_error": null}
+{"url": "https://example.com/hooks/vector", "queued": 0, "last_status": 200, "last_error": null, "https": true}
 ```
 
 ## What the board sends
@@ -77,7 +77,7 @@ To refuse a replayed request, remember the highest `n` you have seen for each `b
 
 ## HTTPS or HTTP
 
-Use `http://` whenever your receiver accepts it: it is far lighter on the board, and every request is signed either way. A System 11 board built on the original Pico W does not have the free memory an `https://` send needs, so it can only use `http://`. Most hosted services (Discord, Slack, Zapier and the like) only accept `https://`, so `http://` usually means a receiver you run yourself.
+Use `http://` whenever your receiver accepts it: it is far lighter on the board, and every request is signed either way. A System 11 board built on the original Pico W does not have the free memory an `https://` send needs, so it can only use `http://`. The admin page says so when you enter an `https://` address there, and `/api/webhook/status` reports `"https": false`. Most hosted services (Discord, Slack, Zapier and the like) only accept `https://`, so `http://` usually means a receiver you run yourself.
 
 An `https://` connection is encrypted, but the board has no certificate store to check your server's certificate against. The signature is what proves a request came from your board. A device that controls the network path can act as your server: it can read events or stop them. It cannot make or change an event without the secret, and the board never sends the secret.
 

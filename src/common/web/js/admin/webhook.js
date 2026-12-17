@@ -5,7 +5,7 @@ import { adminCall, loggedIn } from "../api.js";
 import { confirmAction, h, openDialog, passwordField, setting } from "../ui.js";
 
 const DOCS = "https://docs.warpedpinball.com/webhooks/";
-const MAX_URL = 136; // characters after the //, as the board allows
+const MAX_URL = 128; // characters after the //, as the board allows
 const MAX_SECRET = 32;
 
 // What /api/webhook/status says, in a line.
@@ -72,6 +72,18 @@ export function webhook() {
       autocomplete: "off",
       "aria-label": "Webhook secret",
     });
+    // An original Pico W does not have the memory for a TLS connection.
+    const warning = h(
+      "p",
+      { class: "caution", role: "status" },
+      "This board is built on the original Pico W, so an https:// address will probably not work: it does not have enough free memory. Use an http:// address instead.",
+    );
+    const warn = () => {
+      warning.hidden =
+        current.https !== false || !/^\s*https:/i.test(url.value);
+    };
+    url.oninput = warn;
+    warn();
     const saved = await openDialog({
       title: "Webhook",
       body: [
@@ -86,6 +98,7 @@ export function webhook() {
           ),
         ),
         url,
+        warning,
         h(
           "label",
           { class: "f" },
