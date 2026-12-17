@@ -283,6 +283,12 @@ def check_adjustments(reported=[None]):
         print("Error checking adjustments for webhook:", e)
 
 
+def setting_changed(name, old, new):
+    """Queue "settings_changed" when a board setting went from ``old`` to a different ``new``."""
+    if old != new:
+        send("settings_changed", {"setting": name, "value": new})
+
+
 def heartbeat(days=[0]):
     """Scheduled every 24 hours: queue "heartbeat", proof the board is alive and how it is doing.
 

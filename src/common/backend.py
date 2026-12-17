@@ -1230,13 +1230,15 @@ def app_setScoreCap(request):
         example: "ok"
     @end
     """
+    from origin import call_webhook
+
     json_data = request.data
     record = ds_read_record("extras", 0)
     if "on-machine" in json_data:
-        _webhook_setting("enter_initials_on_game", record.get("enter_initials_on_game"), bool(json_data["on-machine"]))
+        call_webhook("setting_changed", "enter_initials_on_game", record.get("enter_initials_on_game"), bool(json_data["on-machine"]))
         record["enter_initials_on_game"] = bool(json_data["on-machine"])
     if "web-ui" in json_data:
-        _webhook_setting("claim_scores", record.get("claim_scores"), bool(json_data["web-ui"]))
+        call_webhook("setting_changed", "claim_scores", record.get("claim_scores"), bool(json_data["web-ui"]))
         record["claim_scores"] = bool(json_data["web-ui"])
     ds_write_record("extras", record, 0)
 
@@ -1279,10 +1281,12 @@ def app_setTournamentMode(request):
         example: "ok"
     @end
     """
+    from origin import call_webhook
+
     json_data = request.data
     if "tournament_mode" in json_data:
         info = ds_read_record("extras", 0)
-        _webhook_setting("tournament_mode", info.get("tournament_mode"), bool(json_data["tournament_mode"]))
+        call_webhook("setting_changed", "tournament_mode", info.get("tournament_mode"), bool(json_data["tournament_mode"]))
         info["tournament_mode"] = bool(json_data["tournament_mode"])
         ds_write_record("extras", info, 0)
 
@@ -1324,9 +1328,11 @@ def app_setShowIP(request):
         example: "ok"
     @end
     """
+    from origin import call_webhook
+
     data = request.data
     info = ds_read_record("extras", 0)
-    _webhook_setting("show_ip_address", info.get("show_ip_address"), bool(data["show_ip"]))
+    call_webhook("setting_changed", "show_ip_address", info.get("show_ip_address"), bool(data["show_ip"]))
     info["show_ip_address"] = bool(data["show_ip"])
     ds_write_record("extras", info, 0)
     import displayMessage
@@ -1459,10 +1465,12 @@ def app_setMidnightMadness(request):
         example: "ok"
     @end
     """
+    from origin import call_webhook
+
     data = request.data
     info = ds_read_record("extras", 0)
-    _webhook_setting("midnight_madness_always", info.get("MM_Always"), bool(data["always"]))
-    _webhook_setting("midnight_madness_enabled", info.get("WPCTimeOn"), bool(data["enabled"]))
+    call_webhook("setting_changed", "midnight_madness_always", info.get("MM_Always"), bool(data["always"]))
+    call_webhook("setting_changed", "midnight_madness_enabled", info.get("WPCTimeOn"), bool(data["enabled"]))
     info["MM_Always"] = bool(data["always"])
     info["WPCTimeOn"] = bool(data["enabled"])
     ds_write_record("extras", info, 0)
@@ -2001,14 +2009,6 @@ def app_origin_target(request):
     return
 
 
-def _webhook_setting(name, old, new):
-    """Tell the webhook, if one is registered, that a board setting went from ``old`` to ``new``."""
-    if old != new:
-        from origin import push_webhook
-
-        push_webhook("settings_changed", {"setting": name, "value": new})
-
-
 @add_route("/api/webhook/target", auth=True)
 def app_webhook_target(request):
     """
@@ -2303,7 +2303,9 @@ def app_set_current_format(request):
     if not set_active_format(format_id, data.get("Options", {})):
         return {"error": f"Invalid format: {format_id}"}, 400
 
-    _webhook_setting("score_format", None, format_id)
+    from origin import call_webhook
+
+    call_webhook("setting_changed", "score_format", None, format_id)
     return
 
 

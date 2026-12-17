@@ -265,6 +265,14 @@ def test_registering_schedules_the_timed_events_and_clearing_removes_them(webhoo
     assert board.scheduled() == []
 
 
+def test_a_setting_is_reported_only_when_it_changes(webhook):
+    webhook.set_target("http://example.com/hook", "s3cret")
+    webhook.setting_changed("tournament_mode", True, True)
+    assert queued(webhook) == []
+    webhook.setting_changed("tournament_mode", False, True)
+    assert queued(webhook) == [("settings_changed", {"setting": "tournament_mode", "value": True})]
+
+
 def test_release_memory_empties_the_queue(webhook):
     webhook.set_target("https://example.com/hook", "s3cret")
     webhook.send("reset")

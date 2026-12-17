@@ -133,12 +133,17 @@ def webhook_registered():
     return _webhook_registered
 
 
+def call_webhook(name, *args):
+    """Call the function ``name`` of webhook.py, if there is a registered webhook."""
+    if webhook_registered():
+        import webhook
+
+        getattr(webhook, name)(*args)
+
+
 def push_webhook(message_type, data=None):
     """Queue an event for the registered webhook, if there is one."""
-    if webhook_registered():
-        from webhook import send
-
-        send(message_type, data)
+    call_webhook("send", message_type, data)
 
 
 def push_game_state(game_report):
