@@ -2650,6 +2650,59 @@ def add_ap_mode_routes():
         return available_networks
 
 
+def unload_idle_code():
+    """Drop modules that are only used now and then from RAM; the next import loads them again.
+
+    Together they hold about 11 KB.  On a Pico W that is the difference
+    between an https:// webhook having room for its TLS handshake and not.
+    """
+    import sys
+
+    for name in list(sys.modules):
+        if name.split(".")[0] in ("update", "mrequests", "rsa", "Adjustments", "GameDefsLoad"):
+            del sys.modules[name]
+    gc_collect()
+
+
+def settle_memory():
+    """Make the lasting allocations of later imports now, at boot, while they still land low in memory.
+
+    A TLS handshake needs 17 KB in one piece.  Made later, these would land in
+    the middle of the largest free block.  This is a function of its own because
+    go() never returns, and would keep whatever its local slots last held.
+    """
+    import sys
+
+    # Importing a module leaves its names in RAM for good
+    try:
+        for name in ("update", "mrequests.mrequests", "rsa.pkcs1", "rsa.key"):
+            __import__(name)
+    except Exception as e:
+        print("Could not preload the update code:", e)
+    # The table of loaded modules moves when it grows, so grow it past any size it will need
+    for i in range(48):
+        sys.modules[i] = None
+    for i in range(48):
+        del sys.modules[i]
+    unload_idle_code()
+
+
+def refresh_release():
+    """Scheduler task: look for a newer release.  The scheduler holds this function, not update.py's, so update.py can be unloaded."""
+    from update import refresh_release as refresh
+
+    try:
+        refresh()
+    finally:
+        refresh = None
+        unload_idle_code()
+    # Copy the record now that the memory below it is free again, so it does
+    # not stay in the middle of the largest free block
+    if S.release:
+        S.release = {key: "".join((value[:1], value[1:])) for key, value in S.release.items()}
+        gc_collect()
+
+
 def connect_to_wifi():
     from phew import is_connected_to_wifi as phew_is_connected
     from phew import set_dhcp_hostname
@@ -2703,8 +2756,6 @@ def connect_to_wifi():
 
             schedule(initialize_timedate, 5000, log="Server: Initialize time & date")
             # the update check answers from what this keeps, so no page waits on the internet
-            from update import refresh_release
-
             unschedule_by_name("refresh_release")
             schedule(refresh_release, 30000, _RELEASE_REFRESH_MS)
             Pico_Led.on()
@@ -2760,6 +2811,8 @@ def go(ap_mode):
     # wifi uses PICO LED to indicate status (since it is on wifi chip via spi also)
     Pico_Led.off()
     gc_threshold(2048 * 6)
+
+    settle_memory()
 
     # check if configuration is valid
     wifi_credentials = ds_read_record("configuration", 0)

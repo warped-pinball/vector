@@ -396,18 +396,21 @@ async def _post(body):
     from gc import collect, mem_free
 
     import uasyncio
-    from backend import hmac_sha256
+    from backend import hmac_sha256, unload_idle_code
 
     url, secret = _target
     secure, host, port, path = parse_url(url)
     host_header = host if port == (443 if secure else 80) else "%s:%d" % (host, port)
     signature = hexlify(hmac_sha256(secret, body)).decode()
 
-    # A TLS handshake peaks near 35 KB and fails outright below about 28 KB
-    # free; a plain http send needs very little.  Starting one without the
-    # memory fails anyway, and can starve the rest of the board first.
+    # Measured on a Pico W: a TLS handshake needs 30 to 34 KB free, depending on
+    # the server's certificates (17 KB of it in one piece).  A plain http send
+    # needs very little.  Starting without the memory fails anyway, and can
+    # starve the rest of the board first.
+    if secure:
+        unload_idle_code()
     collect()
-    if mem_free() < (64000 if secure else 16000):
+    if mem_free() < (34000 if secure else 16000):
         raise MemoryError("not enough free memory to send")
 
     context = None
@@ -417,12 +420,12 @@ async def _post(body):
         except ImportError:
             import ussl as ssl
 
-        # Matches mrequests: encrypt the connection, but don't fail on a
-        # certificate the board has no root store to check.  The signature, not
-        # TLS, is what lets the receiver trust the message.
+        # Encrypt the connection, but skip the certificate: the board has no
+        # root store to check it against, and working through the chain anyway
+        # took a Pico W up to 6 of the handshake's 9 seconds.  The signature,
+        # not TLS, is what lets the receiver trust the message.
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-        if hasattr(ssl, "CERT_OPTIONAL"):
-            context.verify_mode = ssl.CERT_OPTIONAL
+        context.verify_mode = ssl.CERT_NONE
 
     # Each step of the request gets 15 seconds
     reader, writer = await uasyncio.wait_for(uasyncio.open_connection(host, port, ssl=context), 15)

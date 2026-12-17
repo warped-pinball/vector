@@ -148,9 +148,15 @@ Switches.initialize()
 Formats.initialize()
 
 # launch wifi, and server. Should not return
-from backend import go  # noqa
-
 Log.log("MAIN: Launching Wifi")
-go(ap_mode)
-Log.log("MAIN: drop through fault")
-faults.raise_fault(faults.SFTW01)
+# The board's main.py (written by dev/build.py) starts the server after this
+# module has been dropped, which gives its memory back for as long as the board
+# runs.  After a bus fault the LED timer still calls into this module, so it has
+# to stay loaded.
+server_can_start = not bus_activity_fault
+if not server_can_start:
+    from backend import go  # noqa
+
+    go(ap_mode)
+    Log.log("MAIN: drop through fault")
+    faults.raise_fault(faults.SFTW01)
