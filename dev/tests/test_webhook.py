@@ -110,8 +110,10 @@ def webhook(monkeypatch, tmp_path, fram, board):
 
     origin = types.ModuleType("origin")
     origin.get_machine_id = lambda: "deadbeef"
-    origin._webhook_registered = None
     monkeypatch.setitem(sys.modules, "origin", origin)
+    gate = types.ModuleType("webhook_gate")
+    gate._webhook_registered = None
+    monkeypatch.setitem(sys.modules, "webhook_gate", gate)
 
     spi_store = types.ModuleType("SPI_Store")
     spi_store.read = lambda address, nbytes: bytes(fram[address : address + nbytes])
@@ -241,17 +243,17 @@ def test_a_typical_discord_webhook_url_fits(webhook):
 
 
 def test_target_survives_a_fresh_import_and_clear_forgets_it(webhook):
-    import origin
+    import webhook_gate
 
     webhook.set_target("https://example.com/hook", "s3cret")
-    assert origin._webhook_registered is True
+    assert webhook_gate._webhook_registered is True
 
     webhook._target = False
     assert webhook.get_status()["url"] == "https://example.com/hook"
     assert "s3cret" not in str(webhook.get_status())
 
     webhook.clear_target()
-    assert origin._webhook_registered is False
+    assert webhook_gate._webhook_registered is False
     webhook._target = False
     assert webhook.get_status()["url"] is None
 
@@ -263,6 +265,12 @@ def test_registering_schedules_the_timed_events_and_clearing_removes_them(webhoo
 
     webhook.clear_target()
     assert board.scheduled() == []
+
+
+def test_booted_queues_a_reset(webhook):
+    webhook.set_target("http://example.com/hook", "s3cret")
+    webhook.booted()
+    assert "reset" in [kind for kind, _ in queued(webhook)]
 
 
 def test_a_setting_is_reported_only_when_it_changes(webhook):

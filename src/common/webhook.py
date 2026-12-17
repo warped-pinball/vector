@@ -9,7 +9,7 @@
 #
 # It is strictly opt-in.  The owner registers a URL and shared secret over
 # the authenticated /api/webhook/target route.  With nothing registered this
-# module is never imported: origin.push_webhook() is the door every event
+# module is never imported: webhook_gate.py is the door every event
 # comes through, and it looks at one byte of FRAM before it loads this file.
 #
 # Each request is:
@@ -137,11 +137,11 @@ def _load():
 def _registered(target):
     """Remember a new registration (or None) everywhere it is cached and start from a clean slate."""
     global _target, _counter, _last_result
-    import origin
+    import webhook_gate
     from phew.server import unschedule
 
     _target = target
-    origin._webhook_registered = target is not None
+    webhook_gate._webhook_registered = target is not None
     _counter = 0
     _last_result = None
     _queue.clear()
@@ -325,6 +325,13 @@ def boot_data():
     except Exception as e:
         print("Error reading webhook boot data:", e)
     return data
+
+
+def booted():
+    """Start the timed checks and queue "reset", plus "update_installed" after an update."""
+    start()
+    send("reset", boot_data())
+    update_installed()
 
 
 def update_available(version, reported=[None]):

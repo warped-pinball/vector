@@ -74,7 +74,7 @@ def raise_fault(fault, msg=None):
 
     # a fault can be raised before the rest of the board is up; reporting it must never add a second failure
     try:
-        from origin import push_webhook
+        from webhook_gate import push_webhook
 
         push_webhook("fault", {"fault": full_fault})
     except Exception as e:
@@ -116,7 +116,7 @@ def clear_fault(fault):
     # clear_fault runs on every WiFi check; only report a fault that was actually up
     if was_raised:
         try:
-            from origin import push_webhook
+            from webhook_gate import push_webhook
 
             push_webhook("fault_cleared", {"fault": fault_code})
         except Exception as e:

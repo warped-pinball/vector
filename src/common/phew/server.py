@@ -421,6 +421,7 @@ def create_schedule(ap_mode: bool = False):
     from GameStatus import poll_fast
     from origin import push_reset
     from usb_comms import usb_request_handler
+    from webhook_gate import push_webhook_boot
 
     #
     # one time tasks
@@ -461,6 +462,7 @@ def create_schedule(ap_mode: bool = False):
 
         # push reset message once after boot
         schedule(push_reset, 11000)
+        schedule(push_webhook_boot, 11000)
 
         # listen for others every 1.5 seconds
         schedule(listen, 10500, 1500)

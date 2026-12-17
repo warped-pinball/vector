@@ -189,7 +189,7 @@ Board settings: scoring options, tournament mode, show IP, midnight madness, the
 | url | `128s` | 128 B | The URL after its `https://` or `http://`, null padded |
 | secret | `32s` | 32 B | Signing secret, null padded |
 
-The webhook's URL and signing secret. Read and written by `src/common/webhook.py`; `src/common/origin.py` reads the marker byte. Origin itself keeps its address and secret in RAM and stores nothing in FRAM.
+The webhook's URL and signing secret. Read and written by `src/common/webhook.py`; `src/common/webhook_gate.py` reads the marker byte. Origin itself keeps its address and secret in RAM and stores nothing in FRAM.
 
 It is the lowest record on every system: below `switches` on System 11, Classic, WPC and WhiteStar, below `extras` on Data East, and below `EMData` on EM (`0x5362`–`0x5402`).
 

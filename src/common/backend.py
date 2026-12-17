@@ -1230,7 +1230,7 @@ def app_setScoreCap(request):
         example: "ok"
     @end
     """
-    from origin import call_webhook
+    from webhook_gate import call_webhook
 
     json_data = request.data
     record = ds_read_record("extras", 0)
@@ -1281,7 +1281,7 @@ def app_setTournamentMode(request):
         example: "ok"
     @end
     """
-    from origin import call_webhook
+    from webhook_gate import call_webhook
 
     json_data = request.data
     if "tournament_mode" in json_data:
@@ -1328,7 +1328,7 @@ def app_setShowIP(request):
         example: "ok"
     @end
     """
-    from origin import call_webhook
+    from webhook_gate import call_webhook
 
     data = request.data
     info = ds_read_record("extras", 0)
@@ -1465,7 +1465,7 @@ def app_setMidnightMadness(request):
         example: "ok"
     @end
     """
-    from origin import call_webhook
+    from webhook_gate import call_webhook
 
     data = request.data
     info = ds_read_record("extras", 0)
@@ -1496,7 +1496,7 @@ def app_factoryReset(request):
     from machine import reset
     from SPI_DataStore import blankAll as D_blank
     from SPI_Store import write_16_fram
-    from origin import webhook_registered
+    from webhook_gate import webhook_registered
 
     Log = logger_instance
 
@@ -2093,7 +2093,7 @@ def app_webhook_status(request):
     """
     import os
 
-    from origin import webhook_registered
+    from webhook_gate import webhook_registered
 
     # webhook.py stays unloaded on a board that has no webhook
     if webhook_registered():
@@ -2303,7 +2303,7 @@ def app_set_current_format(request):
     if not set_active_format(format_id, data.get("Options", {})):
         return {"error": f"Invalid format: {format_id}"}, 400
 
-    from origin import call_webhook
+    from webhook_gate import call_webhook
 
     call_webhook("setting_changed", "score_format", None, format_id)
     return
@@ -2410,7 +2410,7 @@ def app_updates_available(request):
     except Exception as e:
         return json_dumps({"error": f"Could not verify update information: {e}"}), 502, "application/json"
 
-    from origin import webhook_registered
+    from webhook_gate import webhook_registered
 
     if webhook_registered():
         from webhook import update_available
