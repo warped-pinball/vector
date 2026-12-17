@@ -147,5 +147,9 @@
       ["Clock Hour 3", 60],
       ["Clock Hour 4", 60]
     ]
+  },
+  "ExtraBall": {
+      "Type": 1,
+      "Address": 948
   }
 }

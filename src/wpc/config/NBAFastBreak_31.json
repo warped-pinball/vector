@@ -121,5 +121,9 @@
       ["In The Paint 2", 60],
       ["In The Paint 1", 60]
     ]
+  },
+  "ExtraBall": {
+      "Type": 1,
+      "Address": 945
   }
 }

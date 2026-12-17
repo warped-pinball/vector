@@ -2,5 +2,9 @@
     "GameInfo": {
         "GameName": "Addams Family",
         "LinkTo": "AddamsFam_H2"
+    },
+    "ExtraBall": {
+        "Type": 1,
+        "Address": 1041
     }
 }

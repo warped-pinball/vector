@@ -2,5 +2,9 @@
     "GameInfo": {
         "GameName": "Attack from Mars",
         "LinkTo": "AttackMars_11"
+    },
+    "ExtraBall": {
+        "Type": 1,
+        "Address": 951
     }
 }

@@ -58,10 +58,15 @@ export function liveGame(stops) {
   let asked = 0; // when the scores were last looked at
   let playing = false;
   let crackle = 0;
+  // Extra balls: the game counts down the ones waiting as each goes into
+  // play, and keeps the ball number. `n` is how many the player up has
+  // started on this ball, so the graph can give each its own stretch.
+  let extra = {};
 
   function reset() {
     recent = [];
     bursts = [];
+    extra = {};
     players.forEach((p) => {
       cancelAnimationFrame(p.rolling);
       p.value = p.shown = p.rested = 0;
@@ -204,6 +209,15 @@ export function liveGame(stops) {
           : shown.BallInPlay > 0
           ? `Game in progress · Ball ${shown.BallInPlay}`
           : "Game in progress";
+        // on games whose config can read it, the extra balls waiting
+        const left = shown.ExtraBalls;
+        if (!held && left > 0)
+          status.textContent +=
+            left > 1 ? ` · ${left} extra balls` : " · Extra ball";
+        if (extra.up !== shown.PlayerUp || extra.ball !== shown.BallInPlay)
+          extra = { up: shown.PlayerUp, ball: shown.BallInPlay, n: 0 };
+        else if (left < extra.left) extra.n += extra.left - left;
+        extra.left = left;
         const count = Math.max(
           shown.PlayersInGame || 0,
           shown.Scores.reduce((n, s, i) => (s ? i + 1 : n), 1),
@@ -220,9 +234,11 @@ export function liveGame(stops) {
           const before = p.value;
           const rise = showScore(p, score);
           streak(p, held ? 0 : streakLevel(p));
+          const ball = Number(shown.BallInPlay) || 1;
           graph.note(
             p,
-            Number(shown.BallInPlay) || 1,
+            // each extra ball starts a stretch of its own
+            up && extra.n ? `${ball}E${extra.n}` : ball,
             up,
             rise > 0,
             before,
@@ -433,8 +449,9 @@ function strike(p) {
 //
 // The graph: every player's score over their own playing time. Time spent
 // waiting for other players is not on it, a long pause is squeezed short,
-// and a numbered circle marks where each ball began. Nothing is stored on
-// the board; the page keeps what it saw while it was open.
+// and a numbered circle marks where each ball began, an E where an extra
+// ball did. Nothing is stored on the board; the page keeps what it saw
+// while it was open.
 //
 function scoreGraph(players, grid) {
   const LEAD = 0.8; // how far up the graph the best score sits
@@ -652,7 +669,9 @@ function scoreGraph(players, grid) {
           v,
         )}" r="8"/><text class="num" x="${x(t)}" y="${
           +y(v) + 3.5
-        }" text-anchor="middle">${ball}</text></g>`;
+        }" text-anchor="middle">${
+          typeof ball === "string" ? "E" : ball
+        }</text></g>`;
       });
       out += `<path class="line ${cls}" d="M${pts
         .map(([t, v]) => `${x(t)},${y(v)}`)

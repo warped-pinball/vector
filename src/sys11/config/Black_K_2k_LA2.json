@@ -2,5 +2,9 @@
     "GameInfo": {
         "GameName": "Black Knight 2000",
         "LinkTo": "Black_K_2K_L4"
+    },
+    "ExtraBall": {
+        "Type": 1,
+        "Address": 182
     }
 }

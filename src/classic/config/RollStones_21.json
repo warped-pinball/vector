@@ -30,5 +30,10 @@
     "HighScores": {
         "Type": 30,
         "ScoreAdr": 683
+    },
+    "ExtraBall": {
+        "Type": 2,
+        "Address": 522,
+        "Mask": 16
     }
 }

@@ -29,6 +29,10 @@
         "Players": "0xCD",
         "PlayerUp": "0xCE",
         "GameActive": "0xCA"
+    },
+    "ExtraBall": {
+        "Type": 1,
+        "Address": 209
     }
 }
 

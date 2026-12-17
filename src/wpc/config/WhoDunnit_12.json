@@ -153,5 +153,9 @@
     "OneBall": {
       "Id": 7
     }
+  },
+  "ExtraBall": {
+      "Type": 1,
+      "Address": 948
   }
 }

@@ -127,5 +127,9 @@
       ["Volt Right", 60],
       ["Volt Left", 60]
     ]
+  },
+  "ExtraBall": {
+      "Type": 1,
+      "Address": 951
   }
 }
