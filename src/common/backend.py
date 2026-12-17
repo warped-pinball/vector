@@ -2672,19 +2672,35 @@ def settle_memory():
     go() never returns, and would keep whatever its local slots last held.
     """
     import sys
+    from io import BytesIO
 
-    # Importing a module leaves its names in RAM for good
-    try:
-        for name in ("update", "mrequests.mrequests", "rsa.pkcs1", "rsa.key"):
+    from uasyncio.core import _io_queue
+
+    # Two tables move when they grow, so grow them past any size they will need:
+    # the loaded modules, and the sockets that uasyncio waits on
+    loaded = set(sys.modules)
+    for i in range(48):
+        sys.modules[i] = _io_queue.map[i] = None
+    for i in range(48):
+        del sys.modules[i], _io_queue.map[i]
+    streams = [BytesIO() for i in range(8)]
+    for stream in streams:
+        _io_queue.poller.register(stream)
+    for stream in streams:
+        _io_queue.poller.unregister(stream)
+
+    # Importing a module leaves its names in RAM for good, so import everything
+    # that is otherwise first loaded while the server runs.  Not every system
+    # has all of them.
+    for name in ("update", "mrequests.mrequests", "rsa.pkcs1", "rsa.key", "phew.ntp", "Adjustments", "diagnostics", "FileIO", "scanwifi"):
+        try:
             __import__(name)
-    except Exception as e:
-        print("Could not preload the update code:", e)
-    # The table of loaded modules moves when it grows, so grow it past any size it will need
-    for i in range(48):
-        sys.modules[i] = None
-    for i in range(48):
-        del sys.modules[i]
-    unload_idle_code()
+        except Exception as e:
+            print("Could not preload", name, e)
+        for module in list(sys.modules):
+            if module not in loaded and not module.startswith("phew"):
+                del sys.modules[module]
+        gc_collect()
 
 
 def refresh_release():
