@@ -416,7 +416,7 @@ async def _post(body):
     from gc import collect, mem_free
 
     import uasyncio
-    from backend import hmac_sha256, unload_idle_code
+    from backend import hmac_sha256
 
     url, secret = _target
     secure, host, port, path = parse_url(url)
@@ -427,16 +427,9 @@ async def _post(body):
     # the server's certificates (17 KB of it in one piece).  A plain http send
     # needs very little.  Starting without the memory fails anyway, and can
     # starve the rest of the board first.
-    if secure:
-        unload_idle_code()
     collect()
     if mem_free() < (34000 if secure else 16000):
         raise MemoryError("not enough free memory to send")
-    if secure:
-        from discovery import move_devices_low
-
-        move_devices_low()
-        collect()
 
     context = None
     if secure:
@@ -474,6 +467,30 @@ async def _post(body):
         collect()
 
 
+def _make_room():
+    """Free what an https send needs, before anything of the send itself is in memory.
+
+    Run before the sending task is made: its own variables would otherwise land
+    above whatever garbage there is, in the middle of the memory it needs.
+    """
+    from gc import collect, mem_free
+
+    if _load()[0].startswith("https"):
+        from backend import unload_idle_code
+        from discovery import move_devices_low
+
+        unload_idle_code()
+        collect()
+        move_devices_low()
+        if mem_free() < 35000:
+            # 2 KB, and the update check fetches it again when somebody asks
+            import SharedState
+
+            SharedState.release = None
+            SharedState.release_tried = 0
+    collect()
+
+
 def deliver():
     """Scheduler task: start sending the oldest waiting event, or put it off while a game is on or WiFi is down.
 
@@ -492,6 +509,10 @@ def deliver():
     if _game_active() or not is_connected_to_wifi():
         schedule(deliver, 10000)
         return
+    try:
+        _make_room()
+    except Exception as e:
+        print("Error making room for a webhook message:", e)
     _sending = True
     uasyncio.create_task(_send_oldest())
 

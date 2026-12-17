@@ -335,8 +335,6 @@ def test_post_does_not_start_without_enough_free_memory(webhook, board, url, fre
         with pytest.raises(MemoryError):
             board.post(webhook, b"{}")
     assert bool(board.connections) == connects
-    # Only a TLS handshake needs the room that the idle modules take
-    assert bool(board.unloads) == url.startswith("https")
 
 
 def test_an_event_is_delivered_by_the_scheduler_and_then_nothing_is_left_running(webhook, board):
@@ -368,6 +366,16 @@ def test_a_failed_send_is_retried_once_then_dropped(webhook, board):
     assert len(board.connections) == 2
     assert webhook.get_status() == {"url": "https://example.com/hook", "queued": 0, "last_status": 500, "last_error": None}
     assert "deliver" not in board.scheduled()
+
+
+@pytest.mark.parametrize("url", ["https://example.com/hook", "http://example.com/hook"])
+def test_only_an_https_send_unloads_the_idle_modules(webhook, board, url):
+    webhook.set_target(url, "s3cret")
+    board.reply = b"HTTP/1.1 200 OK\r\n"
+    webhook.send("reset")
+    board.run_for(11000)
+    assert len(board.connections) == 1
+    assert bool(board.unloads) == url.startswith("https")
 
 
 def test_a_send_without_the_memory_is_tried_again_soon_and_given_up_after_ten_times(webhook, board):
