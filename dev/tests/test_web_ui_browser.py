@@ -520,7 +520,7 @@ def test_a_reload_takes_the_same_game_up_again(tab):
     before = graph_points(tab)
     assert before > 8
     tab.page.reload()
-    tab.page.wait_for_selector(".scoregraph .line")
+    tab.page.wait_for_selector(".scoregraph .line", state="attached")
     tab.page.wait_for_timeout(700)
     assert graph_points(tab) >= before, "the reload lost the game so far"
     assert tab.page.locator(".fx").count() == 0, "what was scored during the reload is not a jackpot"
@@ -548,15 +548,13 @@ def test_a_reload_never_joins_two_games(tab, change):
     tab.page.route("**/api/game/status", answer)
     tab.open(settle=4000)
     assert graph_points(tab) > 8
-    tab.page.evaluate("dispatchEvent(new Event('pagehide'))")  # what leaving the page does
+    tab.page.goto(f"{tab.server.url}/api/version")  # the page is left, and what it kept is all that is left of it
     grows[0] = 0
     if change.pop("stale", False):
-        tab.page.evaluate("localStorage.setItem('game', JSON.stringify({...JSON.parse(localStorage.getItem('game')), at: Date.now() - 180000}))")
-        tab.context.add_init_script("window.addEventListener = (add => function (type, ...rest) { if (type !== 'pagehide') add.call(this, type, ...rest); })(window.addEventListener)")
+        tab.context.add_init_script("try { const g = JSON.parse(localStorage.getItem('game')); g.at -= 180000; localStorage.setItem('game', JSON.stringify(g)); } catch (e) {}")
     game.update(change)
-    tab.page.reload()
-    tab.page.wait_for_selector(".scoregraph .line")
-    tab.page.wait_for_timeout(700)
+    tab.open(settle=1500)
+    assert tab.page.evaluate("JSON.parse(localStorage.getItem('game')).players[0].hist.length") > 0, "nothing was kept, so this proved nothing"
     assert graph_points(tab) <= 3, "the graph shows the game before the reload joined to this one"
     assert tab.errors == []
 
