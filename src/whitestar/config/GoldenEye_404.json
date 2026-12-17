@@ -61,5 +61,10 @@
             ["Left Return Lane Lower", 50], ["Scoop", 50], ["Right Top Lane", 50], ["Middle Top Lane", 50], ["Left Top Lane", 50], ["Center Ramp Enter", 50], ["Shooter Lane Exit", 50], ["Tank Kickbig", 50],
             ["Left Outlane", 50], ["Right Outlane", 50], ["Left Return Lane Upper", 50], ["Right Return Lane", 50], ["Left Slingshot", 50], ["Right Slingshot", 50], [], []
         ]
+    },
+    "Multiball": {
+        "Type": 2,
+        "Address": 76,
+        "Out": [10, 11, 12, 13, 14, 15]
     }
 }

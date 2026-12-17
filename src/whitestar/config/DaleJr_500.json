@@ -2,5 +2,10 @@
     "GameInfo": {
         "GameName": "Dale Jr.",
         "LinkTo": "NASCAR_301"
+    },
+    "Multiball": {
+        "Type": 2,
+        "Address": 116,
+        "Out": [11, 12, 13, 14, 27, 28, 32]
     }
 }

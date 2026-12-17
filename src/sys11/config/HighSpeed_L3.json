@@ -2,5 +2,10 @@
     "GameInfo": {
         "GameName": "High Speed",
         "LinkTo": "HighSpeed_L4"
+    },
+    "Multiball": {
+        "Type": 2,
+        "Address": 66,
+        "Out": [9, 10, 11, 12, 39, 40, 47, 48]
     }
 }

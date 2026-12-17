@@ -94,3 +94,73 @@ def test_wpc_layout_holds_in_every_config():
             assert section["Max"] == section["Trough"] + 1, path.name
             assert 0x1E00 <= section["Installed"] < 0x2000, path.name
     assert found > 50
+
+
+def close(ram, section, switches):
+    """Set the OS switch state for these switches, clear the other Out ones."""
+    for n in section["Out"]:
+        ram[section["Address"] + (n - 1) // 8] &= ~(1 << ((n - 1) % 8))
+    for n in switches:
+        ram[section["Address"] + (n - 1) // 8] |= 1 << ((n - 1) % 8)
+
+
+@pytest.mark.parametrize(
+    "path, address, trough",
+    [
+        # switch state address proven in PinMAME: closing switch 11 set bit 2 one byte in
+        ("src/whitestar/config/Monopoly_303.json", 0x45, [11, 12, 13, 14]),
+        ("src/sys11/config/DrDude_L1.json", 0x3E, [10, 11, 12, 13]),
+        ("src/sys11/config/Pinbot_V2.json", 0x42, [16, 17, 18]),
+        ("src/data_east/config/JurassicPark_513.json", 0x40, [9, 10, 11, 12, 13, 14, 15]),
+    ],
+)
+def test_switch_configs(path, address, trough):
+    section = config(path)["Multiball"]
+    assert section["Type"] == 2
+    assert section["Address"] == address
+    assert set(trough) <= set(section["Out"])
+
+
+def test_switches_count_the_balls_that_are_not_home(game):
+    section = config("src/whitestar/config/Monopoly_303.json")["Multiball"]  # trough 11-14, locks 20-22
+    game.state.gdata = {"Multiball": section}
+    # game over: all four balls in the trough, which is how many it learns are installed
+    game.in_play["GameActive"] = False
+    close(game.ram, section, [11, 12, 13, 14])
+    assert "BallsInPlay" not in game.status.game_report()
+    game.in_play["GameActive"] = True
+    close(game.ram, section, [12, 13, 14])
+    assert game.status.game_report()["BallsInPlay"] == 1
+    # a ball locked is home, not in play
+    close(game.ram, section, [13, 14, 20])
+    assert game.status.game_report()["BallsInPlay"] == 1
+    # lock released with the trough's next ball: three in play
+    close(game.ram, section, [14])
+    assert game.status.game_report()["BallsInPlay"] == 3
+
+
+def test_switches_learn_while_a_game_is_on(game):
+    """Booted mid game: it never counts more balls than it has seen home."""
+    section = config("src/sys11/config/Elvira_LA2.json")["Multiball"]
+    game.state.gdata = {"Multiball": section}
+    close(game.ram, section, [12, 13])
+    assert game.status.game_report()["BallsInPlay"] == 0
+    close(game.ram, section, [13])
+    assert game.status.game_report()["BallsInPlay"] == 1
+
+
+RAM_SIZE = {"sys11": 0x800, "whitestar": 0x2000, "data_east": 0x2000}
+
+
+@pytest.mark.parametrize("system", sorted(RAM_SIZE))
+def test_switch_layout_holds_in_every_config(system):
+    found = 0
+    for path in sorted((REPO_ROOT / "src" / system / "config").glob("*.json")):
+        section = json.loads(path.read_text(encoding="utf-8")).get("Multiball", {})
+        if section.get("Type") == 2:
+            found += 1
+            out = section["Out"]
+            assert out and len(set(out)) == len(out), path.name
+            assert all(1 <= n <= 64 for n in out), path.name
+            assert section["Address"] + 8 <= RAM_SIZE[system], path.name
+    assert found > 10
