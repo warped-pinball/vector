@@ -986,6 +986,8 @@ def test_https_webhook_warns_only_on_an_original_pico_w(tab, sys11):
         for has_memory in (True, False):
             sys11.board.webhook_https = has_memory
             tab.open()
+            page.reload()  # a new address after the # alone leaves the last dialog open
+            page.wait_for_selector("header.top")
             tab.go("#/admin/network", 1500)
             page.get_by_role("button", name="Set up", exact=True).click()
             field = page.get_by_label("Webhook address", exact=True)
