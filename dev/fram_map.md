@@ -59,7 +59,7 @@ All three systems share the same record names and ordering; differences are in r
 
 **Bottom of used space: `0x53E2` (21474)**
 
-### WPC — Map Version 2.0
+### WPC and WhiteStar — Map Version 2.0
 
 Scores expanded from 4-byte `uint32` to 8-byte `uint64` throughout.
 

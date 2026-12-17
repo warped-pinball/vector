@@ -511,3 +511,42 @@ def test_heartbeat_is_sent_once_a_day(webhook, board, monkeypatch):
 
     board.run_for(86400000)
     assert [data["uptime_days"] for _, data in queued(webhook)] == [1, 2]
+
+
+DATA_STORES = sorted(Path(COMMON_SRC).parent.glob("*/SPI_DataStore.py"))
+
+
+@pytest.mark.parametrize("path", DATA_STORES, ids=lambda path: path.parent.name)
+def test_every_system_has_a_webhook_record_that_overlaps_nothing(webhook, monkeypatch, path):
+    """Systems with their own SPI_DataStore.py each need the record: without it, registering a webhook is a 500."""
+    import importlib.util
+    from struct import calcsize
+
+    logger = types.ModuleType("logger")
+    logger.logger_instance = None
+    monkeypatch.setitem(sys.modules, "logger", logger)
+    spec = importlib.util.spec_from_file_location("data_store_under_test", path)
+    data_store = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(data_store)
+
+    record = data_store.memory_map["webhook"]
+    assert record["size"] == calcsize(webhook._RECORD_FORMAT)
+
+    # The logger, the highest of the fixed regions, ends at 0x45FF
+    previous_end = 0x45FF
+    for start, name, entry in sorted((entry["start"], name, entry) for name, entry in data_store.memory_map.items()):
+        assert start > previous_end, name
+        previous_end = start + entry["size"] * entry["count"] * entry.get("sets", 1) - 1
+
+    # show_mem_map works the addresses out again, and must agree
+    data_store.show_mem_map()
+    assert data_store.memory_map["webhook"]["start"] + 161 == min(entry["start"] for name, entry in data_store.memory_map.items() if name != "webhook")
+
+    # Registering goes through this system's own map
+    monkeypatch.setattr(sys.modules["SPI_DataStore"], "memory_map", data_store.memory_map)
+    stored = bytearray(0x8000)
+    monkeypatch.setattr(sys.modules["SPI_Store"], "read", lambda address, nbytes: bytes(stored[address : address + nbytes]))
+    monkeypatch.setattr(sys.modules["SPI_Store"], "write", lambda address, data: stored.__setitem__(slice(address, address + len(data)), data))
+    webhook.set_target("http://192.168.16.162:8477/hook", "s3cret")
+    webhook._target = False
+    assert webhook.get_status()["url"] == "http://192.168.16.162:8477/hook"
