@@ -1,7 +1,6 @@
 {
     "GameInfo": {
         "GameName": "Lazer Lord",
-        "Abbrev": "LL",
         "System": "MPU200"
     },
     "BallInPlay": {
@@ -30,5 +29,10 @@
     "HighScores": {
         "Type": 32,
         "ScoreAdr": 714
+    },
+    "ExtraBall": {
+        "Type": 3,
+        "Address": 33,
+        "Mask": 1
     }
 }

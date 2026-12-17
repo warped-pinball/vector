@@ -1,7 +1,6 @@
 {
     "GameInfo": {
         "GameName": "Cheetah",
-        "Abbrev": "CHE",
         "System": "MPU200"
     },
     "BallInPlay": {
@@ -30,5 +29,10 @@
     "HighScores": {
         "Type": 32,
         "ScoreAdr": 714
+    },
+    "ExtraBall": {
+        "Type": 3,
+        "Address": 37,
+        "Mask": 8
     }
 }

@@ -78,6 +78,17 @@ def test_shoot_again_lamp(game):
     assert game.status.game_report()["ExtraBalls"] == 1
 
 
+def test_stern_shoot_again_flag(game):
+    """Stern MPU-200: the shoot again flag, a bit that reads 1 while set."""
+    section = config("src/classic/config/Seawitch_1.json")["ExtraBall"]
+    assert section == {"Type": 3, "Address": 0x1E, "Mask": 0x01}
+    game.state.gdata = {"ExtraBall": section}
+    game.ram[0x1E] = 0x30
+    assert game.status.game_report()["ExtraBalls"] == 0
+    game.ram[0x1E] = 0x31
+    assert game.status.game_report()["ExtraBalls"] == 1
+
+
 @pytest.mark.parametrize("gdata", [{}, {"ExtraBall": {"Type": 0}}])
 def test_no_extra_ball_section(game, gdata):
     game.state.gdata = gdata

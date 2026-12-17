@@ -55,6 +55,8 @@ def game_report():
             data["ExtraBalls"] = shadowRam[extra["Address"]]
         elif gameActive and extra.get("Type") == 2:
             data["ExtraBalls"] = 0 if shadowRam[extra["Address"]] & extra["Mask"] else 1
+        elif gameActive and extra.get("Type") == 3:
+            data["ExtraBalls"] = 1 if shadowRam[extra["Address"]] & extra["Mask"] else 0
 
         # Add active format name
         active_format = getattr(S, "active_format", {})
