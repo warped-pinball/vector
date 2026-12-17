@@ -2,5 +2,8 @@
     "GameInfo": {
         "GameName": "Johnny Mnemonic",
         "LinkTo": "JohnnyM_12R"
+    },
+    "Multiball": {
+        "Type": 0
     }
 }

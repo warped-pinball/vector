@@ -2,5 +2,12 @@
     "GameInfo": {
         "GameName": "Star Trek: TNG",
         "LinkTo": "StarTrek_LX8"
+    },
+    "Multiball": {
+        "Type": 1,
+        "Installed": 7963,
+        "Max": 2571,
+        "Trough": 2570,
+        "Held": 2566
     }
 }

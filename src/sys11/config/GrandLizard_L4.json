@@ -55,5 +55,10 @@
         "OneBall": {
             "Id": 7
         }
+    },
+    "Multiball": {
+        "Type": 2,
+        "Address": 66,
+        "Out": [10, 12, 13, 14, 32, 33, 34]
     }
 }

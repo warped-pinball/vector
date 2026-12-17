@@ -2,5 +2,8 @@
     "GameInfo": {
         "GameName": "Junk Yard",
         "LinkTo": "JunkYard_12"
+    },
+    "Multiball": {
+        "Type": 0
     }
 }

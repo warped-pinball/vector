@@ -1079,6 +1079,15 @@ b.bad {
 .scoregraph .end {
   fill: currentColor;
 }
+.scoregraph .multi rect {
+  fill: currentColor;
+  opacity: 0.14;
+}
+.scoregraph .multi text {
+  fill: currentColor;
+  font-size: 10px;
+  font-weight: 700;
+}
 @media (max-width: 899px) {
   .live {
     gap: 1rem 1.5rem;

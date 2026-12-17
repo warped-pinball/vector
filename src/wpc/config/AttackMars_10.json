@@ -2,5 +2,12 @@
     "GameInfo": {
         "GameName": "Attack from Mars",
         "LinkTo": "AttackMars_11"
+    },
+    "Multiball": {
+        "Type": 1,
+        "Installed": 8076,
+        "Max": 2059,
+        "Trough": 2058,
+        "Held": 2054
     }
 }

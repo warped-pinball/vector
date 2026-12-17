@@ -2,5 +2,10 @@
     "GameInfo": {
         "GameName": "Earth Shaker",
         "LinkTo": "EarthShake_LA3"
+    },
+    "Multiball": {
+        "Type": 2,
+        "Address": 62,
+        "Out": [10, 11, 12, 13]
     }
 }

@@ -121,5 +121,12 @@
       ["In The Paint 2", 60],
       ["In The Paint 1", 60]
     ]
+  },
+  "Multiball": {
+      "Type": 1,
+      "Installed": 8185,
+      "Max": 2494,
+      "Trough": 2493,
+      "Held": 2489
   }
 }

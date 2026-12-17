@@ -136,5 +136,12 @@
       ["Wheel Channel A", 60],
       ["Wheel Channel B", 60]
     ]
+  },
+  "Multiball": {
+      "Type": 1,
+      "Installed": 8149,
+      "Max": 2326,
+      "Trough": 2325,
+      "Held": 2321
   }
 }

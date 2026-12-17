@@ -2,5 +2,12 @@
     "GameInfo": {
         "GameName": "Addams Family",
         "LinkTo": "AddamsFam_H2"
+    },
+    "Multiball": {
+        "Type": 1,
+        "Installed": 7926,
+        "Max": 1839,
+        "Trough": 1838,
+        "Held": 1834
     }
 }

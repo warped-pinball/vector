@@ -2,5 +2,10 @@
     "GameInfo": {
         "GameName": "Monopoly",
         "LinkTo": "Monopoly_303"
+    },
+    "Multiball": {
+        "Type": 2,
+        "Address": 69,
+        "Out": [11, 12, 13, 14, 20, 21, 22]
     }
 }
