@@ -670,15 +670,14 @@ function scoreGraph(players, grid) {
       )}</text>`;
     const ends = [];
     // multiball stretches first, as bands behind every line
-    lines.forEach(({ i, multi }) =>
+    lines.forEach(({ i, multi, end }) =>
       multi.forEach(([from, to]) => {
-        const at = +x(from);
-        out += `<g class="multi p${i + 1}"><rect x="${at}" y="${top}" width="${Math.max(
-          2,
-          x(to) - at,
-        ).toFixed(1)}" height="${ht}"/><text x="${at + 4}" y="${
-          top + 11
-        }">Multiball</text></g>`;
+        // (the line glides to new points; the band never runs ahead of it)
+        const at = +x(Math.min(from, end[0]));
+        const width = Math.max(2, x(Math.min(to, end[0])) - at).toFixed(1);
+        out += `<g class="multi p${i + 1}"><rect x="${at}" y="${top}" width="${width}" height="${ht}"/><text x="${
+          at + 4
+        }" y="${top + 11}">Multiball</text></g>`;
       }),
     );
     lines.forEach(({ i, up, pts, balls, end }) => {
