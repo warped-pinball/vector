@@ -90,5 +90,14 @@
         "OneBall": {
             "Id": 7
         }
+    },
+    "Tilt": {
+        "Type": 1,
+        "Address": 185,
+        "LimitAdr": 1929
+    },
+    "BallSearch": {
+        "Type": 1,
+        "Signature": [220, 139, 160, 108]
     }
 }

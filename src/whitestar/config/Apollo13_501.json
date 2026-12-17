@@ -61,5 +61,15 @@
             [" Battery 3-Bank S-U (All 3)", 50], ["Rocket Home Position", 50], ["Rocket Up Position", 50], ["Left Top Lane", 50], ["Right Top Lane", 50], ["Center Ball Eject", 50], ["Right Ramp Enter", 50], ["Right Ramp Exit Right", 50],
             ["Left Outlane", 50], ["Right Outlane", 50], ["Left Return Lane", 50], ["Right Return Lane", 50], ["Left Slingshot", 50], ["Right Slingshot", 50], [], []
         ]
+    },
+    "Tilt": {
+        "Type": 20,
+        "Address": 341,
+        "LimitAdr": 7694,
+        "FlagAdr": 315
+    },
+    "BallSearch": {
+        "Type": 20,
+        "Address": 462
     }
 }

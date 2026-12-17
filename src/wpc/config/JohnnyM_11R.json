@@ -2,5 +2,11 @@
     "GameInfo": {
         "GameName": "Johnny Mnemonic",
         "LinkTo": "JohnnyM_12R"
+    },
+    "BallSearch": {
+        "Type": 0
+    },
+    "Tilt": {
+        "Type": 0
     }
 }

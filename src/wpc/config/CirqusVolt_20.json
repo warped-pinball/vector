@@ -127,5 +127,13 @@
       ["Volt Right", 60],
       ["Volt Left", 60]
     ]
+  },
+  "BallSearch": {
+      "Type": 10,
+      "Address": 1198
+  },
+  "Tilt": {
+      "Type": 10,
+      "Address": 1202
   }
 }
