@@ -1474,7 +1474,7 @@ No parameters inferred.
 
 - `200` - Webhook status returned
 
-**Response body:** The registered URL (null when none), events waiting, the last attempt's HTTP status or error, and whether this board has the memory for https:// (false on an original Pico W)
+**Response body:** The registered URL (null when none), events waiting, the last attempt's HTTP status or error, and whether this board always has the memory for https:// (false on an original Pico W)
 
 ```
 {"url": "https://example.com/hook", "queued": 0, "last_status": 200, "last_error": null, "https": true}
