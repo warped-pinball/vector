@@ -127,8 +127,10 @@ class Board:
         t = self.game_clock % 290
         if t >= 264:
             return {"GameActive": False, "Scores": [0, 0, 0, 0], "BallInPlay": 0, "PlayerUp": 0, "PlayersInGame": 0}
-        turn = t // 22
-        return {"GameActive": True, "Scores": list(self.game_scores), "BallInPlay": 1 + turn // 4, "PlayerUp": 1 + turn % 4, "PlayersInGame": 4}
+        turn, second = divmod(t, 22)
+        # player 1 has a multiball on ball 2 from second 6 to 16
+        balls = 2 if turn == 4 and 6 <= second < 16 else 1
+        return {"GameActive": True, "Scores": list(self.game_scores), "BallInPlay": 1 + turn // 4, "PlayerUp": 1 + turn % 4, "PlayersInGame": 4, "BallsInPlay": balls}
 
     def bests(self):
         rows = []

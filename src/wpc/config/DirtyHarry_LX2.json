@@ -2,5 +2,12 @@
     "GameInfo": {
         "GameName": "Dirty Harry",
         "LinkTo": "DirtyHarry_L2"
+    },
+    "Multiball": {
+        "Type": 1,
+        "Installed": 8029,
+        "Max": 1826,
+        "Trough": 1825,
+        "Held": 1821
     }
 }

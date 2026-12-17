@@ -127,5 +127,12 @@
       ["Volt Right", 60],
       ["Volt Left", 60]
     ]
+  },
+  "Multiball": {
+      "Type": 1,
+      "Installed": 8179,
+      "Max": 2357,
+      "Trough": 2356,
+      "Held": 2352
   }
 }

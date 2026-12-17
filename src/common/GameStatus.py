@@ -6,6 +6,7 @@ import DataMapper
 import SharedState as S
 from logger import logger_instance
 from origin import push_game_state
+from Shadow_Ram_Definitions import shadowRam
 
 log = logger_instance
 
@@ -42,6 +43,15 @@ def game_report():
         modes = DataMapper.get_modes()
         if modes and gameActive:
             data["Modes"] = modes
+
+        # Balls in play, 2 or more is a multiball. Config section, addresses
+        # found from the game ROM (see ConfigTools Doc/MULTIBALL.md):
+        #   "Multiball": {"Type": 1, "Installed", "Max", "Trough", "Held"}
+        #   WPC's own count: min(installed, max) - trough - held in locks
+        multi = S.gdata.get("Multiball", {})
+        if gameActive and multi.get("Type") == 1:
+            installed = min(shadowRam[multi["Installed"]], shadowRam[multi["Max"]])
+            data["BallsInPlay"] = max(0, installed - shadowRam[multi["Trough"]] - shadowRam[multi["Held"]])
 
         # Add active format name
         active_format = getattr(S, "active_format", {})

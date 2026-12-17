@@ -58,6 +58,7 @@ export function liveGame(stops) {
   let asked = 0; // when the scores were last looked at
   let playing = false;
   let crackle = 0;
+  let balls = 0; // balls in play at the last look
 
   function reset() {
     recent = [];
@@ -204,6 +205,12 @@ export function liveGame(stops) {
           : shown.BallInPlay > 0
           ? `Game in progress · Ball ${shown.BallInPlay}`
           : "Game in progress";
+        // on games whose config can read it, how many balls are in play;
+        // two looks in a row, so a ball being locked as the next one is
+        // served is not taken for a multiball
+        const multi = !held && shown.BallsInPlay > 1 && balls > 1;
+        balls = held ? 0 : shown.BallsInPlay || 0;
+        if (multi) status.textContent += " · Multiball";
         const count = Math.max(
           shown.PlayersInGame || 0,
           shown.Scores.reduce((n, s, i) => (s ? i + 1 : n), 1),
@@ -227,6 +234,7 @@ export function liveGame(stops) {
             rise > 0,
             before,
             passed,
+            up && multi,
           );
         });
         graph.draw();
@@ -433,8 +441,9 @@ function strike(p) {
 //
 // The graph: every player's score over their own playing time. Time spent
 // waiting for other players is not on it, a long pause is squeezed short,
-// and a numbered circle marks where each ball began. Nothing is stored on
-// the board; the page keeps what it saw while it was open.
+// and a numbered circle marks where each ball began. A shaded band marks
+// the stretch a player spent in multiball. Nothing is stored on the board;
+// the page keeps what it saw while it was open.
 //
 function scoreGraph(players, grid) {
   const LEAD = 0.8; // how far up the graph the best score sits
@@ -464,11 +473,14 @@ function scoreGraph(players, grid) {
   }
 
   // One look at one player, `passed` seconds after the one before. `len` is
-  // the time they have spent scoring, in seconds.
-  function note(p, ball, up, rose, before, passed) {
+  // the time they have spent scoring, in seconds. `multi` is set while they
+  // have more than one ball in play.
+  function note(p, ball, up, rose, before, passed, multi) {
     let part = last(p.hist);
     const begin = () =>
-      p.hist.push((part = { ball, len: 0, quiet: 0, points: [[0, before]] }));
+      p.hist.push(
+        (part = { ball, len: 0, quiet: 0, points: [[0, before]], multi: [] }),
+      );
     if (!part) begin();
     // (a bonus that lands once the next player is up never starts a ball)
     else if (part.ball !== ball && up) {
@@ -500,6 +512,14 @@ function scoreGraph(players, grid) {
       part.len += more;
       part.quiet += more;
     }
+    // each multiball is a [from, to] stretch of the ball's time
+    const span = last(part.multi);
+    if (!multi) part.inMulti = false;
+    else if (part.inMulti) span[1] = part.len;
+    else {
+      part.inMulti = true;
+      part.multi.push([part.len, part.len]);
+    }
   }
 
   // What the graph should show now, in seconds played and points.
@@ -513,11 +533,15 @@ function scoreGraph(players, grid) {
         up: p.box.classList.contains("up"),
         pts: [],
         balls: [],
+        multi: [],
       };
       let played = 0;
       p.hist.forEach((part) => {
         part.points.forEach(([t, v]) => line.pts.push([played + t, v]));
         line.balls.push([played, part.points[0][1], part.ball]);
+        part.multi.forEach(([from, to]) =>
+          line.multi.push([played + from, played + to]),
+        );
         played += part.len;
         line.pts.push([played, last(part.points)[1]]);
       });
@@ -645,6 +669,18 @@ function scoreGraph(players, grid) {
         "0",
       )}</text>`;
     const ends = [];
+    // multiball stretches first, as bands behind every line
+    lines.forEach(({ i, multi }) =>
+      multi.forEach(([from, to]) => {
+        const at = +x(from);
+        out += `<g class="multi p${i + 1}"><rect x="${at}" y="${top}" width="${Math.max(
+          2,
+          x(to) - at,
+        ).toFixed(1)}" height="${ht}"/><text x="${at + 4}" y="${
+          top + 11
+        }">Multiball</text></g>`;
+      }),
+    );
     lines.forEach(({ i, up, pts, balls, end }) => {
       const cls = `p${i + 1}${up ? " up" : ""}`;
       balls.forEach(([t, v, ball]) => {

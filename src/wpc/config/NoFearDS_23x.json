@@ -142,5 +142,12 @@
     "OneBall": {
       "Id": 7
     }
+  },
+  "Multiball": {
+      "Type": 1,
+      "Installed": 8060,
+      "Max": 2110,
+      "Trough": 2109,
+      "Held": 2105
   }
 }
