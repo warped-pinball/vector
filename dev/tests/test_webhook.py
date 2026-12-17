@@ -79,7 +79,15 @@ def board(monkeypatch):
 
     backend = types.ModuleType("backend")
     backend.hmac_sha256 = lambda key, message: __import__("hmac").new(key, message, "sha256").digest()
+    backend.unload_idle_code = lambda: state.unloads.append(True)
+    state.unloads = []
     monkeypatch.setitem(sys.modules, "backend", backend)
+
+    # MicroPython's SSLContext; CPython's refuses CERT_NONE while it checks hostnames
+    tls = types.ModuleType("ssl")
+    tls.PROTOCOL_TLS_CLIENT, tls.CERT_NONE = 0, 0
+    tls.SSLContext = lambda protocol: types.SimpleNamespace(verify_mode=None)
+    monkeypatch.setitem(sys.modules, "ssl", tls)
 
     data_mapper = types.ModuleType("DataMapper")
     data_mapper.get_game_active = lambda: state.game_active
@@ -309,7 +317,9 @@ def test_post_refuses_a_reply_that_is_not_http(webhook, board, reply):
     assert board.stream.closed
 
 
-@pytest.mark.parametrize("url,free,connects", [("https://example.com/hook", 63000, False), ("http://example.com/hook", 63000, True), ("http://example.com/hook", 15000, False)])
+@pytest.mark.parametrize(
+    "url,free,connects", [("https://example.com/hook", 33000, False), ("https://example.com/hook", 35000, True), ("http://example.com/hook", 33000, True), ("http://example.com/hook", 15000, False)]
+)
 def test_post_does_not_start_without_enough_free_memory(webhook, board, url, free, connects):
     webhook.set_target(url, "s3cret")
     board.stream = FakeStream(b"HTTP/1.1 200 OK\r\n")
@@ -321,6 +331,8 @@ def test_post_does_not_start_without_enough_free_memory(webhook, board, url, fre
         with pytest.raises(MemoryError):
             board.post(webhook, b"{}")
     assert bool(board.connections) == connects
+    # Only a TLS handshake needs the room that the idle modules take
+    assert bool(board.unloads) == url.startswith("https")
 
 
 def test_an_event_is_delivered_by_the_scheduler_and_then_nothing_is_left_running(webhook, board):
