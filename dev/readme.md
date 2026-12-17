@@ -55,6 +55,21 @@ When more than one board is flashed, build and flash logs are suppressed and
 progress updates in place starting at `0 of N boards complete` with a small
 ellipsis animation until all boards finish.
 
+## Code that is loaded on demand
+
+`dev/split_modules.py` runs in the build and splits the modules listed in its `SPLIT`, for now only `backend.py`, so code that is rarely used does not take up RAM all the time. The source stays one ordinary file. On the board:
+
+- `backend.mpy` is always loaded. It keeps the functions named in `keep` and, like a C header, a short stand-in for each other function that is called from outside its own part.
+- `backend_1.mpy` and on hold the rest, each filling one 4 KB flash block. `src/common/on_demand.py` loads a part when a route or stand-in needs it, and drops it after 15 seconds without use.
+
+A new route needs nothing special. List it in `keep` if it has to work while an update is being installed, and in `first` if an open page keeps asking for it. A function that keeps state in a default argument (`def f(state=[0])`) always stays loaded, and so does anything with a decorator other than `add_route`.
+
+To see how a module is split:
+
+```
+python dev/split_modules.py src/common/backend.py some_folder
+```
+
 ## Automatic Configuration
 
 Create a `dev/config.json` file so the sync script can configure Wi‑Fi and game settings automatically:
