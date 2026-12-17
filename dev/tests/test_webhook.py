@@ -409,8 +409,7 @@ def test_adjustments_changed_is_sent_when_the_adjustments_differ_from_the_last_l
     adjustments = types.ModuleType("Adjustments")
     adjustments.shadowRam = bytearray(64)
     adjustments._get_range_from_gamedef = lambda: (16, 48, 50)
-    adjustments.get_active_adjustment = lambda: 1
-    adjustments.get_names = lambda: ["Home", "Tournament", "", ""]
+    adjustments.get_adjustments_status = lambda: {"adjustments_support": True, "profiles": [("Home", False, True), ("Tournament", True, True), ("", False, False), ("", False, False)]}
     monkeypatch.setitem(sys.modules, "Adjustments", adjustments)
     webhook.set_target("https://example.com/hook", "s3cret")
     board.wifi = False
@@ -550,3 +549,92 @@ def test_every_system_has_a_webhook_record_that_overlaps_nothing(webhook, monkey
     webhook.set_target("http://192.168.16.162:8477/hook", "s3cret")
     webhook._target = False
     assert webhook.get_status()["url"] == "http://192.168.16.162:8477/hook"
+
+
+def game_configs(system):
+    """The (file name, config) of every game a system supports."""
+    import json
+
+    def numbers(value):
+        """Some configs write addresses as "0x7A2"; GameDefsLoad turns those into numbers."""
+        if isinstance(value, dict):
+            return {key: numbers(item) for key, item in value.items()}
+        return int(value, 16) if isinstance(value, str) and value.startswith("0x") else value
+
+    folder = Path(COMMON_SRC).parent / system / "config"
+    return [(path.name, numbers(json.loads(path.read_text(encoding="utf-8-sig")))) for path in sorted(folder.glob("*.json"))]
+
+
+@pytest.fixture
+def machine(webhook, monkeypatch):
+    """Load a system's own modules from src/, over a blank shadow RAM and a blank FRAM."""
+    import builtins
+
+    ram = bytearray(0x2000)
+    stored = bytearray(0x8000)
+
+    def load(system, name):
+        monkeypatch.setattr(builtins, "const", lambda value: value, raising=False)
+        logger = types.ModuleType("logger")
+        logger.logger_instance = types.SimpleNamespace(log=lambda message: None)
+        shadow = types.ModuleType("Shadow_Ram_Definitions")
+        shadow.shadowRam = ram
+        shared = types.ModuleType("SharedState")
+        shared.gdata = {}
+        store = types.ModuleType("SPI_Store")
+        store.read = lambda address, nbytes: bytes(stored[address : address + nbytes])
+        store.write = lambda address, data: stored.__setitem__(slice(address, address + len(data)), data)
+        for stub in (logger, shadow, shared, store, types.ModuleType("displayMessage"), types.ModuleType("faults")):
+            monkeypatch.setitem(sys.modules, stub.__name__, stub)
+        # The stubs above stay; the system's other modules come from its folder, then from common
+        monkeypatch.syspath_prepend(str(Path(COMMON_SRC).parent / system))
+        for module in ("FramMap", "DataMapper", "Adjustments"):
+            monkeypatch.delitem(sys.modules, module, raising=False)
+        return __import__(name), shared
+
+    yield types.SimpleNamespace(load=load, ram=ram)
+    for module in ("FramMap", "DataMapper", "Adjustments"):
+        sys.modules.pop(module, None)
+
+
+@pytest.mark.parametrize("system", ["sys11", "wpc", "data_east", "classic", "whitestar", "em"])
+def test_adjustments_changed_works_with_every_systems_games(webhook, machine, monkeypatch, system):
+    """Each system has its own Adjustments module: change one byte at each end of each adjustment block."""
+    _, shared = machine.load(system, "Adjustments")
+    webhook.set_target("https://example.com/hook", "s3cret")
+    monkeypatch.setattr(webhook, "_game_active", lambda: False)
+    supported = 0
+    for name, config in game_configs(system):
+        shared.gdata = {"Adjustments": {"Type": 0}, **config}
+        adjustments = config.get("Adjustments", {})
+        addresses = [adjustments[key] for key in adjustments if key.endswith("StartAdr") or key.endswith("EndAdr")]
+        if not adjustments.get("Type") or not adjustments.get("ChecksumStartAdr"):
+            addresses = []
+        supported += bool(addresses)
+
+        reported = [None]
+        webhook.check_adjustments(reported)
+        assert queued(webhook) == [], name
+        for address in addresses:
+            if not address:
+                continue
+            machine.ram[address] ^= 0x01
+            webhook.check_adjustments(reported)
+            assert [event for event, _ in queued(webhook)] == ["adjustments_changed"], (name, address)
+            webhook._queue.clear()
+            webhook.check_adjustments(reported)
+            assert queued(webhook) == [], name
+    assert bool(supported) == (system not in ("classic", "em"))
+
+
+@pytest.mark.parametrize("system", ["sys11", "wpc", "data_east", "classic", "whitestar"])
+def test_no_game_reads_as_active_on_an_idle_machine(webhook, machine, monkeypatch, system):
+    """A game stuck on "active" would hold every event back for good."""
+    _, shared = machine.load(system, "DataMapper")
+    for name, config in game_configs(system):
+        shared.gdata = config
+        in_play = config.get("InPlay", {})
+        if "GameActiveValue" in in_play:
+            # WPC names the value that means "playing", which can be 0: idle is any other
+            machine.ram[in_play["GameActiveAdr"]] = in_play["GameActiveValue"] ^ 0xFF
+        assert webhook._game_active() is False, name

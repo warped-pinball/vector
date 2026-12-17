@@ -257,20 +257,28 @@ def check_adjustments(reported=[None]):
 
         import Adjustments
 
-        # (start, end, ...) on boards that keep adjustments in shadow RAM, None on the rest
-        adjustment_range = Adjustments._get_range_from_gamedef()
-        if not adjustment_range or not adjustment_range[0] or not adjustment_range[1]:
+        # None on EM, which has no adjustments.  Elsewhere (start, end), then on
+        # some systems the address of the game's own checksum, then the start
+        # and end of up to two extra blocks.  Zeros mean "not on this game".
+        ranges = Adjustments._get_range_from_gamedef()
+        if not ranges or not ranges[0] or not ranges[1]:
             return
-        checksum = crc32(Adjustments.shadowRam[adjustment_range[0] : adjustment_range[1]])
+        checksum = 0
+        for i in (0, 3, 5):
+            if i < len(ranges) and ranges[i]:
+                # The end address is the last byte of the block.  On System 11
+                # it can be the game's checksum, which changes with the rest.
+                checksum = crc32(Adjustments.shadowRam[ranges[i] : ranges[i + 1] + 1], checksum)
 
         # The first look since boot is remembered, not reported
-        if reported[0] is not None and checksum != reported[0]:
+        previous, reported[0] = reported[0], checksum
+        if previous is not None and checksum != previous:
+            # The same list the admin page shows: (name, active, populated) for each saved profile
             profile = None
-            index = Adjustments.get_active_adjustment()
-            if index is not None:
-                profile = Adjustments.get_names()[index]
+            for name, active, _ in Adjustments.get_adjustments_status()["profiles"]:
+                if active:
+                    profile = name
             send("adjustments_changed", {"profile": profile})
-        reported[0] = checksum
     except Exception as e:
         print("Error checking adjustments for webhook:", e)
 
