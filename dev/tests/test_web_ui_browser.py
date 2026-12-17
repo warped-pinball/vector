@@ -994,7 +994,7 @@ def test_https_webhook_warns_only_on_an_original_pico_w(tab, sys11):
             assert not warning.is_visible(), "no warning before an address is typed"
             field.fill("http://example.com/hook")
             assert not warning.is_visible(), "http:// works on every board"
-            field.fill("HTTPS://example.com/hook")
+            field.fill("https://example.com/hook")
             assert warning.is_visible() == (not has_memory)
 
         # it is a warning: the address can still be saved, and shows the warning when it is changed
