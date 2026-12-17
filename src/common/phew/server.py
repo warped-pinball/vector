@@ -156,6 +156,16 @@ async def _settle_abandoned_stream(path, body, writer):
 
 # handle an incoming request to the web server
 async def _handle_request(reader, writer):
+    """Answer one connection.
+
+    uasyncio's accept loop holds on to this task until the next connection comes
+    in.  Doing the work in a coroutine of its own lets the request and the reply
+    (several KB for some routes) go as soon as the reply is sent.
+    """
+    await _serve_request(reader, writer)
+
+
+async def _serve_request(reader, writer):
     request = None
     try:
         response = None
