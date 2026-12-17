@@ -2087,7 +2087,7 @@ def app_webhook_status(request):
         - code: 200
           description: Webhook status returned
       body:
-        description: The registered URL (null when none), events waiting, the last attempt's HTTP status or error, and whether this board has the memory for https:// (false on an original Pico W)
+        description: The registered URL (null when none), events waiting, the last attempt's HTTP status or error, and whether this board always has the memory for https:// (false on an original Pico W)
         example: {"url": "https://example.com/hook", "queued": 0, "last_status": 200, "last_error": null, "https": true}
     @end
     """

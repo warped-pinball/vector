@@ -72,11 +72,11 @@ export function webhook() {
       autocomplete: "off",
       "aria-label": "Webhook secret",
     });
-    // An original Pico W does not have the memory for a TLS connection.
+    // An original Pico W does not always have the memory for a TLS connection.
     const warning = h(
       "p",
       { class: "caution", role: "status" },
-      "This board is built on the original Pico W, so an https:// address will probably not work: it does not have enough free memory. Use an http:// address instead.",
+      "This board is built on the original Pico W, which is short of memory for https://. Some messages may not get through. Use an http:// address if your receiver accepts one.",
     );
     const warn = () => {
       warning.hidden =
