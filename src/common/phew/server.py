@@ -345,14 +345,16 @@ _halt_schedule = False
 
 
 def restart_schedule():
-    for i, t in enumerate(_scheduled_tasks):  # Use index to update tuple
+    for t in _scheduled_tasks:
         # t[2] is next_run, t[3] is phase
-        _scheduled_tasks[i] = (t[0], t[1], time.ticks_add(time.ticks_ms(), t[3]), t[3], t[4])
+        t[2] = time.ticks_add(time.ticks_ms(), t[3])
 
 
 def schedule(func, phase_ms, frequency_ms=None, log=None):
-    # Tuple order: (func, freq, next_run, phase, log)
-    _scheduled_tasks.append((func, frequency_ms, time.ticks_add(time.ticks_ms(), phase_ms), phase_ms, log))
+    # Order: [func, freq, next_run, phase, log].  A list, so next_run is set in
+    # place: a new entry for every run would land all over the free memory, and
+    # split the piece a TLS handshake needs.
+    _scheduled_tasks.append([func, frequency_ms, time.ticks_add(time.ticks_ms(), phase_ms), phase_ms, log])
 
 
 def unschedule(func):
@@ -375,7 +377,7 @@ async def run_scheduled():
     while True:
         # default to 1 second in the future
         next_wake = time.ticks_add(time.ticks_ms(), 1000)
-        for i, t in enumerate(_scheduled_tasks):  # Use index to update tuple
+        for t in _scheduled_tasks:
             if time.ticks_diff(time.ticks_ms(), t[2]) >= 0:  # t[2] is next_run
                 if t[4] is not None:  # t[4] is log
                     print(t[4])
@@ -394,8 +396,7 @@ async def run_scheduled():
                 if t[1] is None:  # t[1] is freq
                     _scheduled_tasks.remove(t)
                 else:
-                    # Replace tuple with updated next_run (t[2])
-                    _scheduled_tasks[i] = (t[0], t[1], time.ticks_add(t[2], t[1]), t[3], t[4])
+                    t[2] = time.ticks_add(t[2], t[1])
 
             # track next wake up time
             if time.ticks_diff(next_wake, t[2]) > 0:  # t[2] is next_run

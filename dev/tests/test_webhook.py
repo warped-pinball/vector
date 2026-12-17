@@ -89,6 +89,10 @@ def board(monkeypatch):
     tls.SSLContext = lambda protocol: types.SimpleNamespace(verify_mode=None)
     monkeypatch.setitem(sys.modules, "ssl", tls)
 
+    discovery = types.ModuleType("discovery")
+    discovery.move_devices_low = lambda: None
+    monkeypatch.setitem(sys.modules, "discovery", discovery)
+
     data_mapper = types.ModuleType("DataMapper")
     data_mapper.get_game_active = lambda: state.game_active
     monkeypatch.setitem(sys.modules, "DataMapper", data_mapper)
@@ -364,6 +368,18 @@ def test_a_failed_send_is_retried_once_then_dropped(webhook, board):
     assert len(board.connections) == 2
     assert webhook.get_status() == {"url": "https://example.com/hook", "queued": 0, "last_status": 500, "last_error": None}
     assert "deliver" not in board.scheduled()
+
+
+def test_a_send_without_the_memory_is_tried_again_soon_and_given_up_after_ten_times(webhook, board):
+    webhook.set_target("https://example.com/hook", "s3cret")
+    board.free = 20000
+    webhook.send("reset")
+    board.run_for(10000 + 8 * 5000 + 1000)
+    assert webhook.get_status()["queued"] == 1
+    assert webhook.get_status()["last_error"] == "not enough free memory to send"
+    board.run_for(5000)
+    assert webhook.get_status()["queued"] == 0
+    assert board.connections == []
 
 
 def test_an_unreachable_server_is_reported_in_the_status(webhook, board):

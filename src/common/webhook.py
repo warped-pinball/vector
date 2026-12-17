@@ -391,6 +391,26 @@ def _game_active():
         return False
 
 
+class _RoomForTLS:
+    """An SSLContext that holds room for the TLS buffers until the handshake starts.
+
+    open_connection() looks up the host and connects first, and what that
+    allocates could land in the only piece of memory large enough.  Without the
+    room, creating this raises MemoryError before anything is sent.
+    """
+
+    def __init__(self, context):
+        self.context = context
+        self.room = [bytearray(17000), bytearray(4600)]
+
+    def wrap_socket(self, sock, **options):
+        from gc import collect
+
+        self.room = None
+        collect()
+        return self.context.wrap_socket(sock, **options)
+
+
 async def _post(body):
     """POST ``body`` to the registered URL and return the HTTP status code."""
     from gc import collect, mem_free
@@ -412,6 +432,11 @@ async def _post(body):
     collect()
     if mem_free() < (34000 if secure else 16000):
         raise MemoryError("not enough free memory to send")
+    if secure:
+        from discovery import move_devices_low
+
+        move_devices_low()
+        collect()
 
     context = None
     if secure:
@@ -426,6 +451,7 @@ async def _post(body):
         # not TLS, is what lets the receiver trust the message.
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         context.verify_mode = ssl.CERT_NONE
+        context = _RoomForTLS(context)
 
     # Each step of the request gets 15 seconds
     reader, writer = await uasyncio.wait_for(uasyncio.open_connection(host, port, ssl=context), 15)
@@ -476,19 +502,25 @@ async def _send_oldest():
     from phew.server import schedule
 
     entry = _queue[0]
-    entry[1] += 1
+    retry_ms = 30000
+    cost = 5
     try:
         _last_result = await _post(entry[0])
         delivered = 200 <= _last_result < 300
     except Exception as e:
         _last_result = str(e) or type(e).__name__
         delivered = False
+        # Nothing reached the server, and the memory is often back in a moment:
+        # a web page was loading, or a small object sat in the wrong place.
+        if isinstance(e, MemoryError) or "ENOMEM" in _last_result or "ALLOC_FAILED" in _last_result:
+            retry_ms = 5000
+            cost = 1
+    entry[1] += cost
     _sending = False
 
     # The queue may have been cleared or trimmed while the request was out.
-    # An event gets two attempts.
-    if _queue and _queue[0] is entry and (delivered or entry[1] >= 2):
+    # An event gets two attempts, or ten when the board is short of memory.
+    if _queue and _queue[0] is entry and (delivered or entry[1] >= 10):
         _queue.pop(0)
     if _queue:
-        # Wait half a minute before trying again after a failure
-        schedule(deliver, 0 if delivered else 30000)
+        schedule(deliver, 0 if delivered else retry_ms)
