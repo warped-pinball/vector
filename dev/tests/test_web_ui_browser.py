@@ -493,13 +493,93 @@ def test_the_graph_keeps_recording_while_another_page_is_up(tab):
     tab.open("#/about", 2500)  # the game starts with the scores off screen
     assert len(seen) >= 3 and tab.page.locator(".fx").count() == 0, "nothing of the game shows on another page"
     tab.go("#/scores", 1200)
-    points = lambda: len(tab.page.locator(".scoregraph .line").first.get_attribute("d").split("L"))  # noqa: E731
+    points = lambda: graph_points(tab)  # noqa: E731
     first = points()
     assert first > 6, "what happened before the scores were opened is on the graph"
     tab.go("#/admin", 2500)
     tab.go("#/scores", 1200)
     assert points() > first + 6, "the visit to the admin page is not a hole in the graph"
     assert tab.page.locator(".livegame").count() == 1
+    assert tab.errors == []
+
+
+def graph_points(tab):
+    return len(tab.page.locator(".scoregraph .line").first.get_attribute("d").split("L"))
+
+
+def test_a_reload_takes_the_same_game_up_again(tab):
+    tab.context.add_init_script("localStorage.setItem('graph', '1')")
+    game = {"GameActive": True, "Scores": [0, 0, 0, 0], "PlayerUp": 1, "BallInPlay": 2, "PlayersInGame": 1, "game_num": 7}
+
+    def answer(route):
+        game["Scores"][0] += 40000
+        route.fulfill(status=200, body=json.dumps(game))
+
+    tab.page.route("**/api/game/status", answer)
+    tab.open(settle=4000)
+    before = graph_points(tab)
+    assert before > 8
+    tab.page.reload()
+    tab.page.wait_for_selector(".scoregraph .line")
+    tab.page.wait_for_timeout(700)
+    assert graph_points(tab) >= before, "the reload lost the game so far"
+    assert tab.page.locator(".fx").count() == 0, "what was scored during the reload is not a jackpot"
+    assert tab.errors == []
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"game_num": 8},  # the board counts another game
+        {"BallInPlay": 1},  # an earlier ball than the one kept
+        {"Scores": [100, 0, 0, 0]},  # a score lower than it was
+        {"stale": True},  # kept too long ago to be sure
+    ],
+)
+def test_a_reload_never_joins_two_games(tab, change):
+    tab.context.add_init_script("localStorage.setItem('graph', '1')")
+    game = {"GameActive": True, "Scores": [0, 0, 0, 0], "PlayerUp": 1, "BallInPlay": 2, "PlayersInGame": 1, "game_num": 7}
+    grows = [40000]
+
+    def answer(route):
+        game["Scores"][0] += grows[0]
+        route.fulfill(status=200, body=json.dumps(game))
+
+    tab.page.route("**/api/game/status", answer)
+    tab.open(settle=4000)
+    assert graph_points(tab) > 8
+    tab.page.evaluate("dispatchEvent(new Event('pagehide'))")  # what leaving the page does
+    grows[0] = 0
+    if change.pop("stale", False):
+        tab.page.evaluate("localStorage.setItem('game', JSON.stringify({...JSON.parse(localStorage.getItem('game')), at: Date.now() - 180000}))")
+        tab.context.add_init_script("window.addEventListener = (add => function (type, ...rest) { if (type !== 'pagehide') add.call(this, type, ...rest); })(window.addEventListener)")
+    game.update(change)
+    tab.page.reload()
+    tab.page.wait_for_selector(".scoregraph .line")
+    tab.page.wait_for_timeout(700)
+    assert graph_points(tab) <= 3, "the graph shows the game before the reload joined to this one"
+    assert tab.errors == []
+
+
+def test_another_game_found_after_a_silence_starts_the_graph_over(tab):
+    tab.context.add_init_script("localStorage.setItem('graph', '1')")
+    game = {"GameActive": True, "Scores": [0, 0, 0, 0], "PlayerUp": 1, "BallInPlay": 3, "PlayersInGame": 1, "game_num": 7}
+    grows = [40000]
+
+    def answer(route):
+        game["Scores"][0] += grows[0]
+        route.fulfill(status=200, body=json.dumps(game))
+
+    tab.page.route("**/api/game/status", answer)
+    tab.open(settle=4000)
+    assert graph_points(tab) > 8
+    # the phone slept through the end of that game and wakes up in the next one
+    grows[0] = 0
+    game.update({"Scores": [9000000, 0, 0, 0], "BallInPlay": 2, "game_num": 8})
+    tab.page.wait_for_timeout(1500)
+    assert graph_points(tab) <= 3
+    assert tab.page.locator(".live b").first.inner_text() == "9,000,000"
+    assert tab.page.locator(".fx").count() == 0
     assert tab.errors == []
 
 

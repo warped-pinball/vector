@@ -5,10 +5,12 @@
 // The game is watched from the moment the page opens and for as long as it
 // stays open, whichever part of it is on screen: what the graph has drawn
 // of a game is still there after a visit to another page, and a game that
-// starts while the admin page is up is on it from its first score.
+// starts while the admin page is up is on it from its first score. What
+// was recorded is also kept in the browser, so a reload picks the same game
+// up again.
 
 import { get } from "../api.js";
-import { formatScore, h, icon, poll, recall, remember } from "../ui.js";
+import { forget, formatScore, h, icon, poll, recall, remember } from "../ui.js";
 
 const POST_GAME_HOLD_MS = 60000; // a finished game stays up this long at most
 // The board is asked for scores again a moment after each answer, never
@@ -16,6 +18,8 @@ const POST_GAME_HOLD_MS = 60000; // a finished game stays up this long at most
 const CHECK_MS = 500; // the wait after an answer while a game is on
 const WAIT_MS = 1500; // and while there is none
 const AWAY_MS = 3000; // or none, and the scores are not on screen
+const KEEP_EVERY_MS = 5000; // how often the game so far is put in storage
+const KEEP_MS = 120000; // and how old it may be when a reload takes it back
 const COUNT_MS = 800; // how long a score takes to count up
 const RECENT = 32; // rises kept to know what a typical one is
 const NICE = 3; // a rise this many times the typical one
@@ -67,6 +71,48 @@ export function liveGame() {
   let asked = 0; // when the scores were last looked at
   let playing = false;
   let crackle = 0;
+  let keptAt = 0;
+
+  // The game so far, put in the browser's storage now and then and when the
+  // page is left.
+  function keep() {
+    if (!playing || !seen) return;
+    keptAt = Date.now();
+    remember(
+      "game",
+      JSON.stringify({
+        at: keptAt,
+        game: seen.game_num,
+        ball: Number(seen.BallInPlay) || 0,
+        recent,
+        bursts,
+        players: players.map((p) => ({ value: p.value, hist: p.hist })),
+      }),
+    );
+  }
+  addEventListener("pagehide", keep);
+  // What was kept, if the game on the board now is surely the one it was
+  // taken from: kept a moment ago, the same game by the board's count, on
+  // the same ball or a later one, and no score lower than it was. Anything
+  // else is another game, and the graph starts from here instead of showing
+  // one game's start joined to another's end.
+  function kept(report) {
+    try {
+      const was = JSON.parse(recall("game"));
+      const same =
+        Date.now() - was.at < KEEP_MS &&
+        was.game === report.game_num &&
+        (Number(report.BallInPlay) || 0) >= was.ball &&
+        players.every(
+          (p, i) =>
+            Array.isArray(was.players[i].hist) &&
+            (report.Scores[i] || 0) >= was.players[i].value,
+        );
+      return same ? was : null;
+    } catch (error) {
+      return null; // nothing kept, or not in a shape this page wrote
+    }
+  }
 
   function reset() {
     recent = [];
@@ -191,14 +237,23 @@ export function liveGame() {
       const passed = asked ? Math.min(2, (now - asked) / 1000) : 0;
       asked = now;
       playing = !!report.GameActive;
+      // a game already under way when the page opens shows its scores as
+      // they are, with no count up from zero
+      let fresh = section.classList.contains("hide");
       if (report.GameActive) {
-        // every score back at zero is a new game, not a moment to hold
+        // Every score back at zero is a new game, not a moment to hold. So
+        // is another game by the board's count or an earlier ball, which is
+        // what a phone finds when it wakes up some games later: it starts
+        // over from what is on the board now.
         if (
           seen &&
-          report.Scores.every((s) => !s) &&
-          seen.Scores.some((s) => s)
-        )
+          ((report.Scores.every((s) => !s) && seen.Scores.some((s) => s)) ||
+            report.game_num !== seen.game_num ||
+            Number(report.BallInPlay) < Number(seen.BallInPlay))
+        ) {
           reset();
+          fresh = true;
+        }
         seen = report;
         seenAt = now;
       }
@@ -206,11 +261,13 @@ export function liveGame() {
       const held =
         !report.GameActive && seen && now - seenAt < POST_GAME_HOLD_MS;
       const shown = report.GameActive ? report : held ? seen : null;
-      // a game already under way when the page opens shows its scores as
-      // they are, with no count up from zero
-      const fresh = section.classList.contains("hide");
       section.classList.toggle("hide", !shown);
-      if (!shown) return reset();
+      if (!shown) {
+        forget("game");
+        return reset();
+      }
+      const was = fresh && report.GameActive ? kept(report) : null;
+      if (was) ({ recent, bursts } = was);
       status.textContent = held
         ? "Game over"
         : shown.BallInPlay > 0
@@ -229,6 +286,14 @@ export function liveGame() {
           p.value = p.shown = score;
           p.score.textContent = formatScore(score);
         }
+        if (was) {
+          // the same game as before a reload: its graph goes on, with what
+          // was scored in between as one jump
+          p.hist = was.players[i].hist;
+          const before = was.players[i].value;
+          if (score > before)
+            graph.note(p, Number(shown.BallInPlay) || 1, up, true, before, 0);
+        }
         const before = p.value;
         const rise = showScore(p, score);
         streak(p, held ? 0 : streakLevel(p));
@@ -242,6 +307,7 @@ export function liveGame() {
         );
       });
       graph.draw();
+      if (now - keptAt > KEEP_EVERY_MS) keep();
     },
     () => (playing ? CHECK_MS : section.isConnected ? WAIT_MS : AWAY_MS),
   );
