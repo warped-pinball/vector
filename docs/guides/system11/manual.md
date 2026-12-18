@@ -150,7 +150,7 @@ After installation the game operates normally while Vector provides NVRAM servic
 
 ![Configuration page](../../img/sys11/Installation_AP_setup_screen.png)
 
-5. Click **Save**, power-cycle the machine, and allow it to reconnect. Yellow means it is joining your WiFi; green means it is connected and all is OK.
+5. Click **Save**. The game reboots automatically and connects to your WiFi. Yellow means it is joining your WiFi; green means it is connected and all is OK.
 6. If joining fails, check the [LED codes](#led-codes) (a blue first blink means a WiFi problem). Power down, hold the WiFi Configure Button while powering up, release when the LED flashes, and repeat setup.
 
 **Pro Tip:** To re-enter configuration mode later, hold the WiFi Configure Button during power-up and release when the LED flashes.
