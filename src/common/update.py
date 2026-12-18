@@ -142,26 +142,23 @@ def _release_record(payload):
     return release
 
 
-# latest.json's signed release record ({"payload", "signature"}, about 2 KB), kept so the
-# update check answers from memory instead of going out while a page is loading
-_release = None
-_release_tried = 0
-
-
 def refresh_release():
     """Fetch latest.json and keep its signed release record once the signature checks out.
+
+    It is kept in SharedState, so the update check answers from memory instead
+    of going out while a page is loading.
 
     backend schedules this once WiFi is up and every few hours after. latest.json comes
     over plain HTTP; only its signed release record is used.
     """
-    global _release, _release_tried
     from gc import collect as gc_collect
     from time import time
 
+    import SharedState as S
     from mrequests.mrequests import get
     from systemConfig import updatesURL
 
-    _release_tried = time()
+    S.release_tried = time()
     # the site may redirect to HTTPS, and a TLS handshake needs a large free block of RAM
     gc_collect()
     resp = get(updatesURL, timeout=10)
@@ -173,20 +170,22 @@ def refresh_release():
         verify_release(latest)
     finally:
         _unload_signature_code()
-    _release = latest["signed"]
+    S.release = latest["signed"]
 
 
 def latest_release():
     """The release record last fetched, with the signed copy the admin page checks for itself"""
     from time import time
 
-    if _release is None:
+    import SharedState as S
+
+    if S.release is None:
         # nothing fetched yet (no internet so far): try now, but not on every request
-        if time() - _release_tried < 10:
+        if time() - S.release_tried < 10:
             raise Exception("The update server could not be reached a moment ago")
         refresh_release()
-    release = _release_record(_release["payload"])
-    release["signed"] = _release
+    release = _release_record(S.release["payload"])
+    release["signed"] = S.release
     return release
 
 
@@ -311,6 +310,17 @@ class LowMemoryMode:
         except Exception as e:
             print("Unable to shut down discovery sockets:", e)
 
+        # drop queued webhook events; the update ends in a reboot anyway
+        try:
+            from webhook_gate import webhook_registered
+
+            if webhook_registered():
+                from webhook import release_memory
+
+                release_memory()
+        except Exception as e:
+            print("Unable to release webhook memory:", e)
+
         from gc import collect as gc_collect
 
         gc_collect()
@@ -399,6 +409,17 @@ def apply_update(url, skip_signature_check=False, expected_sha256=None):
             "log": "This page should automatically reload in ~30 seconds, if not please do so manually",
             "percent": 100,
         }
+
+        # lets the next boot report which version this update replaced
+        try:
+            from webhook_gate import webhook_registered
+
+            if webhook_registered():
+                from webhook import update_installed
+
+                update_installed(rebooting=True)
+        except Exception as e:
+            print("Unable to note the update for the webhook:", e)
 
         from machine import reset as machine_reset
         from reset_control import reset as reset_control

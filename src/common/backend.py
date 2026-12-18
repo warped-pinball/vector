@@ -1230,11 +1230,15 @@ def app_setScoreCap(request):
         example: "ok"
     @end
     """
+    from webhook_gate import call_webhook
+
     json_data = request.data
     record = ds_read_record("extras", 0)
     if "on-machine" in json_data:
+        call_webhook("setting_changed", "enter_initials_on_game", record.get("enter_initials_on_game"), bool(json_data["on-machine"]))
         record["enter_initials_on_game"] = bool(json_data["on-machine"])
     if "web-ui" in json_data:
+        call_webhook("setting_changed", "claim_scores", record.get("claim_scores"), bool(json_data["web-ui"]))
         record["claim_scores"] = bool(json_data["web-ui"])
     ds_write_record("extras", record, 0)
 
@@ -1277,9 +1281,12 @@ def app_setTournamentMode(request):
         example: "ok"
     @end
     """
+    from webhook_gate import call_webhook
+
     json_data = request.data
     if "tournament_mode" in json_data:
         info = ds_read_record("extras", 0)
+        call_webhook("setting_changed", "tournament_mode", info.get("tournament_mode"), bool(json_data["tournament_mode"]))
         info["tournament_mode"] = bool(json_data["tournament_mode"])
         ds_write_record("extras", info, 0)
 
@@ -1321,8 +1328,11 @@ def app_setShowIP(request):
         example: "ok"
     @end
     """
+    from webhook_gate import call_webhook
+
     data = request.data
     info = ds_read_record("extras", 0)
+    call_webhook("setting_changed", "show_ip_address", info.get("show_ip_address"), bool(data["show_ip"]))
     info["show_ip_address"] = bool(data["show_ip"])
     ds_write_record("extras", info, 0)
     import displayMessage
@@ -1455,8 +1465,12 @@ def app_setMidnightMadness(request):
         example: "ok"
     @end
     """
+    from webhook_gate import call_webhook
+
     data = request.data
     info = ds_read_record("extras", 0)
+    call_webhook("setting_changed", "midnight_madness_always", info.get("MM_Always"), bool(data["always"]))
+    call_webhook("setting_changed", "midnight_madness_enabled", info.get("WPCTimeOn"), bool(data["enabled"]))
     info["MM_Always"] = bool(data["always"])
     info["WPCTimeOn"] = bool(data["enabled"])
     ds_write_record("extras", info, 0)
@@ -1482,6 +1496,7 @@ def app_factoryReset(request):
     from machine import reset
     from SPI_DataStore import blankAll as D_blank
     from SPI_Store import write_16_fram
+    from webhook_gate import webhook_registered
 
     Log = logger_instance
 
@@ -1490,6 +1505,10 @@ def app_factoryReset(request):
     Log.delete_log()
     D_blank()
     A_blank()
+    if webhook_registered():
+        from webhook import clear_target as webhook_clear
+
+        webhook_clear()
     Log.log("BKD: Factory Reset")
 
     # corrupt adjustments to force game factory reset on next boot
@@ -1990,6 +2009,104 @@ def app_origin_target(request):
     return
 
 
+@add_route("/api/webhook/target", auth=True)
+def app_webhook_target(request):
+    """
+    @api
+    summary: Register a URL this board POSTs its rare events to
+    auth: true
+    request:
+      body:
+        - name: enable
+          type: boolean
+          required: false
+          description: True to register a webhook (default), false to stop sending and forget it
+        - name: url
+          type: string
+          required: false
+          description: https:// or http:// URL to POST events to; required when enabling
+        - name: secret
+          type: string
+          required: false
+          description: Shared secret every request body is signed with; required when enabling
+    response:
+      status_codes:
+        - code: 200
+          description: Webhook updated
+        - code: 400
+          description: Missing or invalid url, or a missing/oversized secret
+    @end
+
+    Off unless registered.  Sends a reset after boot, a fault raised or
+    cleared, the end of a game, a change to the adjustments or settings, the
+    switch health after a game, software updates and a daily heartbeat.
+    Each request carries X-Vector-Signature: hex HMAC-SHA256(secret, body).  The
+    registration is saved in FRAM, so it survives reboots and updates.
+    """
+    import webhook
+
+    data = request.data
+    if not data.get("enable", True):
+        webhook.clear_target()
+        return
+
+    max_url = '{"error":"an https:// or http:// url is required, with at most %d characters after the //"}' % webhook.MAX_URL_LENGTH
+
+    url = data.get("url")
+    if not url or not isinstance(url, str) or len(url) > webhook.MAX_URL_LENGTH + 8:
+        return max_url, 400
+    try:
+        url.encode("ascii")
+        webhook.parse_url(url)
+    except Exception:
+        return max_url, 400
+
+    secret = data.get("secret")
+    if not secret or not isinstance(secret, str) or len(secret) > webhook.MAX_SECRET_LENGTH:
+        return '{"error":"a secret of 1-%d characters is required"}' % webhook.MAX_SECRET_LENGTH, 400
+    try:
+        secret.encode("ascii")
+    except Exception:
+        return '{"error":"secret must be ASCII"}', 400
+
+    try:
+        webhook.set_target(url, secret)
+    except ValueError:
+        return max_url, 400
+    return
+
+
+@add_route("/api/webhook/status", auth=True)
+def app_webhook_status(request):
+    """
+    @api
+    summary: Show the registered webhook URL and how delivery is going
+    auth: true
+    response:
+      status_codes:
+        - code: 200
+          description: Webhook status returned
+      body:
+        description: The registered URL (null when none), events waiting, the last attempt's HTTP status or error, and whether this board always has the memory for https:// (false on an original Pico W)
+        example: {"url": "https://example.com/hook", "queued": 0, "last_status": 200, "last_error": null, "https": true}
+    @end
+    """
+    import os
+
+    from webhook_gate import webhook_registered
+
+    # webhook.py stays unloaded on a board that has no webhook
+    if webhook_registered():
+        import webhook
+
+        status = webhook.get_status()
+    else:
+        status = {"url": None, "queued": 0, "last_status": None, "last_error": None}
+
+    status["https"] = "RP2040" not in os.uname().machine
+    return status
+
+
 #
 # Address Read / Write API
 #
@@ -2186,6 +2303,9 @@ def app_set_current_format(request):
     if not set_active_format(format_id, data.get("Options", {})):
         return {"error": f"Invalid format: {format_id}"}, 400
 
+    from webhook_gate import call_webhook
+
+    call_webhook("setting_changed", "score_format", None, format_id)
     return
 
 
@@ -2286,9 +2406,17 @@ def app_updates_available(request):
     from update import latest_release
 
     try:
-        return latest_release()
+        release = latest_release()
     except Exception as e:
         return json_dumps({"error": f"Could not verify update information: {e}"}), 502, "application/json"
+
+    from webhook_gate import webhook_registered
+
+    if webhook_registered():
+        from webhook import update_available
+
+        update_available(release.get("version"))
+    return release
 
 
 @add_route("/api/update/apply", auth=True, finish_on_disconnect=True)
@@ -2524,6 +2652,77 @@ def add_ap_mode_routes():
         return available_networks
 
 
+def unload_idle_code():
+    """Drop modules that are only used now and then from RAM; the next import loads them again.
+
+    Together they hold about 11 KB.  On a Pico W that is the difference
+    between an https:// webhook having room for its TLS handshake and not.
+    """
+    import sys
+
+    for name in list(sys.modules):
+        if name.split(".")[0] in ("update", "mrequests", "rsa", "Adjustments", "GameDefsLoad"):
+            del sys.modules[name]
+    gc_collect()
+
+
+def settle_memory():
+    """Make the lasting allocations of later imports now, at boot, while they still land low in memory.
+
+    A TLS handshake needs 17 KB in one piece.  Made later, these would land in
+    the middle of the largest free block.  This is a function of its own because
+    go() never returns, and would keep whatever its local slots last held.
+    """
+    import sys
+    from io import BytesIO
+
+    # not uasyncio.core: that would load a second copy of it
+    from asyncio.core import _io_queue
+
+    # Two tables move when they grow, so grow them past any size they will need:
+    # the loaded modules, and the sockets that uasyncio waits on
+    loaded = set(sys.modules)
+    for table, size in ((sys.modules, 48), (_io_queue.map, 8)):
+        for i in range(size):
+            table[i] = None
+        for i in range(size):
+            del table[i]
+    streams = [BytesIO() for i in range(8)]
+    for stream in streams:
+        _io_queue.poller.register(stream)
+    for stream in streams:
+        _io_queue.poller.unregister(stream)
+
+    # Importing a module leaves its names in RAM for good, so import what is
+    # otherwise first loaded while the server runs.  Only what every board uses:
+    # the table of names doubles in size (about 4 KB) when it fills up.
+    for name in ("update", "mrequests.mrequests", "rsa.pkcs1", "rsa.key", "phew.ntp", "Adjustments"):
+        try:
+            __import__(name)
+        except Exception as e:
+            print("Could not preload", name, e)
+        for module in list(sys.modules):
+            if module not in loaded and not module.startswith("phew"):
+                del sys.modules[module]
+        gc_collect()
+
+
+def refresh_release():
+    """Scheduler task: look for a newer release.  The scheduler holds this function, not update.py's, so update.py can be unloaded."""
+    from update import refresh_release as refresh
+
+    try:
+        refresh()
+    finally:
+        refresh = None
+        unload_idle_code()
+    # Copy the record now that the memory below it is free again, so it does
+    # not stay in the middle of the largest free block
+    if S.release:
+        S.release = {key: "".join((value[:1], value[1:])) for key, value in S.release.items()}
+        gc_collect()
+
+
 def connect_to_wifi():
     from phew import is_connected_to_wifi as phew_is_connected
     from phew import set_dhcp_hostname
@@ -2577,8 +2776,6 @@ def connect_to_wifi():
 
             schedule(initialize_timedate, 5000, log="Server: Initialize time & date")
             # the update check answers from what this keeps, so no page waits on the internet
-            from update import refresh_release
-
             unschedule_by_name("refresh_release")
             schedule(refresh_release, 30000, _RELEASE_REFRESH_MS)
             Pico_Led.on()
@@ -2634,6 +2831,8 @@ def go(ap_mode):
     # wifi uses PICO LED to indicate status (since it is on wifi chip via spi also)
     Pico_Led.off()
     gc_threshold(2048 * 6)
+
+    settle_memory()
 
     # check if configuration is valid
     wifi_credentials = ds_read_record("configuration", 0)
