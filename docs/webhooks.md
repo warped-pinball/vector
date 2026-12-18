@@ -77,13 +77,25 @@ To refuse a replayed request, remember the highest `n` you have seen for each `b
 
 ## HTTPS or HTTP
 
-Use `http://` whenever your receiver accepts it: it is far lighter on the board, and every request is signed either way. A System 11 board built on the original Pico W can send to `https://`, but it is short of memory for it: it tries an event up to ten times, and some events may still not get through, mostly while web pages are being loaded from the board. The admin page says so when you enter an `https://` address there, and `/api/webhook/status` reports `"https": false`. Most hosted services (Discord, Slack, Zapier and the like) only accept `https://`, so `http://` usually means a receiver you run yourself.
+Use `http://` whenever your receiver accepts it: it is far lighter on the board, and every request is signed either way. Most hosted services (Discord, Slack, Zapier and the like) only accept `https://`, so `http://` usually means a receiver you run yourself.
 
 An `https://` connection is encrypted, but the board has no certificate store to check your server's certificate against. The signature is what proves a request came from your board. A device that controls the network path can act as your server: it can read events or stop them. It cannot make or change an event without the secret, and the board never sends the secret.
 
 An `http://` connection is not encrypted, so anyone on the network path can read the events. They are still signed. In return the board skips the TLS handshake, which is the costly part of a send: it takes about 30 KB of the board's memory and holds its processor for one to six seconds.
 
 Either way the board reads only the status code of the reply, so a false server cannot control the board.
+
+### Boards built on the original Pico W
+
+A System 11 board built on the original Pico W does not have the memory for `https://`. Messages to an `https://` address will almost always fail, so use an `http://` address on these boards. The admin page says so when you enter an `https://` address there, and `/api/webhook/status` reports `"https": false`. Boards built on the Pico 2 W are not affected.
+
+If the service you want only takes `https://`, put something in between that takes `http://` from the board and passes the message on:
+
+- **A device on your own network.** Home Assistant, Node-RED, n8n or a short script on a Raspberry Pi or an always-on computer can receive the board's `http://` request and send it on to Discord, Slack or any other `https://` address. This is also the place to check the signature and to reshape the message, since most chat services expect their own format. Home Assistant takes webhooks at `http://<its address>:8123/api/webhook/<id>`.
+- **A relay service on the internet.** Some services give you an address that takes plain `http://` and forwards each request to an `https://` address you choose. When we checked in December 2026, Hookdeck's addresses (`hkdk.events`) answered plain `http://` requests. Try yours with `http://` before you rely on it, because many services redirect `http://` to `https://`, and the board does not follow redirects to `https://` any better than it sends to it.
+- **A service that takes `http://` itself.** When we checked, IFTTT's Webhooks service (`maker.ifttt.com`) and the phone notification services ntfy (`ntfy.sh`) and Pushover answered plain `http://` requests. Zapier, Make, Pipedream, Discord and Slack redirected to `https://`.
+
+Between the board and the relay the message is not encrypted, so anyone on that path can read it. It is still signed.
 
 ## Delivery
 

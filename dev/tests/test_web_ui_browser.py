@@ -981,7 +981,7 @@ def test_network_name_is_changed_where_it_is_shown(tab, sys11):
 def test_https_webhook_warns_only_on_an_original_pico_w(tab, sys11):
     tab.open()
     page = tab.page
-    warning = page.get_by_text("Some messages may not get through")
+    warning = page.get_by_text("will almost always fail")
     try:
         for has_memory in (True, False):
             sys11.board.webhook_https = has_memory
