@@ -49,7 +49,7 @@ cable. That's all.
     Also make sure every game has a password set — blank passwords will not work
     with Origin. The games can all share the same password if you like, but each
     one needs a password. Put a game into AP mode and connect to it with your
-    phone to set the password.
+    phone to set the password. The game reboots automatically when you save.
 
 2.  **Connect Origin to your network.**
 

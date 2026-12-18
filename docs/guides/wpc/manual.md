@@ -184,7 +184,7 @@ After connection the game operates normally while the Vector board provides NVRA
 
 ![Pin setup screen](../../img/wpc/manual/WPC-Installation-manual_AP_setup_screen.png)
 
-5. Click **Save**. The WiFi status LED will stop blinking. Power-cycle the game to apply settings. On the next boot:
+5. Click **Save**. The WiFi status LED will stop blinking and the game reboots automatically to apply the settings. As it starts up:
    - Slow blinking indicates the unit is locating the network.
    - Solid LED confirms a successful connection.
    - Slow blinking for several minutes means the join failed—power down, hold the WiFi setup button while powering up, release when the LED blinks fast, and repeat pairing.

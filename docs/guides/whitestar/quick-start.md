@@ -36,7 +36,7 @@ Removing classic game chips carries risk. Damage is possible and is not the resp
 
 ## Online setup
 
-When installation is done, power on the game and use a phone to connect to the **WarpedPinball** WiFi network. There you can complete the setup of your game and get it connected to your WiFi. Select your game and ROM version (not listed? pick **GenericWS** and email [sales@warpedpinball.com](mailto:sales@warpedpinball.com); we can help!). Power-cycle the game when setup is complete, then connect with other linked Warped Pinball products or type the IP address shown on the display into any web browser.
+When installation is done, power on the game and use a phone to connect to the **WarpedPinball** WiFi network. There you can complete the setup of your game and get it connected to your WiFi. Select your game and ROM version (not listed? pick **GenericWS** and email [sales@warpedpinball.com](mailto:sales@warpedpinball.com); we can help!). Click **Save** and the game reboots automatically to complete setup. Then connect with other linked Warped Pinball products or type the IP address shown on the display into any web browser.
 
 ## Supported games
 
