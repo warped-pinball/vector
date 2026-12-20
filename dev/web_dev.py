@@ -145,6 +145,9 @@ class Board:
             "BallSearches": self.ball_searches,
             "TiltLeft": 3 - sum(second >= at for at in hits),
             "game_num": self.game_clock // 290 % 100,
+            # end of ball bonus: builds through the turn, multiplier from the second half
+            "Bonus": 1000 * (1 + second),
+            "BonusX": 2 if second >= 11 else 1,
         }
 
     def bests(self):
