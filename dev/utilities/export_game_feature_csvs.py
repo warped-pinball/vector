@@ -122,9 +122,9 @@ def supports_live_scores(rec: ConfigRecord) -> bool:
     if rec.system_family == "EM":
         return True
 
-    # Bally and Stern Classics support live scores on every title.
+    # Bally and Stern Classics require a supported live-score decoder.
     if rec.system_family in CLASSIC_FAMILIES:
-        return True
+        return isinstance(inplay_type, int) and 30 <= inplay_type <= 37
 
     if rec.system_family == "WPC":
         return inplay_type == 10
