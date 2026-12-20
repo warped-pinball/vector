@@ -182,7 +182,7 @@ Configure WiFi to enable leaderboards, tournament mode, and the other features.
    [roms@WarpedPinball.com](mailto:roms@WarpedPinball.com) with your help we'll add full
    support in a firmware update.
 
-5. Click **Save**, power-cycle the machine, and let it reconnect. Yellow during connection and green once connected.  See the chart above for other error codes.
+5. Click **Save**. The game reboots automatically and connects to your WiFi. Yellow during connection and green once connected.  See the chart above for other error codes.
 6. If joining fails (yellow blink for several minutes), power down, hold the WiFi setup
    button, power up, release when the LED blinks rapidly, and repeat setup.
 

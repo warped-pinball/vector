@@ -131,7 +131,7 @@ After connection the game operates normally while the Vector board provides NVRA
 
 ![Setup screen](../../img/wpc/manual/WPC-Installation-manual_AP_setup_screen.png)
 
-5. Click **Save**. Power-cycle the game to apply settings. On the next boot:
+5. Click **Save**. The game reboots automatically to apply the settings. As it starts up:
    - Yellow blinking indicates the unit is locating the network.
    - Green blinking LED confirms a successful connection.
    - Check the LED table above for all fault codes.  If WiFi join fails power down, hold the WiFi setup button while powering up, release when the LED blinks purple, and repeat pairing.

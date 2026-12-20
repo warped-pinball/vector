@@ -31,7 +31,7 @@ Removing classic game chips carries risk. Damage is possible and not the respons
 
 1. Power the game.
 2. Connect a phone to the **WarpedPinball WiFi** network.
-3. Complete setup and join your local WiFi.
+3. Complete setup and click **Save**. The game reboots automatically and joins your local WiFi.
 
 ## Supported titles
 
