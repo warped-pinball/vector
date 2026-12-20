@@ -2,5 +2,8 @@
     "GameInfo": {
         "GameName": "Riverboat Gambler",
         "LinkTo": "Riverboat_LA3"
+    },
+    "Tilt": {
+        "Type": 0
     }
 }

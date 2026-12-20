@@ -2,5 +2,13 @@
     "GameInfo": {
         "GameName": "Star Trek: TNG",
         "LinkTo": "StarTrek_LX8"
+    },
+    "BallSearch": {
+        "Type": 10,
+        "Address": 1261
+    },
+    "Tilt": {
+        "Type": 10,
+        "Address": 1265
     }
 }

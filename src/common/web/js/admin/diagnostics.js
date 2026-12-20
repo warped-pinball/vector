@@ -18,11 +18,14 @@ export default {
       const tip = h("div", { class: "tip hide", role: "status" });
       const worst = h("div", { class: "worst" });
       const box = h("div", { class: "swbox" }, grid, tip);
-      const load = () =>
-        switches(box, grid, tip, worst).catch(() => {
+      const play = h("div"); // ball searches per game, on titles that have it
+      const load = () => {
+        ballSearch(play).catch(() => play.replaceChildren());
+        return switches(box, grid, tip, worst).catch(() => {
           grid.textContent = "The switch report could not be loaded.";
           worst.replaceChildren();
         });
+      };
       pane.append(
         h(
           "div",
@@ -36,6 +39,7 @@ export default {
           "A health check from play: the fuller and greener a switch, the more lately it has closed. Yellow has not for a while, red not for a long time. Pick a switch for its name.",
         ),
         h("div", { class: "swrow" }, h("div", { class: "scroll" }, box), worst),
+        play,
         h("h2", null, "Files"),
       );
       load();
@@ -81,6 +85,42 @@ export default {
     }
   },
 };
+
+// Ball searches per game, a running average the board keeps over about
+// its last 100 games. Null on a title whose config has no way to see a
+// search, and then it is left out.
+async function ballSearch(play) {
+  const report = await get("/api/ball_search");
+  if (report.per_game == null) return play.replaceChildren();
+  const average = h("b", null, report.per_game.toFixed(2));
+  const reset = async () => {
+    await adminCall(
+      "/api/ball_search/reset",
+      {},
+      "The average could not be reset.",
+    );
+    average.textContent = "0.00";
+  };
+  play.replaceChildren(
+    setting(
+      "Ball searches per game",
+      "How often the game has to look for a missing ball, averaged over its latest games",
+      h(
+        "div",
+        { class: "inline" },
+        average,
+        h(
+          "button",
+          {
+            "aria-label": "Reset the ball search average",
+            onclick: () => reset().catch(() => {}),
+          },
+          "Reset",
+        ),
+      ),
+    ),
+  );
+}
 
 const STATES = {
   green: "Working",

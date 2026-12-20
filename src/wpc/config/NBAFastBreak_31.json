@@ -121,5 +121,13 @@
       ["In The Paint 2", 60],
       ["In The Paint 1", 60]
     ]
+  },
+  "BallSearch": {
+      "Type": 10,
+      "Address": 1168
+  },
+  "Tilt": {
+      "Type": 10,
+      "Address": 1172
   }
 }

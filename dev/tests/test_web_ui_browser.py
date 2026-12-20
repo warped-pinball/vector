@@ -615,6 +615,33 @@ def test_a_late_bonus_stays_with_the_ball_that_earned_it(tab):
     assert tab.errors == []
 
 
+def test_dangers_tilts_and_ball_searches_show_on_the_live_page(tab):
+    """Hits left falling on one ball is a danger, then the tilt. A search count
+    that rises shows the searching ribbon, until the score moves."""
+    tab.context.add_init_script("localStorage.setItem('graph', '1')")
+    # (score, hits left, searches, player up)
+    steps = [(100, 3, 4, 1), (200, 3, 4, 1), (300, 2, 4, 1), (400, 1, 4, 1), (500, 0, 4, 1), (0, 3, 4, 2), (0, 3, 5, 2), (0, 3, 5, 2), (0, 3, 5, 2), (0, 3, 5, 2)]
+    seen = []
+
+    def answer(route):
+        score, left, searches, up = steps[min(len(seen), len(steps) - 1)]
+        seen.append(1)
+        scores = [500 if up == 2 else score, score if up == 2 else 0, 0, 0]
+        route.fulfill(status=200, body=json.dumps({"GameActive": True, "Scores": scores, "PlayerUp": up, "BallInPlay": 1, "PlayersInGame": 2, "TiltLeft": left, "BallSearches": searches}))
+
+    tab.page.route("**/api/game/status", answer)
+    tab.open(settle=700 * len(steps) + 1500)
+    assert len(seen) >= len(steps)
+    assert tab.page.locator(".scoregraph .hit.p1 text").all_text_contents() == ["!", "!", "TILT"]
+    assert tab.page.locator(".scoregraph .hit.p2").count() == 0  # a new ball loading its warnings is not a hit
+    assert tab.page.locator(".livegame .searching").is_visible()
+    assert tab.page.locator(".livegame .searching").text_content() == "Searching for ball"
+    steps.append((700, 3, 5, 2))
+    tab.page.wait_for_timeout(1500)
+    assert not tab.page.locator(".livegame .searching").is_visible()
+    assert tab.errors == []
+
+
 def test_a_streak_is_a_burst_with_more_rises_than_the_games_others(tab):
     # six short bursts of scoring with a rest after each, then scoring that does not stop
     began = []

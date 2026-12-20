@@ -90,6 +90,7 @@ class Board:
         ]
         self.tournament = [{"initials": i, "score": s, "game": g, "index": n} for n, (g, i, s) in enumerate([(1, "MAX", 3120400), (1, "PSB", 2877010), (2, "ERN", 5410220), (2, "ROB", 1200340)])]
         self.claimable = [[["", 3906120], ["", 1220480], ["PSB", 2874300]], [["", 987650]]]
+        self.ball_searches, self.searches_per_game = 4, 0.31
         self.settings = {"tournament_mode": False, "show_ip": True, "on-machine": True, "web-ui": True, "enabled": True, "always": False, "network_name": ""}
         self.profiles = [["Free play", True, True], ["Tournament", False, True], ["", False, False], ["", False, False]]
         self.em_config = {"name": self.name, "players": 4, "reels_per_player": 4, "dummy_reels": 1, "startpause": 9, "endpause": 5, "hardware_version": "4player"}
@@ -106,7 +107,9 @@ class Board:
     def game_status(self):
         # A four player, three ball game played one second at a time: mostly
         # small scores, a pause now and then, a steady run in the middle of
-        # every other turn, the odd big score and a rare huge one.
+        # every other turn, the odd big score and a rare huge one. Player 2
+        # gets a tilt danger, player 3 two and then tilts, and player 4's ball
+        # goes missing for a while, so the game searches for it twice.
         now = int(time.time() - self.started)
         while self.game_clock < now:
             self.game_clock += 1
@@ -123,12 +126,26 @@ class Board:
                 rise = 30000 + random.randrange(6000) * 10
             if roll > 0.985:
                 rise = 300000 + random.randrange(30000) * 10
+            if (turn % 4 == 2 and second >= 17) or (turn % 4 == 3 and 4 <= second < 19):
+                rise = 0
+            if turn % 4 == 3 and second in (10, 16):
+                self.ball_searches += 1
             self.game_scores[turn % 4] += rise
         t = self.game_clock % 290
         if t >= 264:
             return {"GameActive": False, "Scores": [0, 0, 0, 0], "BallInPlay": 0, "PlayerUp": 0, "PlayersInGame": 0}
-        turn = t // 22
-        return {"GameActive": True, "Scores": list(self.game_scores), "BallInPlay": 1 + turn // 4, "PlayerUp": 1 + turn % 4, "PlayersInGame": 4, "game_num": self.game_clock // 290 % 100}
+        turn, second = divmod(t, 22)
+        hits = {1: (7,), 2: (6, 12, 17)}.get(turn % 4, ())
+        return {
+            "GameActive": True,
+            "Scores": list(self.game_scores),
+            "BallInPlay": 1 + turn // 4,
+            "PlayerUp": 1 + turn % 4,
+            "PlayersInGame": 4,
+            "BallSearches": self.ball_searches,
+            "TiltLeft": 3 - sum(second >= at for at in hits),
+            "game_num": self.game_clock // 290 % 100,
+        }
 
     def bests(self):
         rows = []
@@ -250,6 +267,13 @@ class Board:
             return 200, {"success": True}
         if path == "/api/diagnostics/switches":
             return 200, [{"row": r, "col": c, "val": (r * 37 + c * 53) % 101 if (r + c) % 7 else 0, "label": f"Switch {c}{r}"} for r in range(1, 9) for c in range(1, 9)]
+        if path == "/api/ball_search":
+            return 200, {"per_game": self.searches_per_game, "games": 100, "tilt_warnings": 0}
+        if path == "/api/ball_search/reset":
+            self.searches_per_game = 0
+            return 200, "ok"
+        if path == "/api/tilt/warnings":
+            return 200, "ok"
         if path in ("/api/logs", "/api/memory-snapshot"):
             return 200, "made-up content\n"
         if path in ("/api/game/reboot", "/api/settings/factory_reset", "/api/time/trigger_midnight_madness"):

@@ -61,5 +61,15 @@
             ["Left Spinner", 50], ["Right Spinner", 50], ["Left Orbit", 50], ["Right Orbit X2", 50], [], [], [], [],
             ["Left Outlane", 50], ["Left Return Lane", 50], ["Left Slingshot", 50], ["Right Outlane", 50], ["Right Return Lane", 50], ["Right Slingshot", 50], [], []
         ]
+    },
+    "Tilt": {
+        "Type": 20,
+        "Address": 353,
+        "LimitAdr": 7698,
+        "FlagAdr": 317
+    },
+    "BallSearch": {
+        "Type": 20,
+        "Address": 491
     }
 }

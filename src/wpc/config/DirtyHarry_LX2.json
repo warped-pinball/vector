@@ -2,5 +2,13 @@
     "GameInfo": {
         "GameName": "Dirty Harry",
         "LinkTo": "DirtyHarry_L2"
+    },
+    "BallSearch": {
+        "Type": 10,
+        "Address": 1168
+    },
+    "Tilt": {
+        "Type": 10,
+        "Address": 1172
     }
 }

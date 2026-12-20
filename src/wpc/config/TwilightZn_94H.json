@@ -147,5 +147,13 @@
       ["Clock Hour 3", 60],
       ["Clock Hour 4", 60]
     ]
+  },
+  "BallSearch": {
+      "Type": 10,
+      "Address": 1159
+  },
+  "Tilt": {
+      "Type": 10,
+      "Address": 1163
   }
 }

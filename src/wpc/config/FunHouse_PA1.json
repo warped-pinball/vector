@@ -151,5 +151,13 @@
         "OneBall": {
             "Id": 7
         }
+    },
+    "BallSearch": {
+        "Type": 10,
+        "Address": 1226
+    },
+    "Tilt": {
+        "Type": 10,
+        "Address": 1228
     }
 }
