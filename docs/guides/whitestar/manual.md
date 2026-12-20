@@ -86,7 +86,11 @@ Removing classic game chips carries risk. Work with the game powered off but sti
 
 ## Hardware installation
 
-1. **Power off your game.** Carefully remove the processor (`68B09E`) from the main board and place it into the 40-pin socket on the Vector board according to pin #1 designation. Verify pins are straight and fully seated. The processor socket is identified in this picture (shown empty, with the processor removed): <br><br>
+1. **Power off your game.** Carefully remove the processor (`68B09E`) from the main board and place it into the 40-pin socket on the Vector board according to pin #1 designation. Verify pins are straight and fully seated. The processor is circled in red in this picture of the CPU/Sound board: <br><br>
+
+![Whitestar CPU/Sound board with the processor circled](../../img/whitestar/ws_fig0_processor_location.png)
+
+Here is the same socket close up, shown empty with the processor removed:
 
 ![Whitestar processor socket location](../../img/whitestar/ws_fig1_processor_socket.jpg)
 

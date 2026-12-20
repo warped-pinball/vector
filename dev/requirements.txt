@@ -5,11 +5,10 @@ mpremote==1.23.0
 # version CI was already resolving; see dev/hil/DESIGN.md for the open question
 # about aligning this with the MicroPython in each target's UF2.
 mpy-cross==1.28.0.post2
-csscompressor==0.9.5
-jsmin==3.0.1
-scour==0.38.2
-htmlmin2==0.1.13
-beautifulsoup4==4.15.0
+# Node and npm as a Python package, so the web UI bundle (esbuild, pinned in
+# dev/package.json) builds anywhere these requirements are installed, with no
+# Node to install by hand. dev/build.py runs `npm ci` the first time.
+nodejs-wheel==24.19.0
 cryptography==50.0.0
 pre-commit==4.6.2
 # Lays the build out in a littlefs image like the board's, to count the flash
