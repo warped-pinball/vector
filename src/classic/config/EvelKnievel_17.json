@@ -36,5 +36,10 @@
         "Address": 17,
         "Unit": 1000,
         "Multiplier": [[514, 128, 0, 2]]
+    },
+    "ExtraBall": {
+        "Type": 2,
+        "Address": 522,
+        "Mask": 16
     }
 }

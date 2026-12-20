@@ -70,5 +70,9 @@
     },
     "BallSearch": {
         "Type": 0
+    },
+    "ExtraBall": {
+        "Type": 1,
+        "Address": 634
     }
 }

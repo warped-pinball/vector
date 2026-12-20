@@ -2,5 +2,9 @@
     "GameInfo": {
         "GameName": "Dale Jr.",
         "LinkTo": "NASCAR_301"
+    },
+    "ExtraBall": {
+        "Type": 1,
+        "Address": 889
     }
 }

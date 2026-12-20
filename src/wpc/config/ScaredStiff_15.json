@@ -156,5 +156,9 @@
   "Tilt": {
       "Type": 10,
       "Address": 1172
-  }
+  },
+    "ExtraBall": {
+        "Type": 1,
+        "Address": 945
+    }
 }

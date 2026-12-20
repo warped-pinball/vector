@@ -53,6 +53,19 @@ def game_report():
         # End of ball bonus so far, before the multiplier
         if gameActive and S.gdata.get("Bonus", {}).get("Type"):
             data["Bonus"], data["BonusX"] = read_bonus(S.gdata["Bonus"])
+        # Extra balls the player up has waiting: the game counts one down
+        # as it goes into play, with the ball number unchanged. Config
+        # section, address found from the game ROM (see ConfigTools):
+        #   "ExtraBall": {"Type": 1, "Address": a}, a plain byte count
+        #   "ExtraBall": {"Type": 2, "Address": a, "Mask": m}, the Shoot
+        #   Again lamp (Bally, 0 = lit): 1 while lit, 0 when out
+        extra = S.gdata.get("ExtraBall", {})
+        if gameActive and extra.get("Type") == 1:
+            data["ExtraBalls"] = shadowRam[extra["Address"]]
+        elif gameActive and extra.get("Type") == 2:
+            data["ExtraBalls"] = 0 if shadowRam[extra["Address"]] & extra["Mask"] else 1
+        elif gameActive and extra.get("Type") == 3:
+            data["ExtraBalls"] = 1 if shadowRam[extra["Address"]] & extra["Mask"] else 0
 
         # Add active format name
         active_format = getattr(S, "active_format", {})

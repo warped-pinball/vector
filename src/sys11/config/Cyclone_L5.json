@@ -95,5 +95,9 @@
         "Type": 1,
         "Address": 175,
         "LimitAdr": 1929
+    },
+    "ExtraBall": {
+        "Type": 1,
+        "Address": 172
     }
 }

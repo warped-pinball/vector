@@ -95,5 +95,9 @@
     "BallSearch": {
         "Type": 1,
         "Signature": [174, 194, 187, 85, 102, 59]
+    },
+    "ExtraBall": {
+        "Type": 1,
+        "Address": 176
     }
 }

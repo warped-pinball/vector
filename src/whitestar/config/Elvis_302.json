@@ -73,5 +73,9 @@
     "BallSearch": {
         "Type": 20,
         "Address": 829
+    },
+    "ExtraBall": {
+        "Type": 1,
+        "Address": 853
     }
 }

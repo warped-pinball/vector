@@ -136,6 +136,8 @@ class Board:
             return {"GameActive": False, "Scores": [0, 0, 0, 0], "BallInPlay": 0, "PlayerUp": 0, "PlayersInGame": 0}
         turn, second = divmod(t, 22)
         hits = {1: (7,), 2: (6, 12, 17)}.get(turn % 4, ())
+        # player 2 earns an extra ball on ball 2 and plays it from second 14
+        extra = 1 if turn == 5 and 6 <= second < 14 else 0
         return {
             "GameActive": True,
             "Scores": list(self.game_scores),
@@ -148,6 +150,7 @@ class Board:
             # end of ball bonus: builds through the turn, multiplier from the second half
             "Bonus": 1000 * (1 + second),
             "BonusX": 2 if second >= 11 else 1,
+            "ExtraBalls": extra,
         }
 
     def bests(self):

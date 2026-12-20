@@ -2,5 +2,9 @@
     "GameInfo": {
         "GameName": "Monopoly",
         "LinkTo": "Monopoly_303"
+    },
+    "ExtraBall": {
+        "Type": 1,
+        "Address": 721
     }
 }
