@@ -139,9 +139,9 @@ def supports_live_scores(rec: ConfigRecord) -> bool:
 
 def supports_switch_diagnostics(rec: ConfigRecord) -> bool:
     switch_type = get_path(rec.data, "Switches.Type")
-    # Whitestar switch diagnostics are supported on every title.
+    # Whitestar diagnostics require supported, named switch definitions.
     if rec.system_family == "WHITESTAR":
-        return True
+        return switch_type == 40 and has_named_switch_defs(rec)
     if rec.system_family == "SYS11":
         return switch_type == 1 and has_sys11_switch_sensitivity_defs(rec)
     if rec.system_family == "DATA_EAST":
