@@ -642,6 +642,38 @@ def test_dangers_tilts_and_ball_searches_show_on_the_live_page(tab):
     assert tab.errors == []
 
 
+def test_multiball_is_a_shaded_stretch_of_the_players_line(tab):
+    tab.context.add_init_script("localStorage.setItem('graph', '1')")
+    # (score, balls in play): one ball, two balls for a while, then one again
+    steps = [(100 * n, 2 if 4 <= n < 10 else 1) for n in range(14)]
+    seen = []
+    statuses = []
+
+    def answer(route):
+        score, balls = steps[min(len(seen), len(steps) - 1)]
+        seen.append(1)
+        route.fulfill(status=200, body=json.dumps({"GameActive": True, "Scores": [score, 0, 0, 0], "PlayerUp": 1, "BallInPlay": 1, "PlayersInGame": 1, "BallsInPlay": balls}))
+
+    tab.page.route("**/api/game/status", answer)
+    tab.open(settle=0)
+    for _ in steps:
+        tab.page.wait_for_timeout(600)
+        statuses.append(tab.page.locator(".livegame .eyebrow").text_content())
+    tab.page.wait_for_timeout(2000)
+    bands = tab.page.locator(".scoregraph g.multi.p1")
+    assert bands.count() == 1
+    assert bands.locator("text").text_content() == "Multiball"
+    rect = bands.locator("rect")
+    x, width = float(rect.get_attribute("x")), float(rect.get_attribute("width"))
+    # the band covers the two ball stretch, not the start or the end of the line
+    line = tab.page.locator(".scoregraph .line.p1").get_attribute("d")
+    xs = [float(point.split(",")[0]) for point in line[1:].split("L")]
+    assert min(xs) < x and x + width < max(xs)
+    assert any("Multiball" in status for status in statuses)
+    assert "Multiball" not in tab.page.locator(".livegame .eyebrow").text_content()
+    assert tab.errors == []
+
+
 def test_a_streak_is_a_burst_with_more_rises_than_the_games_others(tab):
     # six short bursts of scoring with a rest after each, then scoring that does not stop
     began = []

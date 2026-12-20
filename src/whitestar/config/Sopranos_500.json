@@ -77,5 +77,10 @@
     "ExtraBall": {
         "Type": 1,
         "Address": 819
+    },
+    "Multiball": {
+        "Type": 2,
+        "Address": 125,
+        "Out": [11, 12, 13, 14, 22, 23, 31, 32]
     }
 }

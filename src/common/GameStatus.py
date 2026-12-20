@@ -32,6 +32,24 @@ def cached_report():
     return _last_report
 
 
+# Most balls seen home at once: every ball installed, once a game has ended
+_installed = 0
+
+
+def balls_home(multi):
+    """Count the closed Out switches (switch n = bit (n-1)%8 of Address+(n-1)//8)
+    and learn how many balls the machine has from the most seen at once."""
+    global _installed
+    adr = multi["Address"]
+    home = 0
+    for n in multi["Out"]:
+        n -= 1
+        home += (shadowRam[adr + (n >> 3)] >> (n & 7)) & 1
+    if home > _installed:
+        _installed = home
+    return home
+
+
 def game_report():
     """Generate a report of the current game status, return dict"""
 
@@ -66,6 +84,20 @@ def game_report():
             data["ExtraBalls"] = 0 if shadowRam[extra["Address"]] & extra["Mask"] else 1
         elif gameActive and extra.get("Type") == 3:
             data["ExtraBalls"] = 1 if shadowRam[extra["Address"]] & extra["Mask"] else 0
+        # Balls in play, 2 or more is a multiball. Config section, addresses
+        # found from the game ROM (see ConfigTools Doc/MULTIBALL.md):
+        #   "Multiball": {"Type": 1, "Installed", "Max", "Trough", "Held"}
+        #   WPC's own count: min(installed, max) - trough - held in locks
+        #   "Multiball": {"Type": 2, "Address", "Out": [switch numbers]}
+        #   balls installed - balls home (closed outhole, trough and lock switches)
+        multi = S.gdata.get("Multiball", {})
+        if gameActive and multi.get("Type") == 1:
+            installed = min(shadowRam[multi["Installed"]], shadowRam[multi["Max"]])
+            data["BallsInPlay"] = max(0, installed - shadowRam[multi["Trough"]] - shadowRam[multi["Held"]])
+        elif multi.get("Type") == 2:
+            home = balls_home(multi)
+            if gameActive:
+                data["BallsInPlay"] = _installed - home
 
         # Add active format name
         active_format = getattr(S, "active_format", {})

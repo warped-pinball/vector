@@ -138,6 +138,8 @@ class Board:
         hits = {1: (7,), 2: (6, 12, 17)}.get(turn % 4, ())
         # player 2 earns an extra ball on ball 2 and plays it from second 14
         extra = 1 if turn == 5 and 6 <= second < 14 else 0
+        # player 1 has a multiball on ball 2 from second 6 to 16
+        balls = 2 if turn == 4 and 6 <= second < 16 else 1
         return {
             "GameActive": True,
             "Scores": list(self.game_scores),
@@ -151,6 +153,7 @@ class Board:
             "Bonus": 1000 * (1 + second),
             "BonusX": 2 if second >= 11 else 1,
             "ExtraBalls": extra,
+            "BallsInPlay": balls,
         }
 
     def bests(self):

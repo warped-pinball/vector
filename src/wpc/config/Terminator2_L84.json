@@ -11,5 +11,8 @@
     },
     "ExtraBall": {
         "Type": 0
+    },
+    "Multiball": {
+        "Type": 0
     }
 }

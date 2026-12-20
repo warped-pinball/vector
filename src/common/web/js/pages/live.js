@@ -84,6 +84,7 @@ export function liveGame() {
   // play, and keeps the ball number. `n` is how many the player up has
   // started on this ball, so the graph can give each its own stretch.
   let extra = {};
+  let balls = 0; // balls in play at the last look
 
   // The game so far, put in the browser's storage now and then and when the
   // page is left.
@@ -118,6 +119,8 @@ export function liveGame() {
         players.every(
           (p, i) =>
             Array.isArray(was.players[i].hist) &&
+            // (parts saved by an older page lack the marks or bands)
+            was.players[i].hist.every((part) => part.marks && part.multi) &&
             (report.Scores[i] || 0) >= was.players[i].value,
         );
       return same ? was : null;
@@ -319,6 +322,12 @@ export function liveGame() {
         extra = { up: shown.PlayerUp, ball: shown.BallInPlay, n: 0 };
       else if (left < extra.left) extra.n += extra.left - left;
       extra.left = left;
+      // on games whose config can read it, how many balls are in play;
+      // two looks in a row, so a ball being locked as the next one is
+      // served is not taken for a multiball
+      const multi = !held && shown.BallsInPlay > 1 && balls > 1;
+      balls = held ? 0 : shown.BallsInPlay || 0;
+      if (multi) status.textContent += " · Multiball";
       const count = Math.max(
         shown.PlayersInGame || 0,
         shown.Scores.reduce((n, s, i) => (s ? i + 1 : n), 1),
@@ -354,6 +363,7 @@ export function liveGame() {
           rise > 0,
           before,
           passed,
+          up && multi,
         );
       });
       search.classList.toggle("hide", held || now >= looking);
@@ -558,9 +568,10 @@ function strike(p) {
 // The graph: every player's score over their own playing time. Time spent
 // waiting for other players is not on it, a long pause is squeezed short,
 // a numbered circle marks where each ball began, an E where an extra ball
-// did, a warning sign each tilt danger and a TILT plate the tilt itself.
-// Nothing is stored on the board; the page keeps what it saw while it was
-// open, on any of its pages.
+// did, a warning sign each tilt danger and a TILT plate the tilt itself. A
+// shaded band marks the stretch a player spent in multiball. Nothing is
+// stored on the board; the page keeps what it saw while it was open, on any
+// of its pages.
 //
 function scoreGraph(players, grid) {
   const LEAD = 0.8; // how far up the graph the best score sits
@@ -590,12 +601,20 @@ function scoreGraph(players, grid) {
   }
 
   // One look at one player, `passed` seconds after the one before. `len` is
-  // the time they have spent scoring, in seconds.
-  function note(p, ball, up, rose, before, passed) {
+  // the time they have spent scoring, in seconds. `multi` is set while they
+  // have more than one ball in play.
+  function note(p, ball, up, rose, before, passed, multi) {
     let part = last(p.hist);
     const begin = () =>
       p.hist.push(
-        (part = { ball, len: 0, quiet: 0, points: [[0, before]], marks: [] }),
+        (part = {
+          ball,
+          len: 0,
+          quiet: 0,
+          points: [[0, before]],
+          marks: [],
+          multi: [],
+        }),
       );
     if (!part) begin();
     // (a bonus that lands once the next player is up never starts a ball)
@@ -628,6 +647,14 @@ function scoreGraph(players, grid) {
       part.len += more;
       part.quiet += more;
     }
+    // each multiball is a [from, to] stretch of the ball's time
+    const span = last(part.multi);
+    if (!multi) part.inMulti = false;
+    else if (part.inMulti) span[1] = part.len;
+    else {
+      part.inMulti = true;
+      part.multi.push([part.len, part.len]);
+    }
   }
 
   // A tilt danger ("!") or the tilt itself, where the player's line is now.
@@ -648,6 +675,7 @@ function scoreGraph(players, grid) {
         pts: [],
         balls: [],
         marks: [],
+        multi: [],
       };
       let played = 0;
       p.hist.forEach((part) => {
@@ -655,6 +683,9 @@ function scoreGraph(players, grid) {
         line.balls.push([played, part.points[0][1], part.ball]);
         part.marks.forEach(([t, v, kind]) =>
           line.marks.push([played + t, v, kind]),
+        );
+        part.multi.forEach(([from, to]) =>
+          line.multi.push([played + from, played + to]),
         );
         played += part.len;
         line.pts.push([played, last(part.points)[1]]);
@@ -784,6 +815,19 @@ function scoreGraph(players, grid) {
         "0",
       )}</text>`;
     const ends = [];
+    // multiball stretches first, as bands behind every line
+    lines.forEach(({ i, multi, end }) =>
+      multi.forEach(([from, to]) => {
+        // (the line glides to new points; the band never runs ahead of it)
+        const at = +x(Math.min(from, end[0]));
+        const width = Math.max(2, x(Math.min(to, end[0])) - at).toFixed(1);
+        out += `<g class="multi p${
+          i + 1
+        }"><rect x="${at}" y="${top}" width="${width}" height="${ht}"/><text x="${
+          at + 4
+        }" y="${top + 11}">Multiball</text></g>`;
+      }),
+    );
     lines.forEach(({ i, up, pts, balls, marks: hits, end }) => {
       const cls = `p${i + 1}${up ? " up" : ""}`;
       balls.forEach(([t, v, ball]) => {

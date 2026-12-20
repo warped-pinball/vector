@@ -159,5 +159,12 @@
     "Tilt": {
         "Type": 10,
         "Address": 1228
+    },
+    "Multiball": {
+        "Type": 1,
+        "Installed": 7875,
+        "Max": 1378,
+        "Trough": 1377,
+        "Held": 1373
     }
 }

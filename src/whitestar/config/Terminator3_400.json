@@ -73,5 +73,10 @@
     "BallSearch": {
         "Type": 20,
         "Address": 767
+    },
+    "Multiball": {
+        "Type": 2,
+        "Address": 115,
+        "Out": [11, 12, 13, 14, 33, 34, 35]
     }
 }

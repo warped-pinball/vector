@@ -179,5 +179,12 @@
     "ExtraBall": {
         "Type": 1,
         "Address": 945
+    },
+    "Multiball": {
+        "Type": 1,
+        "Installed": 8158,
+        "Max": 2759,
+        "Trough": 2758,
+        "Held": 2754
     }
 }
