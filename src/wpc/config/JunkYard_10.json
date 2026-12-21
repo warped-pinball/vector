@@ -2,5 +2,17 @@
     "GameInfo": {
         "GameName": "Junk Yard",
         "LinkTo": "JunkYard_12"
+    },
+    "BallSearch": {
+        "Type": 0
+    },
+    "Tilt": {
+        "Type": 0
+    },
+    "ExtraBall": {
+        "Type": 0
+    },
+    "Multiball": {
+        "Type": 0
     }
 }

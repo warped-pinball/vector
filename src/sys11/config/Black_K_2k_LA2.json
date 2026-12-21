@@ -2,5 +2,19 @@
     "GameInfo": {
         "GameName": "Black Knight 2000",
         "LinkTo": "Black_K_2K_L4"
+    },
+    "Tilt": {
+        "Type": 1,
+        "Address": 185,
+        "LimitAdr": 1929
+    },
+    "ExtraBall": {
+        "Type": 1,
+        "Address": 182
+    },
+    "Multiball": {
+        "Type": 2,
+        "Address": 62,
+        "Out": [10, 11, 12, 13, 36, 37, 38]
     }
 }

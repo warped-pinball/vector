@@ -23,7 +23,7 @@ const TABS = [
 
 export function mount(root, arg) {
   const stops = [];
-  const live = liveGame(stops);
+  const live = liveGame();
   const claim = claimBar(stops);
   const board = scoreBoard(stops, "leaders");
   root.append(

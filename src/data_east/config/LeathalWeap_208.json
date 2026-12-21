@@ -82,5 +82,24 @@
         "OneBall": {
             "Id": 7
         }
+    },
+    "Tilt": {
+        "Type": 20,
+        "Address": 325,
+        "LimitAdr": 7694,
+        "FlagAdr": 308
+    },
+    "BallSearch": {
+        "Type": 20,
+        "Address": 413
+    },
+    "ExtraBall": {
+        "Type": 1,
+        "Address": 453
+    },
+    "Multiball": {
+        "Type": 2,
+        "Address": 64,
+        "Out": [10, 11, 12, 13]
     }
 }

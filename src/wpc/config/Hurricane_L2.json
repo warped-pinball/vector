@@ -167,5 +167,17 @@
       "OneBall": {
           "Id": 7
       }
-  }
+  },
+  "BallSearch": {
+      "Type": 10,
+      "Address": 1136
+  },
+  "Tilt": {
+      "Type": 10,
+      "Address": 1139
+  },
+    "ExtraBall": {
+        "Type": 1,
+        "Address": 942
+    }
 }

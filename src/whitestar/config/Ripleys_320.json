@@ -63,5 +63,24 @@
             ["Upper Left Pop", 50], ["Upper Right Pop", 50], ["Upper Bottom Pop", 50], ["Vari-Target VUK", 50], ["Right Ramp", 50], ["Start Button", 50], ["Tournament Start", 50], ["Plumb Bob Tilt", 50],
             ["Left Outlane", 50], ["Left Return Lane", 50], ["Left Slingshot", 50], ["Right Outlane", 50], ["Right Return Lane", 50], ["Right Slingshot", 50], [], []
         ]
+    },
+    "Tilt": {
+        "Type": 20,
+        "Address": 604,
+        "LimitAdr": 7694,
+        "FlagAdr": 589
+    },
+    "BallSearch": {
+        "Type": 20,
+        "Address": 801
+    },
+    "ExtraBall": {
+        "Type": 1,
+        "Address": 825
+    },
+    "Multiball": {
+        "Type": 2,
+        "Address": 116,
+        "Out": [11, 12, 13, 14, 44, 45, 46]
     }
 }

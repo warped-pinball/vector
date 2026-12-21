@@ -63,5 +63,20 @@
             ["Left Bumper", 50], ["Right Bumper", 50], ["Bottom Bumper", 50], ["Rocket", 50], ["Tournament Button", 50], ["Start Button", 50], [], ["Plumb Bob Tilt", 50],
             ["Left Outlane", 50], ["Left Return Lane", 50], ["Left Slingshot", 50], ["Right Outlane", 50], ["Right Return Lane", 50], ["Right Slingshot", 50], [], []
         ]
+    },
+    "Tilt": {
+        "Type": 20,
+        "Address": 526,
+        "LimitAdr": 7702,
+        "FlagAdr": 502
+    },
+    "BallSearch": {
+        "Type": 20,
+        "Address": 725
+    },
+    "Multiball": {
+        "Type": 2,
+        "Address": 84,
+        "Out": [11, 12, 13, 14, 42, 43]
     }
 }
