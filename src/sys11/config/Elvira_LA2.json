@@ -90,5 +90,30 @@
         "OneBall": {
             "Id": 7
         }
+    },
+    "Tilt": {
+        "Type": 1,
+        "Address": 185,
+        "LimitAdr": 1929
+    },
+    "BallSearch": {
+        "Type": 1,
+        "Signature": [220, 139, 160, 108]
+    },
+    "Bonus": {
+        "Type": 1,
+        "Address": 262,
+        "Offset": 1,
+        "Unit": 1000,
+        "Multiplier": [[301, 255, 0, 1], [301, 255, 1, 2], [301, 255, 2, 3], [301, 255, 3, 4], [301, 0, 0, 5]]
+    },
+    "ExtraBall": {
+        "Type": 1,
+        "Address": 182
+    },
+    "Multiball": {
+        "Type": 2,
+        "Address": 62,
+        "Out": [9, 11, 12, 13, 49, 50, 51]
     }
 }

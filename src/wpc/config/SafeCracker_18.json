@@ -136,5 +136,24 @@
       ["Wheel Channel A", 60],
       ["Wheel Channel B", 60]
     ]
-  }
+  },
+  "BallSearch": {
+      "Type": 10,
+      "Address": 1228
+  },
+  "Tilt": {
+      "Type": 10,
+      "Address": 1232
+  },
+    "ExtraBall": {
+        "Type": 1,
+        "Address": 1005
+    },
+    "Multiball": {
+        "Type": 1,
+        "Installed": 8149,
+        "Max": 2326,
+        "Trough": 2325,
+        "Held": 2321
+    }
 }

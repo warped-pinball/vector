@@ -145,6 +145,9 @@ time.sleep(1)
 
 resource.go(True)
 Switches.initialize()
+import BallSearch  # noqa
+
+BallSearch.initialize()
 Formats.initialize()
 
 # launch wifi, and server. Should not return

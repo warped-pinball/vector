@@ -30,5 +30,16 @@
     "HighScores": {
         "Type": 30,
         "ScoreAdr": 719
+    },
+    "Bonus": {
+        "Type": 1,
+        "Address": 17,
+        "Unit": 1000,
+        "Multiplier": [[514, 64, 0, 2]]
+    },
+    "ExtraBall": {
+        "Type": 2,
+        "Address": 522,
+        "Mask": 16
     }
 }

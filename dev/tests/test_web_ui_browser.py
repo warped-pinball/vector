@@ -481,6 +481,106 @@ def test_the_score_graph_glides_to_new_scores(tab):
     assert tab.errors == []
 
 
+def test_the_graph_keeps_recording_while_another_page_is_up(tab):
+    tab.context.add_init_script("localStorage.setItem('graph', '1')")
+    seen = []
+
+    def answer(route):
+        seen.append(1)
+        route.fulfill(status=200, body=json.dumps({"GameActive": True, "Scores": [len(seen) * 40000, 0, 0, 0], "PlayerUp": 1, "BallInPlay": 1, "PlayersInGame": 1}))
+
+    tab.page.route("**/api/game/status", answer)
+    tab.open("#/about", 2500)  # the game starts with the scores off screen
+    assert len(seen) >= 3 and tab.page.locator(".fx").count() == 0, "nothing of the game shows on another page"
+    tab.go("#/scores", 1200)
+    points = lambda: graph_points(tab)  # noqa: E731
+    first = points()
+    assert first > 6, "what happened before the scores were opened is on the graph"
+    tab.go("#/admin", 2500)
+    tab.go("#/scores", 1200)
+    assert points() > first + 6, "the visit to the admin page is not a hole in the graph"
+    assert tab.page.locator(".livegame").count() == 1
+    assert tab.errors == []
+
+
+def graph_points(tab):
+    return len(tab.page.locator(".scoregraph .line").first.get_attribute("d").split("L"))
+
+
+def test_a_reload_takes_the_same_game_up_again(tab):
+    tab.context.add_init_script("localStorage.setItem('graph', '1')")
+    game = {"GameActive": True, "Scores": [0, 0, 0, 0], "PlayerUp": 1, "BallInPlay": 2, "PlayersInGame": 1, "game_num": 7}
+
+    def answer(route):
+        game["Scores"][0] += 40000
+        route.fulfill(status=200, body=json.dumps(game))
+
+    tab.page.route("**/api/game/status", answer)
+    tab.open(settle=4000)
+    before = graph_points(tab)
+    assert before > 8
+    tab.page.reload()
+    tab.page.wait_for_selector(".scoregraph .line", state="attached")
+    tab.page.wait_for_timeout(700)
+    assert graph_points(tab) >= before, "the reload lost the game so far"
+    assert tab.page.locator(".fx").count() == 0, "what was scored during the reload is not a jackpot"
+    assert tab.errors == []
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"game_num": 8},  # the board counts another game
+        {"BallInPlay": 1},  # an earlier ball than the one kept
+        {"Scores": [100, 0, 0, 0]},  # a score lower than it was
+        {"stale": True},  # kept too long ago to be sure
+    ],
+)
+def test_a_reload_never_joins_two_games(tab, change):
+    tab.context.add_init_script("localStorage.setItem('graph', '1')")
+    game = {"GameActive": True, "Scores": [0, 0, 0, 0], "PlayerUp": 1, "BallInPlay": 2, "PlayersInGame": 1, "game_num": 7}
+    grows = [40000]
+
+    def answer(route):
+        game["Scores"][0] += grows[0]
+        route.fulfill(status=200, body=json.dumps(game))
+
+    tab.page.route("**/api/game/status", answer)
+    tab.open(settle=4000)
+    assert graph_points(tab) > 8
+    tab.page.goto(f"{tab.server.url}/api/version")  # the page is left, and what it kept is all that is left of it
+    grows[0] = 0
+    if change.pop("stale", False):
+        tab.context.add_init_script("try { const g = JSON.parse(localStorage.getItem('game')); g.at -= 180000; localStorage.setItem('game', JSON.stringify(g)); } catch (e) {}")
+    game.update(change)
+    tab.open(settle=1500)
+    assert tab.page.evaluate("JSON.parse(localStorage.getItem('game')).players[0].hist.length") > 0, "nothing was kept, so this proved nothing"
+    assert graph_points(tab) <= 3, "the graph shows the game before the reload joined to this one"
+    assert tab.errors == []
+
+
+def test_another_game_found_after_a_silence_starts_the_graph_over(tab):
+    tab.context.add_init_script("localStorage.setItem('graph', '1')")
+    game = {"GameActive": True, "Scores": [0, 0, 0, 0], "PlayerUp": 1, "BallInPlay": 3, "PlayersInGame": 1, "game_num": 7}
+    grows = [40000]
+
+    def answer(route):
+        game["Scores"][0] += grows[0]
+        route.fulfill(status=200, body=json.dumps(game))
+
+    tab.page.route("**/api/game/status", answer)
+    tab.open(settle=4000)
+    assert graph_points(tab) > 8
+    # the phone slept through the end of that game and wakes up in the next one
+    grows[0] = 0
+    game.update({"Scores": [9000000, 0, 0, 0], "BallInPlay": 2, "game_num": 8})
+    tab.page.wait_for_timeout(1500)
+    assert graph_points(tab) <= 3
+    assert tab.page.locator(".live b").first.inner_text() == "9,000,000"
+    assert tab.page.locator(".fx").count() == 0
+    assert tab.errors == []
+
+
 def test_a_late_bonus_stays_with_the_ball_that_earned_it(tab):
     tab.context.add_init_script("localStorage.setItem('graph', '1')")
     # (scores, player up, ball): player 2's bonus is still counting when the game says ball 2, player 1
@@ -515,6 +615,65 @@ def test_a_late_bonus_stays_with_the_ball_that_earned_it(tab):
     assert tab.errors == []
 
 
+def test_dangers_tilts_and_ball_searches_show_on_the_live_page(tab):
+    """Hits left falling on one ball is a danger, then the tilt. A search count
+    that rises shows the searching ribbon, until the score moves."""
+    tab.context.add_init_script("localStorage.setItem('graph', '1')")
+    # (score, hits left, searches, player up)
+    steps = [(100, 3, 4, 1), (200, 3, 4, 1), (300, 2, 4, 1), (400, 1, 4, 1), (500, 0, 4, 1), (0, 3, 4, 2), (0, 3, 5, 2), (0, 3, 5, 2), (0, 3, 5, 2), (0, 3, 5, 2)]
+    seen = []
+
+    def answer(route):
+        score, left, searches, up = steps[min(len(seen), len(steps) - 1)]
+        seen.append(1)
+        scores = [500 if up == 2 else score, score if up == 2 else 0, 0, 0]
+        route.fulfill(status=200, body=json.dumps({"GameActive": True, "Scores": scores, "PlayerUp": up, "BallInPlay": 1, "PlayersInGame": 2, "TiltLeft": left, "BallSearches": searches}))
+
+    tab.page.route("**/api/game/status", answer)
+    tab.open(settle=700 * len(steps) + 1500)
+    assert len(seen) >= len(steps)
+    assert tab.page.locator(".scoregraph .hit.p1 text").all_text_contents() == ["!", "!", "TILT"]
+    assert tab.page.locator(".scoregraph .hit.p2").count() == 0  # a new ball loading its warnings is not a hit
+    assert tab.page.locator(".livegame .searching").is_visible()
+    assert tab.page.locator(".livegame .searching").text_content() == "Searching for ball"
+    steps.append((700, 3, 5, 2))
+    tab.page.wait_for_timeout(1500)
+    assert not tab.page.locator(".livegame .searching").is_visible()
+    assert tab.errors == []
+
+
+def test_multiball_is_a_shaded_stretch_of_the_players_line(tab):
+    tab.context.add_init_script("localStorage.setItem('graph', '1')")
+    # (score, balls in play): one ball, two balls for a while, then one again
+    steps = [(100 * n, 2 if 4 <= n < 10 else 1) for n in range(14)]
+    seen = []
+    statuses = []
+
+    def answer(route):
+        score, balls = steps[min(len(seen), len(steps) - 1)]
+        seen.append(1)
+        route.fulfill(status=200, body=json.dumps({"GameActive": True, "Scores": [score, 0, 0, 0], "PlayerUp": 1, "BallInPlay": 1, "PlayersInGame": 1, "BallsInPlay": balls}))
+
+    tab.page.route("**/api/game/status", answer)
+    tab.open(settle=0)
+    for _ in steps:
+        tab.page.wait_for_timeout(600)
+        statuses.append(tab.page.locator(".livegame .eyebrow").text_content())
+    tab.page.wait_for_timeout(2000)
+    bands = tab.page.locator(".scoregraph g.multi.p1")
+    assert bands.count() == 1
+    assert bands.locator("text").text_content() == "Multiball"
+    rect = bands.locator("rect")
+    x, width = float(rect.get_attribute("x")), float(rect.get_attribute("width"))
+    # the band covers the two ball stretch, not the start or the end of the line
+    line = tab.page.locator(".scoregraph .line.p1").get_attribute("d")
+    xs = [float(point.split(",")[0]) for point in line[1:].split("L")]
+    assert min(xs) < x and x + width < max(xs)
+    assert any("Multiball" in status for status in statuses)
+    assert "Multiball" not in tab.page.locator(".livegame .eyebrow").text_content()
+    assert tab.errors == []
+
+
 def test_a_streak_is_a_burst_with_more_rises_than_the_games_others(tab):
     # six short bursts of scoring with a rest after each, then scoring that does not stop
     began = []
@@ -544,8 +703,10 @@ def test_leaving_a_page_stops_its_work(tab):
     tab.requests.clear()
     nodes = tab.page.evaluate("() => document.querySelectorAll('*').length")
     tab.page.wait_for_timeout(4000)
-    polls = [r.url for r in tab.requests if "/api/game/status" in r.url or "/api/leaders" in r.url]
+    polls = [r.url for r in tab.requests if "/api/leaders" in r.url or "/api/scores" in r.url]
     assert polls == [], "the scores page kept asking after it was left"
+    # the game itself is watched from every page, by one loop however often the page changed
+    assert 1 <= len([r for r in tab.requests if "/api/game/status" in r.url]) <= 9
     assert tab.page.evaluate("() => document.querySelectorAll('*').length") <= nodes + 5
     assert tab.page.evaluate("() => document.querySelectorAll('.fx, dialog').length") == 0
     assert tab.errors == []

@@ -29,5 +29,14 @@
         "Players": "0xCD",
         "PlayerUp": "0xCE",
         "GameActive": "0xCA"
+    },
+    "Tilt": {
+        "Type": 1,
+        "Address": 212,
+        "LimitAdr": 1933
+    },
+    "ExtraBall": {
+        "Type": 1,
+        "Address": 209
     }
 }

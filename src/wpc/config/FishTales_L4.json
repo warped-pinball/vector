@@ -207,5 +207,9 @@
       "LongestBall": {
           "Id": 6
       }
+  },
+  "ExtraBall": {
+      "Type": 1,
+      "Address": 942
   }
 }

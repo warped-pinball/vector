@@ -1,16 +1,27 @@
 // The game in progress: two by two, the way a machine shows it. Scores
 // count up, react to how big a rise is, crackle on a streak, and can be
 // drawn as a graph of each player's score over their own playing time.
+//
+// The game is watched from the moment the page opens and for as long as it
+// stays open, whichever part of it is on screen: what the graph has drawn
+// of a game is still there after a visit to another page, and a game that
+// starts while the admin page is up is on it from its first score. What
+// was recorded is also kept in the browser, so a reload picks the same game
+// up again.
 
 import { get } from "../api.js";
-import { formatScore, h, icon, poll, recall, remember } from "../ui.js";
+import { forget, formatScore, h, icon, poll, recall, remember } from "../ui.js";
 
 const POST_GAME_HOLD_MS = 60000; // a finished game stays up this long at most
 // The board is asked for scores again a moment after each answer, never
 // before it: a slow board is asked less often, and requests cannot pile up.
 const CHECK_MS = 500; // the wait after an answer while a game is on
 const WAIT_MS = 1500; // and while there is none
+const AWAY_MS = 3000; // or none, and the scores are not on screen
+const KEEP_EVERY_MS = 5000; // how often the game so far is put in storage
+const KEEP_MS = 120000; // and how old it may be when a reload takes it back
 const COUNT_MS = 800; // how long a score takes to count up
+const LOOK_MS = 25000; // a ball search is taken to go on this long after its last round
 const RECENT = 32; // rises kept to know what a typical one is
 const NICE = 3; // a rise this many times the typical one
 const BIG = 10;
@@ -28,7 +39,10 @@ const STREAK_BEATS = [0.6, 0.8, 0.95]; // share of them beaten, for each step
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const last = (list) => list[list.length - 1];
 
-export function liveGame(stops) {
+let watched; // the one live game, made on first use
+
+export function liveGame() {
+  if (watched) return watched;
   const status = h("p", { class: "eyebrow" });
   const players = [1, 2, 3, 4].map((n) => {
     const p = { box: h("div", { class: "hide" }), score: h("b"), hist: [] };
@@ -42,11 +56,14 @@ export function liveGame(stops) {
     players.map((p) => p.box),
   );
   const graph = scoreGraph(players, grid);
+  // a thin ribbon under the scores while the game hunts for the ball
+  const search = h("p", { class: "searching hide" }, "Searching for ball");
   const section = h(
     "section",
     { class: "livegame hide", "aria-live": "off" },
     status,
     grid,
+    search,
     h("div", { class: "graphbar" }, graph.button),
     graph.chart,
   );
@@ -58,10 +75,64 @@ export function liveGame(stops) {
   let asked = 0; // when the scores were last looked at
   let playing = false;
   let crackle = 0;
+  let keptAt = 0;
+  let turn = ""; // the ball and player of the last look
+  let searches = null; // the board's ball search count then
+  let hitsLeft = null; // and the tilt bob hits the ball could still take
+  let looking = 0; // the game is taken to be searching for the ball until then
+  // Extra balls: the game counts down the ones waiting as each goes into
+  // play, and keeps the ball number. `n` is how many the player up has
+  // started on this ball, so the graph can give each its own stretch.
+  let extra = {};
+  let balls = 0; // balls in play at the last look
+
+  // The game so far, put in the browser's storage now and then and when the
+  // page is left.
+  function keep() {
+    if (!playing || !seen) return;
+    keptAt = Date.now();
+    remember(
+      "game",
+      JSON.stringify({
+        at: keptAt,
+        game: seen.game_num,
+        ball: Number(seen.BallInPlay) || 0,
+        recent,
+        bursts,
+        players: players.map((p) => ({ value: p.value, hist: p.hist })),
+      }),
+    );
+  }
+  addEventListener("pagehide", keep);
+  // What was kept, if the game on the board now is surely the one it was
+  // taken from: kept a moment ago, the same game by the board's count, on
+  // the same ball or a later one, and no score lower than it was. Anything
+  // else is another game, and the graph starts from here instead of showing
+  // one game's start joined to another's end.
+  function kept(report) {
+    try {
+      const was = JSON.parse(recall("game"));
+      const same =
+        Date.now() - was.at < KEEP_MS &&
+        was.game === report.game_num &&
+        (Number(report.BallInPlay) || 0) >= was.ball &&
+        players.every(
+          (p, i) =>
+            Array.isArray(was.players[i].hist) &&
+            // (parts saved by an older page lack the marks or bands)
+            was.players[i].hist.every((part) => part.marks && part.multi) &&
+            (report.Scores[i] || 0) >= was.players[i].value,
+        );
+      return same ? was : null;
+    } catch (error) {
+      return null; // nothing kept, or not in a shape this page wrote
+    }
+  }
 
   function reset() {
     recent = [];
     bursts = [];
+    extra = {};
     players.forEach((p) => {
       cancelAnimationFrame(p.rolling);
       p.value = p.shown = p.rested = 0;
@@ -114,7 +185,8 @@ export function liveGame(stops) {
   }
 
   function react(p, level) {
-    if (still.matches) return;
+    // nothing flies across another page
+    if (still.matches || !section.isConnected) return;
     if (level === 3) {
       const styles = [hammer, halo, shockwave];
       return styles[Math.floor(Math.random() * 3)](p.score, grid);
@@ -135,7 +207,10 @@ export function liveGame(stops) {
     if (level) p.frame.prepend(p.arc);
     const any = players.some((q) => q.streak);
     if (any && !crackle)
-      crackle = setInterval(() => players.forEach(strike), 70);
+      crackle = setInterval(
+        () => section.isConnected && players.forEach(strike),
+        70,
+      );
     if (!any) crackle = clearInterval(crackle);
   }
 
@@ -170,75 +245,134 @@ export function liveGame(stops) {
     return STREAK_BEATS.filter((share) => beaten >= share).length;
   }
 
-  stops.push(
-    poll(
-      async () => {
-        const report = await get("/api/game/status");
-        const now = Date.now();
-        // seconds since the last look, for the graph's sense of time
-        const passed = asked ? Math.min(2, (now - asked) / 1000) : 0;
-        asked = now;
-        playing = !!report.GameActive;
-        if (report.GameActive) {
-          // every score back at zero is a new game, not a moment to hold
-          if (
-            seen &&
-            report.Scores.every((s) => !s) &&
-            seen.Scores.some((s) => s)
-          )
-            reset();
-          seen = report;
-          seenAt = now;
+  poll(
+    async () => {
+      const report = await get("/api/game/status");
+      const now = Date.now();
+      // seconds since the last look, for the graph's sense of time
+      const passed = asked ? Math.min(2, (now - asked) / 1000) : 0;
+      asked = now;
+      playing = !!report.GameActive;
+      // a game already under way when the page opens shows its scores as
+      // they are, with no count up from zero
+      let fresh = section.classList.contains("hide");
+      if (report.GameActive) {
+        // Every score back at zero is a new game, not a moment to hold. So
+        // is another game by the board's count or an earlier ball, which is
+        // what a phone finds when it wakes up some games later: it starts
+        // over from what is on the board now.
+        if (
+          seen &&
+          ((report.Scores.every((s) => !s) && seen.Scores.some((s) => s)) ||
+            report.game_num !== seen.game_num ||
+            Number(report.BallInPlay) < Number(seen.BallInPlay))
+        ) {
+          reset();
+          fresh = true;
         }
-        // a finished game stays up for a moment so the last score can be read
-        const held =
-          !report.GameActive && seen && now - seenAt < POST_GAME_HOLD_MS;
-        const shown = report.GameActive ? report : held ? seen : null;
-        // a game already under way when the page opens shows its scores as
-        // they are, with no count up from zero
-        const fresh = section.classList.contains("hide");
-        section.classList.toggle("hide", !shown);
-        if (!shown) return reset();
-        status.textContent = held
-          ? "Game over"
-          : shown.BallInPlay > 0
-          ? `Game in progress · Ball ${shown.BallInPlay}`
-          : "Game in progress";
-        const count = Math.max(
-          shown.PlayersInGame || 0,
-          shown.Scores.reduce((n, s, i) => (s ? i + 1 : n), 1),
+        seen = report;
+        seenAt = now;
+      }
+      // a finished game stays up for a moment so the last score can be read
+      const held =
+        !report.GameActive && seen && now - seenAt < POST_GAME_HOLD_MS;
+      const shown = report.GameActive ? report : held ? seen : null;
+      section.classList.toggle("hide", !shown);
+      if (!shown) {
+        forget("game");
+        return reset();
+      }
+      const was = fresh && report.GameActive ? kept(report) : null;
+      if (was) ({ recent, bursts } = was);
+      // The board counts ball searches and the hits left before a tilt.
+      // A count that rose is a search; hits left that fell on the same
+      // ball are a danger, or the tilt once none are left.
+      const here = held ? "" : `${shown.BallInPlay}/${shown.PlayerUp}`;
+      const same = here && here === turn;
+      if (same && searches !== null && shown.BallSearches > searches)
+        looking = now + LOOK_MS;
+      else if (!same) looking = 0;
+      const hit =
+        same && hitsLeft !== null && shown.TiltLeft < hitsLeft
+          ? shown.TiltLeft > 0
+            ? "!"
+            : "TILT"
+          : "";
+      turn = here;
+      searches = Number.isInteger(shown.BallSearches)
+        ? shown.BallSearches
+        : null;
+      hitsLeft = Number.isInteger(shown.TiltLeft) ? shown.TiltLeft : null;
+      status.textContent = held
+        ? "Game over"
+        : shown.BallInPlay > 0
+        ? `Game in progress · Ball ${shown.BallInPlay}`
+        : "Game in progress";
+      // the end of ball bonus so far, on games whose config can read it
+      if (!held && shown.Bonus != null)
+        status.textContent +=
+          ` · Bonus ${formatScore(shown.Bonus)}` +
+          (shown.BonusX > 1 ? ` × ${shown.BonusX}` : "");
+      // on games whose config can read it, the extra balls waiting
+      const left = shown.ExtraBalls;
+      if (!held && left > 0)
+        status.textContent +=
+          left > 1 ? ` · ${left} extra balls` : " · Extra ball";
+      if (extra.up !== shown.PlayerUp || extra.ball !== shown.BallInPlay)
+        extra = { up: shown.PlayerUp, ball: shown.BallInPlay, n: 0 };
+      else if (left < extra.left) extra.n += extra.left - left;
+      extra.left = left;
+      // on games whose config can read it, how many balls are in play;
+      // two looks in a row, so a ball being locked as the next one is
+      // served is not taken for a multiball
+      const multi = !held && shown.BallsInPlay > 1 && balls > 1;
+      balls = held ? 0 : shown.BallsInPlay || 0;
+      if (multi) status.textContent += " · Multiball";
+      const count = Math.max(
+        shown.PlayersInGame || 0,
+        shown.Scores.reduce((n, s, i) => (s ? i + 1 : n), 1),
+      );
+      players.forEach((p, i) => {
+        const score = shown.Scores[i] || 0;
+        const up = !held && shown.PlayerUp === i + 1;
+        p.box.classList.toggle("hide", i >= count);
+        p.box.classList.toggle("up", up);
+        if (fresh) {
+          p.value = p.shown = score;
+          p.score.textContent = formatScore(score);
+        }
+        if (was) {
+          // the same game as before a reload: its graph goes on, with what
+          // was scored in between as one jump
+          p.hist = was.players[i].hist;
+          const before = was.players[i].value;
+          if (score > before)
+            graph.note(p, Number(shown.BallInPlay) || 1, up, true, before, 0);
+        }
+        const before = p.value;
+        const rise = showScore(p, score);
+        if (rise > 0) looking = 0; // the ball turned up
+        if (up && hit) graph.mark(p, hit);
+        streak(p, held ? 0 : streakLevel(p));
+        const ball = Number(shown.BallInPlay) || 1;
+        graph.note(
+          p,
+          // each extra ball starts a stretch of its own
+          up && extra.n ? `${ball}E${extra.n}` : ball,
+          up,
+          rise > 0,
+          before,
+          passed,
+          up && multi,
         );
-        players.forEach((p, i) => {
-          const score = shown.Scores[i] || 0;
-          const up = !held && shown.PlayerUp === i + 1;
-          p.box.classList.toggle("hide", i >= count);
-          p.box.classList.toggle("up", up);
-          if (fresh) {
-            p.value = p.shown = score;
-            p.score.textContent = formatScore(score);
-          }
-          const before = p.value;
-          const rise = showScore(p, score);
-          streak(p, held ? 0 : streakLevel(p));
-          graph.note(
-            p,
-            Number(shown.BallInPlay) || 1,
-            up,
-            rise > 0,
-            before,
-            passed,
-          );
-        });
-        graph.draw();
-      },
-      () => (playing ? CHECK_MS : WAIT_MS),
-    ),
-    () => {
-      clearInterval(crackle);
-      players.forEach((p) => cancelAnimationFrame(p.rolling));
+      });
+      search.classList.toggle("hide", held || now >= looking);
+      graph.draw();
+      if (now - keptAt > KEEP_EVERY_MS) keep();
     },
+    () => (playing ? CHECK_MS : section.isConnected ? WAIT_MS : AWAY_MS),
   );
-  return section;
+  return (watched = section);
 }
 
 //
@@ -433,8 +567,11 @@ function strike(p) {
 //
 // The graph: every player's score over their own playing time. Time spent
 // waiting for other players is not on it, a long pause is squeezed short,
-// and a numbered circle marks where each ball began. Nothing is stored on
-// the board; the page keeps what it saw while it was open.
+// a numbered circle marks where each ball began, an E where an extra ball
+// did, a warning sign each tilt danger and a TILT plate the tilt itself. A
+// shaded band marks the stretch a player spent in multiball. Nothing is
+// stored on the board; the page keeps what it saw while it was open, on any
+// of its pages.
 //
 function scoreGraph(players, grid) {
   const LEAD = 0.8; // how far up the graph the best score sits
@@ -464,11 +601,21 @@ function scoreGraph(players, grid) {
   }
 
   // One look at one player, `passed` seconds after the one before. `len` is
-  // the time they have spent scoring, in seconds.
-  function note(p, ball, up, rose, before, passed) {
+  // the time they have spent scoring, in seconds. `multi` is set while they
+  // have more than one ball in play.
+  function note(p, ball, up, rose, before, passed, multi) {
     let part = last(p.hist);
     const begin = () =>
-      p.hist.push((part = { ball, len: 0, quiet: 0, points: [[0, before]] }));
+      p.hist.push(
+        (part = {
+          ball,
+          len: 0,
+          quiet: 0,
+          points: [[0, before]],
+          marks: [],
+          multi: [],
+        }),
+      );
     if (!part) begin();
     // (a bonus that lands once the next player is up never starts a ball)
     else if (part.ball !== ball && up) {
@@ -500,6 +647,20 @@ function scoreGraph(players, grid) {
       part.len += more;
       part.quiet += more;
     }
+    // each multiball is a [from, to] stretch of the ball's time
+    const span = last(part.multi);
+    if (!multi) part.inMulti = false;
+    else if (part.inMulti) span[1] = part.len;
+    else {
+      part.inMulti = true;
+      part.multi.push([part.len, part.len]);
+    }
+  }
+
+  // A tilt danger ("!") or the tilt itself, where the player's line is now.
+  function mark(p, kind) {
+    const part = last(p.hist);
+    if (part) part.marks.push([part.len, p.value, kind]);
   }
 
   // What the graph should show now, in seconds played and points.
@@ -513,11 +674,19 @@ function scoreGraph(players, grid) {
         up: p.box.classList.contains("up"),
         pts: [],
         balls: [],
+        marks: [],
+        multi: [],
       };
       let played = 0;
       p.hist.forEach((part) => {
         part.points.forEach(([t, v]) => line.pts.push([played + t, v]));
         line.balls.push([played, part.points[0][1], part.ball]);
+        part.marks.forEach(([t, v, kind]) =>
+          line.marks.push([played + t, v, kind]),
+        );
+        part.multi.forEach(([from, to]) =>
+          line.multi.push([played + from, played + to]),
+        );
         played += part.len;
         line.pts.push([played, last(part.points)[1]]);
       });
@@ -605,6 +774,7 @@ function scoreGraph(players, grid) {
           ...line,
           pts: line.pts.map((pt, n) => point(was.pts[n] || was.end, pt)),
           balls: line.balls.map((b, n) => point(was.balls[n] || was.end, b)),
+          marks: line.marks.map((m, n) => point(was.marks[n] || was.end, m)),
           end: point(was.end, line.end),
         };
       }),
@@ -645,14 +815,46 @@ function scoreGraph(players, grid) {
         "0",
       )}</text>`;
     const ends = [];
-    lines.forEach(({ i, up, pts, balls, end }) => {
+    // multiball stretches first, as bands behind every line
+    lines.forEach(({ i, multi, end }) =>
+      multi.forEach(([from, to]) => {
+        // (the line glides to new points; the band never runs ahead of it)
+        const at = +x(Math.min(from, end[0]));
+        const width = Math.max(2, x(Math.min(to, end[0])) - at).toFixed(1);
+        out += `<g class="multi p${
+          i + 1
+        }"><rect x="${at}" y="${top}" width="${width}" height="${ht}"/><text x="${
+          at + 4
+        }" y="${top + 11}">Multiball</text></g>`;
+      }),
+    );
+    lines.forEach(({ i, up, pts, balls, marks: hits, end }) => {
       const cls = `p${i + 1}${up ? " up" : ""}`;
       balls.forEach(([t, v, ball]) => {
         marks += `<g class="${cls}"><circle class="ball" cx="${x(t)}" cy="${y(
           v,
         )}" r="8"/><text class="num" x="${x(t)}" y="${
           +y(v) + 3.5
-        }" text-anchor="middle">${ball}</text></g>`;
+        }" text-anchor="middle">${
+          typeof ball === "string" ? "E" : ball
+        }</text></g>`;
+      });
+      // a danger or tilt sits just above the line, clear of the ball marks
+      hits.forEach(([t, v, kind]) => {
+        const cx = +x(t);
+        const cy = Math.max(top + 4, +y(v) - 15);
+        marks +=
+          kind === "!"
+            ? `<g class="hit p${i + 1}"><path d="M${cx},${
+                cy - 10
+              }l10,17h-20z"/><text x="${cx}" y="${
+                cy + 5
+              }" text-anchor="middle">!</text></g>`
+            : `<g class="hit p${i + 1}"><rect x="${cx - 16}" y="${
+                cy - 8
+              }" width="32" height="15" rx="3"/><text x="${cx}" y="${
+                cy + 3.5
+              }" text-anchor="middle">TILT</text></g>`;
       });
       out += `<path class="line ${cls}" d="M${pts
         .map(([t, v]) => `${x(t)},${y(v)}`)
@@ -677,5 +879,5 @@ function scoreGraph(players, grid) {
     chart.innerHTML = out + marks;
   }
   show(recall("graph") === "1");
-  return { chart, button, note, draw };
+  return { chart, button, note, mark, draw };
 }

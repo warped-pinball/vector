@@ -75,5 +75,23 @@
         "OneBall": {
             "Id": 7
         }
+    },
+    "Tilt": {
+        "Type": 1,
+        "Address": 173,
+        "LimitAdr": 1929
+    },
+    "BallSearch": {
+        "Type": 1,
+        "Signature": [171, 186, 248, 22, 2, 1]
+    },
+    "ExtraBall": {
+        "Type": 1,
+        "Address": 170
+    },
+    "Multiball": {
+        "Type": 2,
+        "Address": 62,
+        "Out": [10, 11, 12, 13, 22, 23, 24]
     }
 }

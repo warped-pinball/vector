@@ -121,5 +121,24 @@
       ["In The Paint 2", 60],
       ["In The Paint 1", 60]
     ]
-  }
+  },
+  "BallSearch": {
+      "Type": 10,
+      "Address": 1168
+  },
+  "Tilt": {
+      "Type": 10,
+      "Address": 1172
+  },
+    "ExtraBall": {
+        "Type": 1,
+        "Address": 945
+    },
+    "Multiball": {
+        "Type": 1,
+        "Installed": 8185,
+        "Max": 2494,
+        "Trough": 2493,
+        "Held": 2489
+    }
 }

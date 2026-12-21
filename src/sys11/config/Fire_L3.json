@@ -75,5 +75,19 @@
         "OneBall": {
             "Id": 7
         }
+    },
+    "Tilt": {
+        "Type": 1,
+        "Address": 175,
+        "LimitAdr": 1929
+    },
+    "ExtraBall": {
+        "Type": 1,
+        "Address": 172
+    },
+    "Multiball": {
+        "Type": 2,
+        "Address": 62,
+        "Out": [10, 52, 53, 54, 55, 56]
     }
 }

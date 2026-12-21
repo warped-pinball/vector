@@ -2,5 +2,24 @@
     "GameInfo": {
         "GameName": "Dirty Harry",
         "LinkTo": "DirtyHarry_L2"
+    },
+    "BallSearch": {
+        "Type": 10,
+        "Address": 1168
+    },
+    "Tilt": {
+        "Type": 10,
+        "Address": 1172
+    },
+    "ExtraBall": {
+        "Type": 1,
+        "Address": 948
+    },
+    "Multiball": {
+        "Type": 1,
+        "Installed": 8029,
+        "Max": 1826,
+        "Trough": 1825,
+        "Held": 1821
     }
 }
