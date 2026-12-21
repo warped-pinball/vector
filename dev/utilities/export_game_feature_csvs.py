@@ -37,6 +37,10 @@ KNOWN_FORMATS = {
 }
 
 
+# Bally and Stern Classic system families (src/classic).
+CLASSIC_FAMILIES = {"BALLY17", "BALLY35", "CLASSICBALLY", "MPU100", "MPU200"}
+
+
 @dataclass(frozen=True)
 class ConfigRecord:
     path: Path
@@ -118,17 +122,26 @@ def supports_live_scores(rec: ConfigRecord) -> bool:
     if rec.system_family == "EM":
         return True
 
+    # Bally and Stern Classics require a supported live-score decoder.
+    if rec.system_family in CLASSIC_FAMILIES:
+        return isinstance(inplay_type, int) and 30 <= inplay_type <= 37
+
     if rec.system_family == "WPC":
         return inplay_type == 10
     if rec.system_family == "SYS11":
         return inplay_type == 1
     if rec.system_family == "DATA_EAST":
         return isinstance(inplay_type, int) and 20 <= inplay_type < 30
+    if rec.system_family == "WHITESTAR":
+        return inplay_type == 40
     return False
 
 
 def supports_switch_diagnostics(rec: ConfigRecord) -> bool:
     switch_type = get_path(rec.data, "Switches.Type")
+    # Whitestar diagnostics require supported, named switch definitions.
+    if rec.system_family == "WHITESTAR":
+        return switch_type == 40 and has_named_switch_defs(rec)
     if rec.system_family == "SYS11":
         return switch_type == 1 and has_sys11_switch_sensitivity_defs(rec)
     if rec.system_family == "DATA_EAST":
@@ -335,7 +348,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--systems",
         nargs="*",
-        help="Optional normalized system filter: WPC SYS11 DATA_EAST",
+        help="Optional normalized system filter: WPC SYS11 DATA_EAST WHITESTAR",
     )
 
     # Optional query mode: filter input configs before consolidated export
