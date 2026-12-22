@@ -574,9 +574,10 @@ function strike(p) {
 // waiting for other players is not on it, a long pause is squeezed short,
 // a numbered circle marks where each ball began, an E where an extra ball
 // did, a warning sign each tilt danger, a TILT plate the tilt itself and a
-// magnifying glass each ball search. A shaded band marks the stretch a player spent in multiball. Nothing is
-// stored on the board; the page keeps what it saw while it was open, on any
-// of its pages.
+// magnifying glass each ball search. A player's multiball is a bold stretch
+// of their own line, with two balls where it began and where it ended.
+// Nothing is stored on the board; the page keeps what it saw while it was
+// open, on any of its pages.
 //
 function scoreGraph(players, grid) {
   const LEAD = 0.8; // how far up the graph the best score sits
@@ -821,20 +822,22 @@ function scoreGraph(players, grid) {
         "0",
       )}</text>`;
     const ends = [];
-    // multiball stretches first, as bands behind every line
-    lines.forEach(({ i, multi, end }) =>
-      multi.forEach(([from, to]) => {
-        // (the line glides to new points; the band never runs ahead of it)
-        const at = +x(Math.min(from, end[0]));
-        const width = Math.max(2, x(Math.min(to, end[0])) - at).toFixed(1);
-        out += `<g class="multi p${
-          i + 1
-        }"><rect x="${at}" y="${top}" width="${width}" height="${ht}"/><text x="${
-          at + 4
-        }" y="${top + 11}">Multiball</text></g>`;
-      }),
-    );
-    lines.forEach(({ i, up, pts, balls, marks: hits, end }) => {
+    // the score at time t on a line, between the points either side
+    const valueAt = (pts, t) => {
+      const k = pts.findIndex(([pt]) => pt >= t);
+      if (k < 0) return last(pts)[1];
+      if (k === 0) return pts[0][1];
+      const [[t0, v0], [t1, v1]] = [pts[k - 1], pts[k]];
+      return t1 === t0 ? v1 : v0 + ((v1 - v0) * (t - t0)) / (t1 - t0);
+    };
+    // two balls, the multiball sign
+    const twoBalls = (i, t, v) =>
+      `<g class="mb p${i + 1}"><title>Multiball</title><circle cx="${
+        +x(t) - 3.5
+      }" cy="${+y(v) + 2}" r="5"/><circle cx="${+x(t) + 3.5}" cy="${
+        +y(v) - 2
+      }" r="5"/></g>`;
+    lines.forEach(({ i, up, pts, balls, marks: hits, multi, end }) => {
       const cls = `p${i + 1}${up ? " up" : ""}`;
       balls.forEach(([t, v, ball]) => {
         marks += `<g class="${cls}"><circle class="ball" cx="${x(t)}" cy="${y(
@@ -872,6 +875,22 @@ function scoreGraph(players, grid) {
       out += `<path class="line ${cls}" d="M${pts
         .map(([t, v]) => `${x(t)},${y(v)}`)
         .join("L")}"/>`;
+      // a multiball is the same line drawn bold over its stretch (the line
+      // glides to new points; the stretch never runs ahead of it)
+      multi.forEach(([from, to]) => {
+        const stop = Math.min(to, end[0]);
+        if (from > stop) return;
+        const stretch = [
+          [from, valueAt(pts, from)],
+          ...pts.filter(([t]) => t > from && t < stop),
+          [stop, valueAt(pts, stop)],
+        ];
+        out += `<path class="multi p${i + 1}" d="M${stretch
+          .map(([t, v]) => `${x(t)},${y(v)}`)
+          .join("L")}"/>`;
+        marks += twoBalls(i, ...stretch[0]);
+        if (to < end[0]) marks += twoBalls(i, ...last(stretch));
+      });
       marks += `<circle class="end p${i + 1}" cx="${x(end[0])}" cy="${y(
         end[1],
       )}" r="${up ? 4.5 : 3}"/>`;

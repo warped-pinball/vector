@@ -663,15 +663,18 @@ def test_multiball_is_a_shaded_stretch_of_the_players_line(tab):
         tab.page.wait_for_timeout(600)
         statuses.append(tab.page.locator(".livegame .eyebrow").text_content())
     tab.page.wait_for_timeout(2000)
-    bands = tab.page.locator(".scoregraph g.multi.p1")
-    assert bands.count() == 1
-    assert bands.locator("text").text_content() == "Multiball"
-    rect = bands.locator("rect")
-    x, width = float(rect.get_attribute("x")), float(rect.get_attribute("width"))
-    # the band covers the two ball stretch, not the start or the end of the line
-    line = tab.page.locator(".scoregraph .line.p1").get_attribute("d")
-    xs = [float(point.split(",")[0]) for point in line[1:].split("L")]
-    assert min(xs) < x and x + width < max(xs)
+    bold = tab.page.locator(".scoregraph path.multi.p1")
+    assert bold.count() == 1
+    # two balls where the multiball began and two where it ended
+    assert tab.page.locator(".scoregraph g.mb.p1").count() == 2
+    assert tab.page.locator(".scoregraph g.mb.p1 title").first.text_content() == "Multiball"
+    # the bold stretch is a piece of the player's own line, not its start or end
+    def xs(d):
+        return [float(point.split(",")[0]) for point in d[1:].split("L")]
+
+    line = xs(tab.page.locator(".scoregraph .line.p1").get_attribute("d"))
+    stretch = xs(bold.get_attribute("d"))
+    assert min(line) < min(stretch) and max(stretch) < max(line)
     assert any("Multiball" in status for status in statuses)
     assert "Multiball" not in tab.page.locator(".livegame .eyebrow").text_content()
     assert tab.errors == []

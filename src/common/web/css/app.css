@@ -1146,14 +1146,20 @@ b.bad {
     opacity: 0.4;
   }
 }
-.scoregraph .multi rect {
-  fill: currentColor;
-  opacity: 0.14;
+/* a multiball: the player's own line, bold, with a soft glow, and two balls
+   where it begins and ends */
+.scoregraph .multi {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 4px currentColor);
 }
-.scoregraph .multi text {
+.scoregraph .mb circle {
   fill: currentColor;
-  font-size: 10px;
-  font-weight: 700;
+  stroke: var(--bg);
+  stroke-width: 1.5;
 }
 @media (max-width: 899px) {
   .live {
