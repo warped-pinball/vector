@@ -645,7 +645,7 @@ def test_dangers_tilts_and_ball_searches_show_on_the_live_page(tab):
     assert tab.errors == []
 
 
-def test_multiball_is_a_shaded_stretch_of_the_players_line(tab):
+def test_multiball_is_a_bold_stretch_of_the_players_line(tab):
     tab.context.add_init_script("localStorage.setItem('graph', '1')")
     # (score, balls in play): one ball, two balls for a while, then one again
     steps = [(100 * n, 2 if 4 <= n < 10 else 1) for n in range(14)]
