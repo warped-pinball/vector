@@ -40,5 +40,10 @@
         "Type": 30,
         "Address": 524,
         "Mask": 128
+    },
+    "Multiball": {
+        "Type": 2,
+        "Address": 59,
+        "Out": [1, 2, 3, 4, 5, 17, 18, 19]
     }
 }

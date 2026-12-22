@@ -124,6 +124,12 @@ def close(ram, section, switches):
         ("src/wpc/config/Hurricane_L2.json", 0x23, [5, 6, 7, 8]),
         ("src/wpc/config/DoctorWho_L2.json", 0x22, [13, 14, 15, 16]),
         ("src/wpc/config/Dracula_L1.json", 0x22, [25, 26, 27, 28, 32]),
+        # Classics: raw switch state, proven in PinMAME (game starts or serves only with these closed)
+        ("src/classic/config/Catacomb_1.json", 0x3A, [33, 34, 35]),
+        ("src/classic/config/Orbitor1_1.json", 0x3A, [33, 34]),
+        ("src/classic/config/Fathom_08.json", 0x3B, [1, 2, 3]),
+        ("src/classic/config/Centaur_08.json", 0x3B, [1, 2, 17]),
+        ("src/classic/config/FireballClsc_1.json", 0x3B, [28, 29, 30]),
     ],
 )
 def test_switch_configs(path, address, trough):
