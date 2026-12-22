@@ -1,4 +1,5 @@
-import { adminCall } from "../api.js";
+import { adminCall, get } from "../api.js";
+import { board } from "../board.js";
 import { features } from "../system.js";
 import { confirmAction, forget, h, setting, toast } from "../ui.js";
 
@@ -13,6 +14,22 @@ export default {
           () => {},
         );
     };
+    if (features.romVersion) {
+      const row = setting(
+        "Game",
+        "Loading…",
+        null,
+        "The game and ROM version picked in setup. If it does not match the ROM in the machine, go back to setup (see Help) and pick the right one.",
+      );
+      pane.append(row);
+      // The config file is <Game>_<ROM>, as in the setup page's list
+      get("/api/game/active_config").then(
+        ({ active_config: file }) =>
+          (row.querySelector("small").textContent =
+            `${board.name || file} · ROM ${file.split("_").pop()}`),
+        () => (row.querySelector("small").textContent = "Could not load"),
+      );
+    }
     if (features.rebootGame) {
       pane.append(
         setting(

@@ -29,5 +29,6 @@ export const features = {
   importScores: true,
   switchDiagnostics: true,
   memorySnapshot: true,
+  romVersion: true,
   rebootGame: true,
 };
