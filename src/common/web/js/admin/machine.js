@@ -27,11 +27,11 @@ export default {
       Promise.all([
         board.name || fetch("/api/game/name").then((r) => r.text()),
         get("/api/game/active_config"),
-      ]).then(
-        ([name, { active_config: file }]) =>
-          (small.textContent = `${name} · ROM ${file.split("_").pop()}`),
-        () => (small.textContent = "Could not load"),
-      );
+      ])
+        .then(([name, { active_config: file }]) => {
+          small.textContent = `${name} · ROM ${file.split("_").pop()}`;
+        })
+        .catch(() => (small.textContent = "Could not load"));
     }
     if (features.rebootGame) {
       pane.append(
