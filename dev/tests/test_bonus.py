@@ -103,3 +103,25 @@ def test_game_show_multiplier_number(game):
     assert game.events.read_bonus(bonus) == (25000, 1)
     game.ram[0x10] = 0x94  # 5
     assert game.events.read_bonus(bonus) == (25000, 5)
+
+
+@pytest.mark.parametrize(
+    "title, count, lamp, value, paid",
+    [
+        # paid out by the game in PinMAME: count byte and lamp set, ball drained
+        ("StrikeSpares_16", 13, 0x20B, 0xBF, 65000),
+        ("StarTrek_11", 7, 0x203, 0x5F, 21000),
+        ("HarlemGlobe_07", 34, 0x20B, 0xFF, 34000),
+        ("Viking_05", 24, 0x203, 0x7F, 120000),
+        ("Pinball_1", 13, 0x20B, 0xBF, 260000),
+        ("Stingray_1", 7, 0x20B, 0x7F, 210000),
+        ("Stars_1", 13, 0x20B, 0xBF, 26000),
+    ],
+)
+def test_classics_match_what_the_game_paid(game, title, count, lamp, value, paid):
+    for adr in range(0x200, 0x210):
+        game.ram[adr] = 0xFF  # lamps out
+    game.ram[0x11] = count
+    game.ram[lamp] = value
+    bonus, multiplier = game.events.read_bonus(load_bonus(f"src/classic/config/{title}.json"))
+    assert bonus * multiplier == paid

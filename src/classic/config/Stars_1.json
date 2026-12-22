@@ -40,5 +40,11 @@
         "Type": 30,
         "Address": 524,
         "Mask": 128
+    },
+    "Bonus": {
+        "Type": 1,
+        "Address": 17,
+        "Unit": 1000,
+        "Multiplier": [[523, 128, 0, 3], [523, 64, 0, 2]]
     }
 }
