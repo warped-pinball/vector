@@ -633,16 +633,19 @@ def test_dangers_tilts_and_ball_searches_show_on_the_live_page(tab):
     tab.open(settle=700 * len(steps) + 1500)
     assert len(seen) >= len(steps)
     assert tab.page.locator(".scoregraph .hit.p1 text").all_text_contents() == ["!", "!", "TILT"]
-    assert tab.page.locator(".scoregraph .hit.p2").count() == 0  # a new ball loading its warnings is not a hit
+    assert tab.page.locator(".scoregraph .hit.p2:not(.search)").count() == 0  # a new ball loading its warnings is not a hit
+    assert tab.page.locator(".scoregraph .hit.search.p2").count() == 1  # one magnifying glass where the search began
+    assert tab.page.locator(".scoregraph .hit.search.p1").count() == 0
     assert tab.page.locator(".livegame .searching").is_visible()
     assert tab.page.locator(".livegame .searching").text_content() == "Searching for ball"
     steps.append((700, 3, 5, 2))
     tab.page.wait_for_timeout(1500)
     assert not tab.page.locator(".livegame .searching").is_visible()
+    assert tab.page.locator(".scoregraph .hit.search.p2").count() == 1  # the mark stays once the ball turns up
     assert tab.errors == []
 
 
-def test_multiball_is_a_shaded_stretch_of_the_players_line(tab):
+def test_multiball_is_a_bold_stretch_of_the_players_line(tab):
     tab.context.add_init_script("localStorage.setItem('graph', '1')")
     # (score, balls in play): one ball, two balls for a while, then one again
     steps = [(100 * n, 2 if 4 <= n < 10 else 1) for n in range(14)]
@@ -660,15 +663,19 @@ def test_multiball_is_a_shaded_stretch_of_the_players_line(tab):
         tab.page.wait_for_timeout(600)
         statuses.append(tab.page.locator(".livegame .eyebrow").text_content())
     tab.page.wait_for_timeout(2000)
-    bands = tab.page.locator(".scoregraph g.multi.p1")
-    assert bands.count() == 1
-    assert bands.locator("text").text_content() == "Multiball"
-    rect = bands.locator("rect")
-    x, width = float(rect.get_attribute("x")), float(rect.get_attribute("width"))
-    # the band covers the two ball stretch, not the start or the end of the line
-    line = tab.page.locator(".scoregraph .line.p1").get_attribute("d")
-    xs = [float(point.split(",")[0]) for point in line[1:].split("L")]
-    assert min(xs) < x and x + width < max(xs)
+    bold = tab.page.locator(".scoregraph path.multi.p1")
+    assert bold.count() == 1
+    # an M ball where it began, and nothing where it ended
+    sign = tab.page.locator(".scoregraph g.mb.p1")
+    assert sign.count() == 1
+    assert sign.locator("text").text_content() == "M"
+    # the bold stretch is a piece of the player's own line, not its start or end
+    def xs(d):
+        return [float(point.split(",")[0]) for point in d[1:].split("L")]
+
+    line = xs(tab.page.locator(".scoregraph .line.p1").get_attribute("d"))
+    stretch = xs(bold.get_attribute("d"))
+    assert min(line) < min(stretch) and max(stretch) < max(line)
     assert any("Multiball" in status for status in statuses)
     assert "Multiball" not in tab.page.locator(".livegame .eyebrow").text_content()
     assert tab.errors == []
