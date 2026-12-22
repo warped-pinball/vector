@@ -1091,6 +1091,17 @@ b.bad {
   font-size: 10px;
   font-weight: 800;
 }
+/* a ball search: a magnifying glass, lens open, in the player's color */
+.scoregraph .hit.search circle {
+  fill: var(--bg);
+  stroke: currentColor;
+  stroke-width: 2.5;
+}
+.scoregraph .hit.search line {
+  stroke: currentColor;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+}
 /* The ball search ribbon: a thin amber band with a light that sweeps
    across it, like a scanner. */
 .searching {
@@ -1135,14 +1146,25 @@ b.bad {
     opacity: 0.4;
   }
 }
-.scoregraph .multi rect {
-  fill: currentColor;
-  opacity: 0.14;
+/* a multiball: the player's own line, bold, with a soft glow */
+.scoregraph .multi {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 4px currentColor);
 }
-.scoregraph .multi text {
+/* where a multiball began: a ball in the player's color with a dark M */
+.scoregraph .mb circle {
   fill: currentColor;
-  font-size: 10px;
-  font-weight: 700;
+  stroke: var(--bg);
+  stroke-width: 2;
+}
+.scoregraph .mb text {
+  fill: var(--bg);
+  font-size: 11px;
+  font-weight: 900;
 }
 @media (max-width: 899px) {
   .live {
