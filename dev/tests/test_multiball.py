@@ -50,6 +50,7 @@ def config(path):
     [
         # proven in PinMAME: the trough count followed the simulated trough
         ("src/wpc/config/AttackMars_11.json", 0x825),
+        ("src/wpc/config/AttackMars_113b.json", 0x828),
         ("src/wpc/config/Medeival_L4.json", 0x8FE),
     ],
 )
@@ -118,6 +119,7 @@ def close(ram, section, switches):
         ("src/data_east/config/JurassicPark_513.json", 0x40, [9, 10, 11, 12, 13, 14, 15]),
         # older WPC system code has no ball count; the OS switch state, proven in PinMAME
         # (matrix position (column-1)*8 + row: switch 15 is 5, 41 is 25)
+        ("src/wpc/config/FishTales_L4.json", 0x20, [5, 6, 7, 8]),
         ("src/wpc/config/FishTales_L5.json", 0x20, [5, 6, 7, 8]),
         ("src/wpc/config/Hurricane_L2.json", 0x23, [5, 6, 7, 8]),
         ("src/wpc/config/DoctorWho_L2.json", 0x22, [13, 14, 15, 16]),
