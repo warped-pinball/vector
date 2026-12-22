@@ -39,9 +39,11 @@ Config sections (addresses found from the game ROM, see ConfigTools):
         A shoot again flag (Stern, 1 = set).
     "Multiball": {"Type": 1, "Installed", "Max", "Trough", "Held"}
         WPC's own count: min(installed, max) - trough - held in locks.
-    "Multiball": {"Type": 2, "Address", "Out": [switch numbers]}
+    "Multiball": {"Type": 2, "Address", "Out": [switch numbers], "Opto": [switch numbers]}
         Balls installed - balls home (closed outhole, trough and lock
-        switches); switch n is bit (n-1)%8 of Address+(n-1)//8.
+        switches); switch n is bit (n-1)%8 of Address+(n-1)//8. Opto
+        (optional) lists switches whose bit is 0 while a ball is there.
+        On WPC, n is the matrix position (column-1)*8 + row.
     "Bonus": {"Type", "Address", "Unit", "Multiplier": rules}
         End of ball bonus so far, before the multiplier. Type 1: the byte at
         Address + "Offset" (default 0), times Unit. Type 2: "Length" BCD
@@ -239,6 +241,9 @@ def balls_home(multi):
     for n in multi["Out"]:
         n -= 1
         home += (shadowRam[adr + (n >> 3)] >> (n & 7)) & 1
+    for n in multi.get("Opto", ()):
+        n -= 1
+        home += 1 - ((shadowRam[adr + (n >> 3)] >> (n & 7)) & 1)
     if home > _installed:
         _installed = home
     return home
