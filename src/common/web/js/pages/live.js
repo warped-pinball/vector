@@ -575,9 +575,8 @@ function strike(p) {
 // a numbered circle marks where each ball began, an E where an extra ball
 // did, a warning sign each tilt danger, a TILT plate the tilt itself and a
 // magnifying glass each ball search. A player's multiball is a bold stretch
-// of their own line, with two balls where it began and where it ended.
-// Nothing is stored on the board; the page keeps what it saw while it was
-// open, on any of its pages.
+// of their own line with a light running along it. Nothing is stored on the
+// board; the page keeps what it saw while it was open, on any of its pages.
 //
 function scoreGraph(players, grid) {
   const LEAD = 0.8; // how far up the graph the best score sits
@@ -831,12 +830,9 @@ function scoreGraph(players, grid) {
       return t1 === t0 ? v1 : v0 + ((v1 - v0) * (t - t0)) / (t1 - t0);
     };
     // two balls, the multiball sign
-    const twoBalls = (i, t, v) =>
-      `<g class="mb p${i + 1}"><title>Multiball</title><circle cx="${
-        +x(t) - 4.5
-      }" cy="${+y(v) + 2.5}" r="6.5"/><circle cx="${+x(t) + 4.5}" cy="${
-        +y(v) - 2.5
-      }" r="6.5"/></g>`;
+    // the pulse runs on one clock, so a redraw does not restart it
+    const PULSE_MS = 1800;
+    const phase = -((performance.now() % PULSE_MS) / 1000).toFixed(3);
     lines.forEach(({ i, up, pts, balls, marks: hits, multi, end }) => {
       const cls = `p${i + 1}${up ? " up" : ""}`;
       balls.forEach(([t, v, ball]) => {
@@ -875,8 +871,9 @@ function scoreGraph(players, grid) {
       out += `<path class="line ${cls}" d="M${pts
         .map(([t, v]) => `${x(t)},${y(v)}`)
         .join("L")}"/>`;
-      // a multiball is the same line drawn bold over its stretch (the line
-      // glides to new points; the stretch never runs ahead of it)
+      // a multiball is the same line drawn bold over its stretch, with a light
+      // running along it (the line glides to new points; the stretch never
+      // runs ahead of it)
       multi.forEach(([from, to]) => {
         const stop = Math.min(to, end[0]);
         if (from > stop) return;
@@ -885,11 +882,10 @@ function scoreGraph(players, grid) {
           ...pts.filter(([t]) => t > from && t < stop),
           [stop, valueAt(pts, stop)],
         ];
-        out += `<path class="multi p${i + 1}" d="M${stretch
-          .map(([t, v]) => `${x(t)},${y(v)}`)
-          .join("L")}"/>`;
-        marks += twoBalls(i, ...stretch[0]);
-        if (to < end[0]) marks += twoBalls(i, ...last(stretch));
+        const d = `M${stretch.map(([t, v]) => `${x(t)},${y(v)}`).join("L")}`;
+        out += `<path class="multi p${i + 1}" d="${d}"/><path class="pulse p${
+          i + 1
+        }" pathLength="100" style="animation-delay:${phase}s" d="${d}"/>`;
       });
       marks += `<circle class="end p${i + 1}" cx="${x(end[0])}" cy="${y(
         end[1],
