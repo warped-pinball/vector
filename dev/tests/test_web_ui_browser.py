@@ -34,7 +34,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "dev"))
 import web_dev  # noqa: E402
 
-pytestmark = pytest.mark.only_when_changed("src/common/web/**", "src/em/web/**", "dev/web_dev.py", "dev/build.py", "dev/tests/test_web_ui_browser.py")
+pytestmark = pytest.mark.only_when_changed("src/*/web/**", "dev/web_dev.py", "dev/build.py", "dev/tests/test_web_ui_browser.py")
 
 PASSWORD = web_dev.PASSWORD
 PAGES = ["#/scores", "#/players", "#/about", "#/admin"]
@@ -147,6 +147,23 @@ def test_every_page_loads_clean(chromium, sys11, em, system, width):
         assert session.errors == []
     finally:
         session.close()
+
+
+@pytest.mark.parametrize("system, shown", [("sys11", True), ("classic", False)])
+def test_adjustments_only_where_the_game_keeps_them_in_software(chromium, system, shown):
+    """Classic games set their adjustments with mechanical switches, so their
+    admin page has no Adjustments section to say it is not supported."""
+    server = Server(system)
+    session = Session(chromium, server)
+    try:
+        session.open("#/admin", 900)
+        assert session.page.locator('section[data-id="scoring"]').count() == 1
+        assert session.page.locator('section[data-id="adjustments"]').count() == (1 if shown else 0)
+        assert session.page.locator('a[href="#/admin/adjustments"]').count() == (1 if shown else 0)
+        assert session.errors == []
+    finally:
+        session.close()
+        server.close()
 
 
 @pytest.fixture
