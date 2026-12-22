@@ -30,5 +30,6 @@ export const features = {
   importScores: false,
   switchDiagnostics: false,
   memorySnapshot: false,
+  romVersion: false,
   rebootGame: false,
 };
