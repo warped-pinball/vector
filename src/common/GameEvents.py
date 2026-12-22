@@ -30,6 +30,9 @@ Config sections (addresses found from the game ROM, see ConfigTools):
     "Tilt": {"Type": 21, "FlagAdr": c}
         Data East, Back to the Future to Hook. The tilted flag alone: tilts
         are reported, warnings cannot be read or set.
+    "Tilt": {"Type": 30, "Address": a, "Mask": m}
+        Bally and Stern MPU-100 classics, which tilt on the first hit: the
+        TILT lamp (0 = lit). Tilts are reported, there are no warnings.
     "ExtraBall": {"Type": 1, "Address": a}
         Extra balls the player up has waiting, a plain count. The game counts
         one down as it goes into play, with the ball number unchanged.
@@ -83,6 +86,7 @@ _was_one = False
 _tilt_adr = 0
 _limit_adr = 0  # not on WPC
 _flag_adr = 0  # Whitestar and Data East only
+_tilt_mask = 0  # classics only: the TILT lamp bit
 _last_round = 0
 _game_start = None  # the searches count when the game in play began
 _last_left = 0
@@ -92,10 +96,10 @@ _installed = 0  # most balls seen home at once: every ball installed, once a gam
 
 
 def initialize():
-    global searches, average, games, tilt_warnings, _search_adr, _signature, _one, _tilt_adr, _limit_adr, _flag_adr
+    global searches, average, games, tilt_warnings, _search_adr, _signature, _one, _tilt_adr, _limit_adr, _flag_adr, _tilt_mask
     search = S.gdata.get("BallSearch", {})
     tilt = S.gdata.get("Tilt", {})
-    if search.get("Type") not in (1, 2, 10, 20) and tilt.get("Type") not in (1, 10, 20, 21):
+    if search.get("Type") not in (1, 2, 10, 20) and tilt.get("Type") not in (1, 10, 20, 21, 30):
         return
     import Switches
     from phew.server import schedule
@@ -116,8 +120,12 @@ def initialize():
         _limit_adr = tilt.get("LimitAdr", 0)
         tilt_warnings = 0
     _flag_adr = tilt.get("FlagAdr", 0)
-    # no switch names outside WPC: slam tilt is always switch 7 (Whitestar raises no switch events)
-    Switches.subscribe(6 if _limit_adr else "Slam Tilt", slam_tilt)
+    if tilt.get("Type") == 30:
+        _tilt_adr = tilt["Address"]
+        _tilt_mask = tilt["Mask"]
+    else:
+        # no switch names outside WPC: slam tilt is always switch 7 (Whitestar raises no switch events)
+        Switches.subscribe(6 if _limit_adr else "Slam Tilt", slam_tilt)
     schedule(poll, 20000, _POLL_MS)
 
 
@@ -163,6 +171,8 @@ def poll():
         if ball != _last_ball:
             _banked = 0
         left = shadowRam[_tilt_adr] if _tilt_adr else 0
+        if _tilt_mask:
+            left = 1 if left & _tilt_mask else 0
         if _limit_adr:
             left = max(shadowRam[_limit_adr] - left, 0)
         if _flag_adr:

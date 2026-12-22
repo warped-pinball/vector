@@ -392,6 +392,37 @@ def test_a_title_with_only_the_tilted_flag_reports_tilts(board):
     assert board.sent == [("tilt", {"left": 0, "ball": 2, "player": 1})]
 
 
+def test_a_classic_reports_the_tilt_lamp_lighting(board):
+    """Bally and Stern MPU-100: no warnings, the TILT lamp (0 = lit) at 0x20C bit 7."""
+    board.shared.gdata = {"Tilt": {"Type": 30, "Address": 0x20C, "Mask": 0x80}}
+    board.m.initialize()
+    assert board.m.tilt_warnings is None  # nothing to set
+    assert board.subscribed == {}  # no switch names on classics
+    board.game["ball"] = 1
+    board.ram[0x20C] = 0xAF  # lamp out, Game Over lamp (bit 6) out
+    board.m.poll()
+    assert board.m.tilt_left == 1
+    board.ram[0x20C] = 0x0F  # TILT lit
+    board.m.poll()
+    board.m.poll()
+    assert board.m.tilt_left == 0
+    board.game["ball"] = 2  # next ball, lamp out again
+    board.ram[0x20C] = 0xAF
+    board.m.poll()
+    assert board.m.tilt_left == 1
+    assert board.sent == [("tilt", {"left": 0, "ball": 1, "player": 1})]
+
+
+def test_every_classic_tilt_is_the_tilt_lamp():
+    seen = 0
+    for path in sorted((REPO_ROOT / "src/classic/config").glob("*.json")):
+        tilt = json.loads(path.read_text()).get("Tilt")
+        if tilt:
+            seen += 1
+            assert tilt == {"Type": 30, "Address": 0x20C, "Mask": 0x80}, path.name
+    assert seen > 50
+
+
 def test_whitestar_and_data_east_configs_have_all_three_addresses():
     seen = 0
     for system in ("whitestar", "data_east"):

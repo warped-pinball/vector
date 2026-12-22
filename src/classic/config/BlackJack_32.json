@@ -41,5 +41,10 @@
         "Type": 2,
         "Address": 522,
         "Mask": 16
+    },
+    "Tilt": {
+        "Type": 30,
+        "Address": 524,
+        "Mask": 128
     }
 }
