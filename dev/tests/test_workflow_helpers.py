@@ -48,6 +48,22 @@ def test_determine_versions_adds_suffix(tmp_path: Path) -> None:
     assert result.should_sign is False
 
 
+def test_manual_run_builds_a_beta_like_a_push(tmp_path: Path) -> None:
+    targets, shared_state = build_targets(tmp_path)
+
+    result = wh.determine_versions(
+        targets,
+        event_name="workflow_dispatch",
+        run_number="9",
+        pr_number="",
+        shared_state_path=shared_state,
+    )
+
+    assert result.version == "1.2.3-beta9"
+    assert result.should_release is True
+    assert result.should_sign is True
+
+
 def test_update_version_files_rewrites_sources(tmp_path: Path) -> None:
     targets, shared_state = build_targets(tmp_path)
     result = {

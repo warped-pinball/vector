@@ -73,7 +73,7 @@ def determine_versions(
     if event_name == "pull_request":
         suffix = f"-dev{pr_number}" if pr_number else "-dev"
         should_sign = should_release = False
-    elif event_name == "push":
+    elif event_name in ("push", "workflow_dispatch"):
         suffix = f"-beta{run_number}" if run_number else "-beta"
         should_sign = should_release = True
     else:
