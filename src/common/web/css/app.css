@@ -1159,7 +1159,7 @@ b.bad {
 .scoregraph .mb circle {
   fill: currentColor;
   stroke: var(--bg);
-  stroke-width: 1.5;
+  stroke-width: 2;
 }
 @media (max-width: 899px) {
   .live {

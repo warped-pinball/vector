@@ -833,10 +833,10 @@ function scoreGraph(players, grid) {
     // two balls, the multiball sign
     const twoBalls = (i, t, v) =>
       `<g class="mb p${i + 1}"><title>Multiball</title><circle cx="${
-        +x(t) - 3.5
-      }" cy="${+y(v) + 2}" r="5"/><circle cx="${+x(t) + 3.5}" cy="${
-        +y(v) - 2
-      }" r="5"/></g>`;
+        +x(t) - 4.5
+      }" cy="${+y(v) + 2.5}" r="6.5"/><circle cx="${+x(t) + 4.5}" cy="${
+        +y(v) - 2.5
+      }" r="6.5"/></g>`;
     lines.forEach(({ i, up, pts, balls, marks: hits, multi, end }) => {
       const cls = `p${i + 1}${up ? " up" : ""}`;
       balls.forEach(([t, v, ball]) => {
