@@ -1,5 +1,5 @@
 vectorSystem = "wpc"
-updatesURL = "http://software.warpedpinball.com/vector/wpc/latest.json"
+updatesURL = "http://software.warpedpinball.com/vector/wpc/latest-v2.json"
 
 # Where the reset clip goes on this board, linked from the HDWR01 fault
 resetClipDocsURL = "https://docs.warpedpinball.com/guides/wpc/manual/#reset-clip"

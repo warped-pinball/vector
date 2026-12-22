@@ -11,9 +11,11 @@ for the board's flash. Covered:
 
 from __future__ import annotations
 
+import base64
 import builtins
 import importlib.machinery
 import importlib.util
+import json
 import os
 import sys
 import types
@@ -22,6 +24,8 @@ from pathlib import Path
 from unittest import mock
 
 import pytest
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
 from dev.build_update import build_stream_file, build_update_file
 
@@ -207,6 +211,44 @@ def test_board_installs_the_compressed_update(board, monkeypatch):
 
     assert files_on(board.flash) == NEW
     assert [line for line in progress if line.startswith("Writing /")] == [f"Writing /{name}" for name in sorted(NEW)]
+
+
+def test_update_button_takes_a_board_to_the_compressed_update(board, monkeypatch):
+    """From the address in systemConfig to the new files on flash, every signature checked on the way."""
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    pem = board.tmp / "key.pem"
+    pem.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL, serialization.NoEncryption()))
+    output = board.tmp / "update.bin"
+    sha256 = build_stream_file(str(make_build(board.tmp, "build", NEW)), str(output), "9.9.9", str(pem), "sys11")
+    board.served[URL] = output.read_bytes()
+
+    config = load(REPO_ROOT / "src" / "sys11" / "systemConfig.py", "sys11_config")
+    payload = json.dumps({"product": "sys11", "version": "9.9.9", "url": URL, "sha256": sha256})
+    signature = base64.b64encode(key.sign(payload.encode(), padding.PKCS1v15(), hashes.SHA256())).decode()
+    latest = {"signed": {"payload": payload, "signature": signature}}
+    answers = {config.updatesURL: types.SimpleNamespace(json=lambda: latest, close=lambda: None)}
+    monkeypatch.setitem(sys.modules, "systemConfig", config)
+    monkeypatch.setitem(sys.modules, "mrequests.mrequests", types.SimpleNamespace(get=lambda url, headers=None, timeout=None: answers.get(url) or Response(board.served[url])))
+    monkeypatch.syspath_prepend(str(REPO_ROOT / "src" / "common"))
+    for name in ("phew", "phew.server", "discovery", "reset_control", "machine"):
+        monkeypatch.setitem(sys.modules, name, mock.MagicMock())
+    monkeypatch.setattr("time.sleep", lambda seconds: None)
+    put_old_firmware(board)
+    update = this_updater()
+    monkeypatch.setattr(update, "_public_key", lambda: importlib.import_module("rsa.key").PublicKey(n=key.public_key().public_numbers().n, e=65537))
+
+    update.refresh_release()
+    release = update.latest_release()
+    list(update.apply_update(release["url"], expected_sha256=release["sha256"]))
+
+    assert files_on(board.flash) == NEW
+
+
+@pytest.mark.parametrize("system", ["classic", "data_east", "em", "sys11", "whitestar", "wpc"])
+def test_every_board_reads_the_pointer_to_the_compressed_update(system):
+    config = load(REPO_ROOT / "src" / system / "systemConfig.py", f"{system}_config")
+    assert config.vectorSystem == system
+    assert config.updatesURL == f"http://software.warpedpinball.com/vector/{system}/latest-v2.json"
 
 
 def test_compressed_update_for_another_board_is_refused(board):

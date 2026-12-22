@@ -1,5 +1,5 @@
 vectorSystem = "sys11"
-updatesURL = "http://software.warpedpinball.com/vector/sys11/latest.json"
+updatesURL = "http://software.warpedpinball.com/vector/sys11/latest-v2.json"
 
 # Where the reset clip goes on this board, linked from the HDWR01 fault
 resetClipDocsURL = "https://docs.warpedpinball.com/guides/system11/manual/#reset-clip"

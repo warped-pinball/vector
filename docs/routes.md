@@ -1700,7 +1700,7 @@ No parameters inferred.
 - `200` - Update metadata returned
 - `502` - The update information could not be fetched or its signature did not check out
 
-**Response body:** The release record from latest.json, once its Warped Pinball signature checks out. ``sha256`` goes to the apply route. ``signed`` is the record as it was signed (``payload``, a JSON string, and its ``signature``); the admin page checks that signature again and renders the signed ``notes`` as HTML.
+**Response body:** The release record from latest-v2.json, once its Warped Pinball signature checks out. ``sha256`` goes to the apply route. ``signed`` is the record as it was signed (``payload``, a JSON string, and its ``signature``); the admin page checks that signature again and renders the signed ``notes`` as HTML.
 
 ```
 {
