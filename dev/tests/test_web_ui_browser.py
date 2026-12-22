@@ -665,10 +665,10 @@ def test_multiball_is_a_bold_stretch_of_the_players_line(tab):
     tab.page.wait_for_timeout(2000)
     bold = tab.page.locator(".scoregraph path.multi.p1")
     assert bold.count() == 1
-    # with a light running along the same stretch
-    pulse = tab.page.locator(".scoregraph path.pulse.p1")
-    assert pulse.count() == 1
-    assert pulse.get_attribute("d") == bold.get_attribute("d")
+    # an M ball where it began, and nothing where it ended
+    sign = tab.page.locator(".scoregraph g.mb.p1")
+    assert sign.count() == 1
+    assert sign.locator("text").text_content() == "M"
     # the bold stretch is a piece of the player's own line, not its start or end
     def xs(d):
         return [float(point.split(",")[0]) for point in d[1:].split("L")]

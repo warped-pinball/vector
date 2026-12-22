@@ -1155,28 +1155,16 @@ b.bad {
   stroke-linecap: round;
   filter: drop-shadow(0 0 4px currentColor);
 }
-/* a light that runs along the multiball stretch, over and over */
-.scoregraph .pulse {
-  fill: none;
-  stroke: color-mix(in srgb, currentColor 35%, white);
-  stroke-width: 4;
-  stroke-linecap: round;
-  stroke-dasharray: 14 86;
-  filter: drop-shadow(0 0 5px currentColor);
-  animation: pulse-run 1.8s linear infinite;
+/* where a multiball began: a ball in the player's color with a dark M */
+.scoregraph .mb circle {
+  fill: currentColor;
+  stroke: var(--bg);
+  stroke-width: 2;
 }
-@keyframes pulse-run {
-  from {
-    stroke-dashoffset: 100;
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .scoregraph .pulse {
-    display: none;
-  }
+.scoregraph .mb text {
+  fill: var(--bg);
+  font-size: 11px;
+  font-weight: 900;
 }
 @media (max-width: 899px) {
   .live {
