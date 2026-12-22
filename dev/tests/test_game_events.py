@@ -1,6 +1,6 @@
 """Ball search counting, tilt events and tilt warning control.
 
-Runs the board's own BallSearch module under CPython with the game RAM, FRAM
+Runs the board's own GameEvents module under CPython with the game RAM, FRAM
 record, switches and Origin messages stood in. The byte behaviour copied here
 (search round steps 1, 2, 3 and returns to 0; warnings left counts down to 0
 and is reloaded by the game at each ball) is what PinMAME showed for WPC.
@@ -50,8 +50,8 @@ def board(monkeypatch):
     module("phew")
     module("phew.server", schedule=lambda *args: None)
     monkeypatch.syspath_prepend(str(REPO_ROOT / "src" / "common"))
-    monkeypatch.delitem(sys.modules, "BallSearch", raising=False)
-    ball_search = importlib.import_module("BallSearch")
+    monkeypatch.delitem(sys.modules, "GameEvents", raising=False)
+    ball_search = importlib.import_module("GameEvents")
     return types.SimpleNamespace(m=ball_search, ram=ram, sent=sent, extras=extras, game=game, subscribed=subscribed, shared=shared)
 
 

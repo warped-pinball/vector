@@ -1,6 +1,6 @@
-"""Extra balls waiting in the live game state (common/GameStatus.game_report).
+"""Extra balls waiting in the live game state (common/GameEvents.add_to_report).
 
-Runs the board's GameStatus under CPython with its imports stood in, against
+Runs the board's GameStatus and GameEvents under CPython with its imports stood in, against
 real configs' ExtraBall sections.
 """
 
@@ -26,11 +26,15 @@ def game(monkeypatch):
         "DataMapper": types.SimpleNamespace(get_in_play_data=lambda: dict(in_play), get_modes=lambda: {}),
         "SharedState": state,
         "logger": types.SimpleNamespace(logger_instance=types.SimpleNamespace(log=print)),
-        "origin": types.SimpleNamespace(push_game_state=lambda report: None),
+        "origin": types.SimpleNamespace(push_game_state=lambda report: None, send_origin_message=lambda kind, data=None: None),
+        "micropython": types.SimpleNamespace(const=lambda value: value),
+        "SPI_DataStore": types.SimpleNamespace(read_record=lambda name, index=0: {"other": 0}, write_record=lambda name, record, index=0: None),
         "Shadow_Ram_Definitions": types.SimpleNamespace(shadowRam=ram),
     }
     for name, module in stubs.items():
         monkeypatch.setitem(sys.modules, name, module)
+    monkeypatch.syspath_prepend(str(REPO_ROOT / "src" / "common"))
+    monkeypatch.delitem(sys.modules, "GameEvents", raising=False)
     spec = importlib.util.spec_from_file_location("GameStatus", REPO_ROOT / "src/common/GameStatus.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

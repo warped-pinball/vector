@@ -2,7 +2,10 @@
 # https://creativecommons.org/licenses/by-nc/4.0/
 # This work is licensed under CC BY-NC 4.0
 """
-Ball searches and tilt warnings, read from a few bytes of the game's RAM.
+Live game events read from a few bytes of the game's RAM: ball searches,
+tilt warnings, extra balls, balls in play (multiball) and the end of ball
+bonus. add_to_report() puts them in the live game state; ball searches and
+tilts are also polled here and sent to Origin as they happen.
 
 Config sections (addresses found from the game ROM, see ConfigTools):
     "BallSearch": {"Type": 1, "Signature": [bytes]}
@@ -27,6 +30,24 @@ Config sections (addresses found from the game ROM, see ConfigTools):
     "Tilt": {"Type": 21, "FlagAdr": c}
         Data East, Back to the Future to Hook. The tilted flag alone: tilts
         are reported, warnings cannot be read or set.
+    "ExtraBall": {"Type": 1, "Address": a}
+        Extra balls the player up has waiting, a plain count. The game counts
+        one down as it goes into play, with the ball number unchanged.
+    "ExtraBall": {"Type": 2, "Address": a, "Mask": m}
+        The Shoot Again lamp (Bally, 0 = lit): 1 while lit, 0 when out.
+    "ExtraBall": {"Type": 3, "Address": a, "Mask": m}
+        A shoot again flag (Stern, 1 = set).
+    "Multiball": {"Type": 1, "Installed", "Max", "Trough", "Held"}
+        WPC's own count: min(installed, max) - trough - held in locks.
+    "Multiball": {"Type": 2, "Address", "Out": [switch numbers]}
+        Balls installed - balls home (closed outhole, trough and lock
+        switches); switch n is bit (n-1)%8 of Address+(n-1)//8.
+    "Bonus": {"Type", "Address", "Unit", "Multiplier": rules}
+        End of ball bonus so far, before the multiplier. Type 1: the byte at
+        Address + "Offset" (default 0), times Unit. Type 2: "Length" BCD
+        bytes from Address, most significant first, times Unit. rules is a
+        list of [address, mask, value, multiplier]: the first rule where
+        (byte & mask) == value gives the multiplier, 1 when none matches.
 
 Every search round is sent to Origin as "ball_search". What is kept is one
 number, the searches per game as a running average over about the last 100
@@ -35,9 +56,11 @@ Origin as "tilt_warning", "tilt" and "slam_tilt". The warnings left can be
 written, now or at the start of every ball until the board restarts, for more
 leniency or sudden death.
 """
+import DataMapper
 import SharedState as S
 from micropython import const
 from origin import send_origin_message
+from Shadow_Ram_Definitions import shadowRam
 from SPI_DataStore import read_record, write_record
 
 _POLL_MS = const(250)
@@ -63,18 +86,17 @@ _game_start = None  # the searches count when the game in play began
 _last_left = 0
 _last_ball = 0
 _banked = 0  # warnings owed beyond what the game's limit can hold (not on WPC)
+_installed = 0  # most balls seen home at once: every ball installed, once a game has ended
 
 
 def initialize():
-    global searches, average, games, tilt_warnings, _search_adr, _signature, _one, _tilt_adr, _limit_adr, _flag_adr, shadowRam, DataMapper
+    global searches, average, games, tilt_warnings, _search_adr, _signature, _one, _tilt_adr, _limit_adr, _flag_adr
     search = S.gdata.get("BallSearch", {})
     tilt = S.gdata.get("Tilt", {})
     if search.get("Type") not in (1, 2, 10, 20) and tilt.get("Type") not in (1, 10, 20, 21):
         return
-    import DataMapper
     import Switches
     from phew.server import schedule
-    from Shadow_Ram_Definitions import shadowRam
 
     if search.get("Type") in (1, 2, 10, 20):
         _search_adr = search.get("Address", 0)
@@ -179,3 +201,61 @@ def set_tilt_warnings(warnings, every_ball):
         tilt_warnings = warnings
     if warnings and _last_ball:
         give_tilt_warnings(warnings)
+
+
+def add_to_report(data, active):
+    """Add this title's live game events to the live game state (only while a game is on)"""
+    if active and searches is not None:
+        # for the live page: a search is a rise in the count, a danger or tilt a drop in the hits left
+        data["BallSearches"] = searches
+    if active and tilt_left is not None:
+        data["TiltLeft"] = tilt_left
+    bonus = S.gdata.get("Bonus", {})
+    if active and bonus.get("Type"):
+        data["Bonus"], data["BonusX"] = read_bonus(bonus)
+    extra = S.gdata.get("ExtraBall", {})
+    if active and extra.get("Type") == 1:
+        data["ExtraBalls"] = shadowRam[extra["Address"]]
+    elif active and extra.get("Type") == 2:
+        data["ExtraBalls"] = 0 if shadowRam[extra["Address"]] & extra["Mask"] else 1
+    elif active and extra.get("Type") == 3:
+        data["ExtraBalls"] = 1 if shadowRam[extra["Address"]] & extra["Mask"] else 0
+    multi = S.gdata.get("Multiball", {})
+    if active and multi.get("Type") == 1:
+        installed = min(shadowRam[multi["Installed"]], shadowRam[multi["Max"]])
+        data["BallsInPlay"] = max(0, installed - shadowRam[multi["Trough"]] - shadowRam[multi["Held"]])
+    elif multi.get("Type") == 2:
+        # counted between games too, to learn how many balls the machine has
+        home = balls_home(multi)
+        if active:
+            data["BallsInPlay"] = _installed - home
+
+
+def balls_home(multi):
+    """Count the closed Out switches and learn how many balls the machine has from the most seen at once."""
+    global _installed
+    adr = multi["Address"]
+    home = 0
+    for n in multi["Out"]:
+        n -= 1
+        home += (shadowRam[adr + (n >> 3)] >> (n & 7)) & 1
+    if home > _installed:
+        _installed = home
+    return home
+
+
+def read_bonus(cfg):
+    """End of ball bonus as (points before the multiplier, multiplier)"""
+    adr = cfg["Address"]
+    if cfg["Type"] == 2:
+        value = 0
+        for b in shadowRam[adr : adr + cfg.get("Length", 1)]:
+            value = value * 100 + (b >> 4) * 10 + (b & 0x0F)
+    else:
+        value = shadowRam[adr] + cfg.get("Offset", 0)
+    multiplier = 1
+    for rule in cfg.get("Multiplier", ()):
+        if shadowRam[rule[0]] & rule[1] == rule[2]:
+            multiplier = rule[3]
+            break
+    return value * cfg.get("Unit", 1), multiplier
