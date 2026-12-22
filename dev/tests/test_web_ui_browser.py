@@ -633,12 +633,15 @@ def test_dangers_tilts_and_ball_searches_show_on_the_live_page(tab):
     tab.open(settle=700 * len(steps) + 1500)
     assert len(seen) >= len(steps)
     assert tab.page.locator(".scoregraph .hit.p1 text").all_text_contents() == ["!", "!", "TILT"]
-    assert tab.page.locator(".scoregraph .hit.p2").count() == 0  # a new ball loading its warnings is not a hit
+    assert tab.page.locator(".scoregraph .hit.p2:not(.search)").count() == 0  # a new ball loading its warnings is not a hit
+    assert tab.page.locator(".scoregraph .hit.search.p2").count() == 1  # one magnifying glass where the search began
+    assert tab.page.locator(".scoregraph .hit.search.p1").count() == 0
     assert tab.page.locator(".livegame .searching").is_visible()
     assert tab.page.locator(".livegame .searching").text_content() == "Searching for ball"
     steps.append((700, 3, 5, 2))
     tab.page.wait_for_timeout(1500)
     assert not tab.page.locator(".livegame .searching").is_visible()
+    assert tab.page.locator(".scoregraph .hit.search.p2").count() == 1  # the mark stays once the ball turns up
     assert tab.errors == []
 
 

@@ -289,8 +289,12 @@ export function liveGame() {
       // ball are a danger, or the tilt once none are left.
       const here = held ? "" : `${shown.BallInPlay}/${shown.PlayerUp}`;
       const same = here && here === turn;
-      if (same && searches !== null && shown.BallSearches > searches)
-        looking = now + LOOK_MS;
+      // a search that starts (not a later round of the same one) gets a
+      // magnifying glass on the graph
+      const searching =
+        same && searches !== null && shown.BallSearches > searches;
+      const lost = searching && now >= looking;
+      if (searching) looking = now + LOOK_MS;
       else if (!same) looking = 0;
       const hit =
         same && hitsLeft !== null && shown.TiltLeft < hitsLeft
@@ -353,6 +357,7 @@ export function liveGame() {
         const rise = showScore(p, score);
         if (rise > 0) looking = 0; // the ball turned up
         if (up && hit) graph.mark(p, hit);
+        if (up && lost) graph.mark(p, "search");
         streak(p, held ? 0 : streakLevel(p));
         const ball = Number(shown.BallInPlay) || 1;
         graph.note(
@@ -568,8 +573,8 @@ function strike(p) {
 // The graph: every player's score over their own playing time. Time spent
 // waiting for other players is not on it, a long pause is squeezed short,
 // a numbered circle marks where each ball began, an E where an extra ball
-// did, a warning sign each tilt danger and a TILT plate the tilt itself. A
-// shaded band marks the stretch a player spent in multiball. Nothing is
+// did, a warning sign each tilt danger, a TILT plate the tilt itself and a
+// magnifying glass each ball search. A shaded band marks the stretch a player spent in multiball. Nothing is
 // stored on the board; the page keeps what it saw while it was open, on any
 // of its pages.
 //
@@ -657,7 +662,8 @@ function scoreGraph(players, grid) {
     }
   }
 
-  // A tilt danger ("!") or the tilt itself, where the player's line is now.
+  // A tilt danger ("!"), the tilt itself ("TILT") or the start of a ball
+  // search ("search"), where the player's line is now.
   function mark(p, kind) {
     const part = last(p.hist);
     if (part) part.marks.push([part.len, p.value, kind]);
@@ -839,12 +845,19 @@ function scoreGraph(players, grid) {
           typeof ball === "string" ? "E" : ball
         }</text></g>`;
       });
-      // a danger or tilt sits just above the line, clear of the ball marks
+      // a danger, tilt or search sits just above the line, clear of the
+      // ball marks
       hits.forEach(([t, v, kind]) => {
         const cx = +x(t);
         const cy = Math.max(top + 4, +y(v) - 15);
         marks +=
-          kind === "!"
+          kind === "search"
+            ? `<g class="hit search p${i + 1}"><line x1="${cx + 2}" y1="${
+                cy + 1
+              }" x2="${cx + 7}" y2="${cy + 6}"/><circle cx="${cx - 2}" cy="${
+                cy - 3
+              }" r="6"/></g>`
+            : kind === "!"
             ? `<g class="hit p${i + 1}"><path d="M${cx},${
                 cy - 10
               }l10,17h-20z"/><text x="${cx}" y="${
