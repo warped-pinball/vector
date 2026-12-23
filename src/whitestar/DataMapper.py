@@ -926,3 +926,74 @@ def get_mode_champs():
     except Exception as e:
         log.log(f"DATAMAPPER: Error reading mode champs: {e}")
     return champs_data
+
+
+# ---------------------------------------------------------------------------
+# Live game events: ball search, tilt, extra balls, balls in play, bonus.
+# GameEvents.py polls the first two and sends them to Origin; GameStatus adds
+# the rest to the live game state. Addresses come from the game ROM (ConfigTools).
+# ---------------------------------------------------------------------------
+SLAM_TILT = 6  # switch GameEvents reports as a slam tilt (always switch 7)
+_balls = 0  # most balls seen home at once
+
+
+def get_ball_search():
+    """Ball search round under way, 0 = none. None = no address for this title.
+
+    "BallSearch": {"Type": 20, "Address": a}
+        One step up per round; after the last round the game starts again
+        from 2, so any change to a value other than 0 is a round.
+    """
+    adr = S.gdata.get("BallSearch", {}).get("Address")
+    return shadowRam[adr] if adr else None
+
+
+def get_tilt_left():
+    """Plumb bob hits the ball in play can take before it tilts, 0 = tilted. None = no address for this title.
+
+    "Tilt": {"Type": 20, "Address": warnings given this ball, "LimitAdr": the adjustment, "FlagAdr": c}
+        A hit with the count at the limit tilts and sets bit 1 of FlagAdr.
+    """
+    tilt = S.gdata.get("Tilt", {})
+    if "FlagAdr" not in tilt:
+        return None
+    if shadowRam[tilt["FlagAdr"]] & 2:
+        return 0
+    return max(shadowRam[tilt["LimitAdr"]] - shadowRam[tilt["Address"]], 0) + 1
+
+
+def write_tilt_left(warnings):
+    """Set the hits left for the ball in play. Returns how many did not fit under the game's limit."""
+    tilt = S.gdata["Tilt"]
+    limit = shadowRam[tilt["LimitAdr"]] + 1
+    over = max(warnings - limit, 0)
+    shadowRam[tilt["Address"]] = limit - (warnings - over)
+    return over
+
+
+def add_game_events(data):
+    """Add extra balls waiting and balls in play to the live game state.
+
+    "ExtraBall": {"Type": 1, "Address": a}
+        Extra balls the player up has waiting.
+    "Multiball": {"Type": 2, "Address", "Out": [switches]}
+        Balls installed - balls home (closed outhole, trough and lock
+        switches). Switch n is bit (n-1)%8 of Address + (n-1)//8.
+    """
+    global _balls
+    active = data.get("GameActive")
+    adr = S.gdata.get("ExtraBall", {}).get("Address")
+    if active and adr:
+        data["ExtraBalls"] = shadowRam[adr]
+    multi = S.gdata.get("Multiball", {})
+    if "Out" in multi:
+        # counted between games too: the most balls seen home at once is every ball installed
+        adr = multi["Address"]
+        home = 0
+        for n in multi["Out"]:
+            n -= 1
+            home += (shadowRam[adr + (n >> 3)] >> (n & 7)) & 1
+        if home > _balls:
+            _balls = home
+        if active:
+            data["BallsInPlay"] = _balls - home

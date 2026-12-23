@@ -26,7 +26,7 @@ _TILT = 1175
 
 
 @pytest.fixture()
-def board(monkeypatch):
+def board(monkeypatch, load_data_mapper):
     ram = bytearray(0x2000)
     sent = []
     extras = {"other": 1}
@@ -42,7 +42,8 @@ def board(monkeypatch):
 
     module("micropython", const=lambda value: value)
     module("Shadow_Ram_Definitions", shadowRam=ram)
-    module("DataMapper", get_ball_in_play=lambda: game["ball"], get_player_up=lambda: game["player"])
+    module("logger", logger_instance=types.SimpleNamespace(log=print))
+    module("faults")
     shared = module("SharedState", gdata={"BallSearch": {"Type": 10, "Address": _SEARCH}, "Tilt": {"Type": 10, "Address": _TILT}})
     module("origin", send_origin_message=lambda kind, data=None: sent.append((kind, data)))
     module("SPI_DataStore", read_record=lambda name, index=0: dict(extras), write_record=lambda name, record, index=0: extras.update(record))
@@ -51,8 +52,16 @@ def board(monkeypatch):
     module("phew.server", schedule=lambda *args: None)
     monkeypatch.syspath_prepend(str(REPO_ROOT / "src" / "common"))
     monkeypatch.delitem(sys.modules, "GameEvents", raising=False)
+
+    def use(hardware):
+        """Run on this hardware's own DataMapper, with the ball and player up set by the test"""
+        mapper = load_data_mapper(hardware)
+        mapper.get_ball_in_play = lambda: game["ball"]
+        mapper.get_player_up = lambda: game["player"]
+
+    use("wpc")
     ball_search = importlib.import_module("GameEvents")
-    return types.SimpleNamespace(m=ball_search, ram=ram, sent=sent, extras=extras, game=game, subscribed=subscribed, shared=shared)
+    return types.SimpleNamespace(m=ball_search, ram=ram, sent=sent, extras=extras, game=game, subscribed=subscribed, shared=shared, use=use)
 
 
 def test_every_search_round_is_counted_and_sent(board):
@@ -225,6 +234,7 @@ _LIMIT = 0x789
 
 @pytest.fixture()
 def sys11(board):
+    board.use("sys11")
     board.shared.gdata = {"Tilt": {"Type": 1, "Address": _HITS, "LimitAdr": _LIMIT}}
     board.ram[_LIMIT] = 3
     board.m.initialize()
@@ -299,6 +309,7 @@ _FLAGS = 0x1C0
 @pytest.fixture()
 def whitestar(board):
     # Monopoly in PinMAME: one warning, the next hit sets bit 1 of the flag byte
+    board.use("whitestar")
     board.shared.gdata = {"Tilt": {"Type": 20, "Address": _WARNED, "LimitAdr": _WS_LIMIT, "FlagAdr": _FLAGS}}
     board.ram[_WS_LIMIT] = 1
     board.ram[_FLAGS] = 1
@@ -364,6 +375,7 @@ def test_whitestar_search_rounds_start_again_from_two(whitestar):
 
 def test_early_data_east_counts_one_past_the_limit(board):
     # Time Machine in PinMAME: limit 1, a warning, then the count goes to 2 and the flag to 3
+    board.use("data_east")
     board.shared.gdata = {"Tilt": {"Type": 20, "Address": 0x67D, "LimitAdr": 0x1F95, "FlagAdr": 0x660}}
     board.ram[0x1F95] = 1
     board.m.initialize()
@@ -377,6 +389,7 @@ def test_early_data_east_counts_one_past_the_limit(board):
 
 
 def test_a_title_with_only_the_tilted_flag_reports_tilts(board):
+    board.use("data_east")
     board.shared.gdata = {"Tilt": {"Type": 21, "FlagAdr": 0xB8}}
     board.m.initialize()
     assert board.m.tilt_warnings is None  # nothing to set
@@ -394,6 +407,7 @@ def test_a_title_with_only_the_tilted_flag_reports_tilts(board):
 
 def test_a_classic_reports_the_tilt_lamp_lighting(board):
     """Bally and Stern MPU-100: no warnings, the TILT lamp (0 = lit) at 0x20C bit 7."""
+    board.use("classic")
     board.shared.gdata = {"Tilt": {"Type": 30, "Address": 0x20C, "Mask": 0x80}}
     board.m.initialize()
     assert board.m.tilt_warnings is None  # nothing to set
@@ -461,6 +475,7 @@ def test_a_link_config_lays_its_own_sections_over_its_target(monkeypatch, tmp_pa
 
 def test_system11_search_is_the_signature_showing_up_anywhere_in_ram(board):
     signature = [0xDC, 0x8B, 0xA0, 0x6C]
+    board.use("sys11")
     board.shared.gdata = {"BallSearch": {"Type": 1, "Signature": signature}}
     board.m.initialize()
     board.ram[0x3D0:0x3D3] = bytes(signature[:3])  # part of it is not a search
@@ -475,6 +490,7 @@ def test_system11_search_is_the_signature_showing_up_anywhere_in_ram(board):
 
 def test_system11_countdown_search_fires_when_the_marker_leaves_after_one(board):
     marker = [0x56, 0x56, 0x60, 0x84]
+    board.use("sys11")
     board.shared.gdata = {"BallSearch": {"Type": 2, "Signature": marker}}
     board.m.initialize()
     # None = marker not in RAM. A switch hit sends the count back to 15, a drain removes the marker early.

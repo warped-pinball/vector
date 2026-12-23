@@ -715,4 +715,73 @@ def print_switches():
     return
 
 
-    
+# ---------------------------------------------------------------------------
+# Live game events: ball search, tilt, extra balls, balls in play, bonus.
+# GameEvents.py polls the first two and sends them to Origin; GameStatus adds
+# the rest to the live game state. Addresses come from the game ROM (ConfigTools).
+# ---------------------------------------------------------------------------
+SLAM_TILT = None  # no slam tilt switch to report
+_balls = 0  # most balls seen home at once
+
+
+def get_ball_search():
+    """These games have no ball search."""
+    return None
+
+
+def get_tilt_left():
+    """1 until the ball tilts, then 0: these games tilt on the first hit. None = no address for this title.
+
+    "Tilt": {"Type": 30, "Address": a, "Mask": m}    the TILT lamp, 0 = lit
+    """
+    tilt = S.gdata.get("Tilt", {})
+    if "Address" not in tilt:
+        return None
+    return 1 if shadowRam[tilt["Address"]] & tilt["Mask"] else 0
+
+
+def add_game_events(data):
+    """Add extra balls waiting, balls in play and the end of ball bonus to the live game state.
+
+    "ExtraBall": {"Type": 1, "Address": a}             a plain count
+    "ExtraBall": {"Type": 2, "Address": a, "Mask": m}  the Shoot Again lamp (Bally, 0 = lit)
+    "ExtraBall": {"Type": 3, "Address": a, "Mask": m}  a shoot again flag (Stern, 1 = set)
+    "Multiball": {"Type": 2, "Address", "Out": [switches]}
+        Balls installed - balls home (closed outhole, trough and lock
+        switches). Switch n is bit (n-1)%8 of Address + (n-1)//8.
+    "Bonus": {"Type": 1, "Address", "Unit", "Multiplier": rules}
+        Bonus so far, before the multiplier: the count byte x Unit. rules is
+        a list of [address, mask, value, multiplier] on the multiplier lamps:
+        the first one where (byte & mask) == value gives the multiplier.
+    """
+    global _balls
+    active = data.get("GameActive")
+    extra = S.gdata.get("ExtraBall", {})
+    if active and "Address" in extra:
+        value = shadowRam[extra["Address"]]
+        if extra["Type"] == 2:
+            value = 0 if value & extra["Mask"] else 1
+        elif extra["Type"] == 3:
+            value = 1 if value & extra["Mask"] else 0
+        data["ExtraBalls"] = value
+    multi = S.gdata.get("Multiball", {})
+    if "Out" in multi:
+        # counted between games too: the most balls seen home at once is every ball installed
+        adr = multi["Address"]
+        home = 0
+        for n in multi["Out"]:
+            n -= 1
+            home += (shadowRam[adr + (n >> 3)] >> (n & 7)) & 1
+        if home > _balls:
+            _balls = home
+        if active:
+            data["BallsInPlay"] = _balls - home
+    bonus = S.gdata.get("Bonus", {})
+    if active and "Address" in bonus:
+        multiplier = 1
+        for rule in bonus.get("Multiplier", ()):
+            if shadowRam[rule[0]] & rule[1] == rule[2]:
+                multiplier = rule[3]
+                break
+        data["Bonus"] = shadowRam[bonus["Address"]] * bonus["Unit"]
+        data["BonusX"] = multiplier

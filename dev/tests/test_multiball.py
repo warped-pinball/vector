@@ -1,44 +1,17 @@
-"""Balls in play in the live game state (common/GameEvents.add_to_report).
+"""Balls in play in the live game state (the board's DataMapper.add_game_events).
 
-Runs the board's GameStatus and GameEvents under CPython with its imports stood in, against
+Runs GameStatus and GameEvents on each hardware's own DataMapper under CPython (the game fixture), against
 real configs' Multiball sections.
 """
 
 from __future__ import annotations
 
-import importlib.util
 import json
-import sys
-import types
 from pathlib import Path
 
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-
-
-@pytest.fixture()
-def game(monkeypatch):
-    ram = bytearray(0x2000)
-    state = types.SimpleNamespace(game_status={}, gdata={}, gameCounter=0, active_format={})
-    in_play = {"GameActive": True}
-    stubs = {
-        "DataMapper": types.SimpleNamespace(get_in_play_data=lambda: dict(in_play), get_modes=lambda: {}),
-        "SharedState": state,
-        "logger": types.SimpleNamespace(logger_instance=types.SimpleNamespace(log=print)),
-        "origin": types.SimpleNamespace(push_game_state=lambda report: None, send_origin_message=lambda kind, data=None: None),
-        "micropython": types.SimpleNamespace(const=lambda value: value),
-        "SPI_DataStore": types.SimpleNamespace(read_record=lambda name, index=0: {"other": 0}, write_record=lambda name, record, index=0: None),
-        "Shadow_Ram_Definitions": types.SimpleNamespace(shadowRam=ram),
-    }
-    for name, module in stubs.items():
-        monkeypatch.setitem(sys.modules, name, module)
-    monkeypatch.syspath_prepend(str(REPO_ROOT / "src" / "common"))
-    monkeypatch.delitem(sys.modules, "GameEvents", raising=False)
-    spec = importlib.util.spec_from_file_location("GameStatus", REPO_ROOT / "src/common/GameStatus.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return types.SimpleNamespace(status=module, ram=ram, in_play=in_play, state=state)
 
 
 def config(path):
@@ -61,7 +34,7 @@ def test_proven_addresses(path, trough):
 
 
 def test_report_counts_balls_in_play_during_a_game(game):
-    section = config("src/wpc/config/AttackMars_11.json")["Multiball"]
+    section = game.load("src/wpc/config/AttackMars_11.json")["Multiball"]
     game.state.gdata = {"Multiball": section}
     game.ram[section["Installed"]] = 4
     game.ram[section["Max"]] = 4
@@ -140,7 +113,7 @@ def test_switch_configs(path, address, trough):
 
 
 def test_switches_count_the_balls_that_are_not_home(game):
-    section = config("src/whitestar/config/Monopoly_303.json")["Multiball"]  # trough 11-14, locks 20-22
+    section = game.load("src/whitestar/config/Monopoly_303.json")["Multiball"]  # trough 11-14, locks 20-22
     game.state.gdata = {"Multiball": section}
     # game over: all four balls in the trough, which is how many it learns are installed
     game.in_play["GameActive"] = False
@@ -159,7 +132,7 @@ def test_switches_count_the_balls_that_are_not_home(game):
 
 def test_opto_switches_are_home_when_open(game):
     """Dracula's castle lock optos read 0 in the OS switch state while a ball blocks them."""
-    section = config("src/wpc/config/Dracula_L1.json")["Multiball"]
+    section = game.load("src/wpc/config/Dracula_L1.json")["Multiball"]
     game.state.gdata = {"Multiball": section}
     optos = section["Opto"]
 
@@ -188,7 +161,7 @@ def test_opto_switches_are_home_when_open(game):
 
 def test_switches_learn_while_a_game_is_on(game):
     """Booted mid game: it never counts more balls than it has seen home."""
-    section = config("src/sys11/config/Elvira_LA2.json")["Multiball"]
+    section = game.load("src/sys11/config/Elvira_LA2.json")["Multiball"]
     game.state.gdata = {"Multiball": section}
     close(game.ram, section, [12, 13])
     assert game.status.game_report()["BallsInPlay"] == 0

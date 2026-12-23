@@ -1043,3 +1043,73 @@ def get_mode_champs():
     return champs_data
 
 
+# ---------------------------------------------------------------------------
+# Live game events: ball search, tilt, extra balls, balls in play, bonus.
+# GameEvents.py polls the first two and sends them to Origin; GameStatus adds
+# the rest to the live game state. Addresses come from the game ROM (ConfigTools).
+# ---------------------------------------------------------------------------
+SLAM_TILT = "Slam Tilt"  # switch GameEvents reports as a slam tilt
+_balls = 0  # older titles: most balls seen home at once
+
+
+def get_ball_search():
+    """Ball search round under way: 0 = none, one step up per round. None = no address for this title.
+
+    "BallSearch": {"Type": 10, "Address": a}
+    """
+    adr = S.gdata.get("BallSearch", {}).get("Address")
+    return shadowRam[adr] if adr else None
+
+
+def get_tilt_left():
+    """Tilt warnings left this ball, 0 = tilted. None = no address for this title.
+
+    "Tilt": {"Type": 10, "Address": a}
+    """
+    adr = S.gdata.get("Tilt", {}).get("Address")
+    return shadowRam[adr] if adr else None
+
+
+def write_tilt_left(warnings):
+    """Set the warnings left for the ball in play. Returns how many did not fit: the byte holds them all."""
+    shadowRam[S.gdata["Tilt"]["Address"]] = warnings
+    return 0
+
+
+def add_game_events(data):
+    """Add extra balls waiting and balls in play to the live game state.
+
+    "ExtraBall": {"Type": 1, "Address": a}
+        Extra balls the player up has waiting. The game counts one down as it
+        goes into play, with the ball number unchanged.
+    "Multiball": {"Type": 1, "Installed", "Max", "Trough", "Held"}
+        The system's own count: min(installed, max) - trough - held in locks.
+    "Multiball": {"Type": 2, "Address", "Out": [switches], "Opto": [switches]}
+        Older system code with no count: balls installed - balls home, from
+        the switch state (column 1 at Address, switch = (column-1)*8 + row).
+        Out bits are 1 with a ball there, Opto bits 0.
+    """
+    global _balls
+    active = data.get("GameActive")
+    adr = S.gdata.get("ExtraBall", {}).get("Address")
+    if active and adr:
+        data["ExtraBalls"] = shadowRam[adr]
+    multi = S.gdata.get("Multiball", {})
+    if "Trough" in multi:
+        if active:
+            installed = min(shadowRam[multi["Installed"]], shadowRam[multi["Max"]])
+            data["BallsInPlay"] = max(0, installed - shadowRam[multi["Trough"]] - shadowRam[multi["Held"]])
+    elif "Out" in multi:
+        # counted between games too: the most balls seen home at once is every ball installed
+        adr = multi["Address"]
+        home = 0
+        for n in multi["Out"]:
+            n -= 1
+            home += (shadowRam[adr + (n >> 3)] >> (n & 7)) & 1
+        for n in multi.get("Opto", ()):
+            n -= 1
+            home += 1 - ((shadowRam[adr + (n >> 3)] >> (n & 7)) & 1)
+        if home > _balls:
+            _balls = home
+        if active:
+            data["BallsInPlay"] = _balls - home
