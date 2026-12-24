@@ -1070,6 +1070,11 @@ def get_tilt_left():
     return shadowRam[adr] if adr else None
 
 
+def can_write_tilt():
+    """True when this title's tilt count can be written (write_tilt_left)."""
+    return "Address" in S.gdata.get("Tilt", {})
+
+
 def write_tilt_left(warnings):
     """Set the warnings left for the ball in play. Returns how many did not fit: the byte holds them all."""
     shadowRam[S.gdata["Tilt"]["Address"]] = warnings

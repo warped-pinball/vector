@@ -18,7 +18,6 @@ written, now or at the start of every ball until the board restarts, for more
 leniency or sudden death.
 """
 import DataMapper
-import SharedState as S
 from micropython import const
 from origin import send_origin_message
 from SPI_DataStore import read_record, write_record
@@ -50,9 +49,8 @@ def initialize():
         if other >> 24 == _SAVED:
             games = (other >> 16) & 0xFF
             average = other & 0xFFFF
-    tilt = S.gdata.get("Tilt", {})
     _tilts = DataMapper.get_tilt_left() is not None
-    if "Address" in tilt and "Mask" not in tilt:
+    if DataMapper.can_write_tilt():
         # a count the board can write, not just a lamp or a flag
         tilt_warnings = 0
     if searches is None and not _tilts:

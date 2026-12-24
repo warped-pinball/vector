@@ -962,6 +962,11 @@ def get_tilt_left():
     return max(shadowRam[tilt["LimitAdr"]] - shadowRam[tilt["Address"]], 0) + 1
 
 
+def can_write_tilt():
+    """True when this title's tilt count can be written (write_tilt_left)."""
+    return "Address" in S.gdata.get("Tilt", {})
+
+
 def write_tilt_left(warnings):
     """Set the hits left for the ball in play. Returns how many did not fit under the game's limit."""
     tilt = S.gdata["Tilt"]

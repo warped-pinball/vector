@@ -740,6 +740,11 @@ def get_tilt_left():
     return 1 if shadowRam[tilt["Address"]] & tilt["Mask"] else 0
 
 
+def can_write_tilt():
+    """Never: the TILT lamp is read only, there are no warnings to give."""
+    return False
+
+
 def add_game_events(data):
     """Add extra balls waiting, balls in play and the end of ball bonus to the live game state.
 
