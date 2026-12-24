@@ -1930,8 +1930,18 @@ SET_CONFIG_SNIPPET = ";".join(
     ]
 )
 
+# An EM board takes its game name from its own settings record, not from the
+# config bundle.
+SET_EM_NAME_SNIPPET = ";".join(
+    [
+        "e = ds.read_record('EMData', 0)",
+        "e['gamename'] = '{name}'",
+        "ds.write_record('EMData', e, 0)",
+    ]
+)
 
-def set_game_config(connection, gamename):
+
+def set_game_config(connection, gamename, em_name=None):
     """Point a board at one game config and prove the value survived the write.
 
     The read-back is the load-bearing part. `gamename` is a fixed-width field
@@ -1939,11 +1949,17 @@ def set_game_config(connection, gamename):
     accepted, and then never matches any config on the next boot. Catching it
     here costs nothing; catching it after the boot costs a boot cycle and
     reports a confusing CONF01.
+
+    `em_name` is the game name to give an EM board, which has no use for
+    `gamename`.
     """
     if "'" in gamename or "\\" in gamename:
         raise CheckFailure(f"config name {gamename!r} contains a quote or backslash")
 
-    output = Repl(connection).enter().exec(SET_CONFIG_SNIPPET.format(gamename=gamename))
+    snippet = SET_CONFIG_SNIPPET.format(gamename=gamename)
+    if em_name:
+        snippet += ";" + SET_EM_NAME_SNIPPET.format(name=em_name)
+    output = Repl(connection).enter().exec(snippet)
 
     stored = None
     for line in output.splitlines():

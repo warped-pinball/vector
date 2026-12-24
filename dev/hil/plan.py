@@ -40,7 +40,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 # The systems the bench is for. A run fails when one of these is missing
 # rather than passing on the boards that are there (see bench.py).
-REQUIRED_TARGETS = ("sys11", "wpc", "data_east", "classic")
+REQUIRED_TARGETS = ("sys11", "wpc", "data_east", "classic", "em")
 
 # A change under any of these can alter every board's result: the harness
 # itself, and what builds and flashes the firmware.
