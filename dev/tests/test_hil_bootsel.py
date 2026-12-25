@@ -177,7 +177,7 @@ def boards_for(*targets):
 def test_a_missing_system_fails_the_run(job_summary, monkeypatch):
     monkeypatch.delenv("VECTOR_HIL_REQUIRED_TARGETS", raising=False)
 
-    missing = bench.check_bench_complete(boards_for("wpc", "sys11", "data_east", "em"))
+    missing = bench.check_bench_complete(boards_for("wpc", "sys11", "data_east", "em", "whitestar"))
 
     assert missing == ["classic"]
     written = job_summary.read_text()
@@ -187,13 +187,13 @@ def test_a_missing_system_fails_the_run(job_summary, monkeypatch):
 
 def test_every_bench_system_is_required(monkeypatch):
     monkeypatch.delenv("VECTOR_HIL_REQUIRED_TARGETS", raising=False)
-    assert sorted(bench.required_targets()) == ["classic", "data_east", "em", "sys11", "wpc"]
+    assert sorted(bench.required_targets()) == ["classic", "data_east", "em", "sys11", "whitestar", "wpc"]
 
 
 def test_a_complete_bench_says_nothing_to_the_summary(job_summary, monkeypatch):
     monkeypatch.delenv("VECTOR_HIL_REQUIRED_TARGETS", raising=False)
 
-    assert bench.check_bench_complete(boards_for("wpc", "sys11", "data_east", "classic", "em")) == []
+    assert bench.check_bench_complete(boards_for("wpc", "sys11", "data_east", "classic", "em", "whitestar")) == []
     assert not job_summary.exists()
 
 
@@ -402,6 +402,7 @@ def test_trench_coat_is_shown_the_recovered_board_and_no_other(monkeypatch, tmp_
     core = types.SimpleNamespace(
         list_rpi_rp2_drives=lambda: ["/media/RPI-RP2"],
         graceful_exit=lambda now=False: None,
+        FirmwareSelection=types.SimpleNamespace(from_custom=lambda path, system: path),
         flash_firmware=lambda path: seen.update(during=ray.Ray.find_board_ports()),
     )
     monkeypatch.setattr(trench_coat, "clone", lambda root, commit=None: root)
@@ -425,7 +426,7 @@ def test_trench_coat_is_shown_the_recovered_board_and_no_other(monkeypatch, tmp_
 def test_the_same_finding_reaches_the_summary_once(job_summary, monkeypatch):
     """Three stages, one summary page, one problem."""
     monkeypatch.delenv("VECTOR_HIL_REQUIRED_TARGETS", raising=False)
-    boards = boards_for("wpc", "sys11", "classic", "em")
+    boards = boards_for("wpc", "sys11", "classic", "em", "whitestar")
 
     for _stage in range(3):
         assert bench.check_bench_complete(boards) == ["data_east"]
@@ -491,15 +492,17 @@ def test_the_target_list_comes_from_the_repo(monkeypatch):
     assert "sys11_tiny" not in buildable and "sys11" in buildable
 
 
-def test_only_targets_with_configs_can_be_driven():
-    ready = bench.bench_targets()
-
-    assert set(ready) == {"sys11", "wpc", "data_east", "em", "classic"}
-    # Real build target, but nothing to boot it against.
-    assert "whitestar" not in ready
+def test_every_system_the_repo_builds_can_be_driven():
+    assert set(bench.bench_targets()) == set(bench.buildable_targets())
 
 
-def test_a_board_mapped_to_a_configless_target_is_refused_early(job_summary):
+@pytest.fixture
+def whitestar_without_configs(monkeypatch):
+    """A real build target with nothing to boot it against."""
+    monkeypatch.delitem(bench.DEFAULT_GAMENAME, "whitestar")
+
+
+def test_a_board_mapped_to_a_configless_target_is_refused_early(job_summary, whitestar_without_configs):
     boards = [{"port": "/dev/ttyACM2", "chip_id": "899f", "system": "whitestar", "responsive": True}]
 
     with pytest.raises(bench.CheckFailure, match="bench cannot drive"):
@@ -530,7 +533,7 @@ def test_a_name_nobody_meant_gets_no_guess():
     assert bench.suggest_target("") is None
 
 
-def test_the_suggested_map_line_never_repeats_a_broken_entry():
+def test_the_suggested_map_line_never_repeats_a_broken_entry(whitestar_without_configs):
     """The fix on offer must not contain the value that just failed."""
     boards = [{"port": "/dev/ttyACM0", "chip_id": "899f"}, {"port": "/dev/ttyACM1", "chip_id": "df13"}]
 
@@ -546,7 +549,7 @@ def test_the_suggested_map_line_never_repeats_a_broken_entry():
     assert "VECTOR_HIL_BOARD_MAP=899f=classic,df13=wpc" in preserved
 
 
-def test_self_report_cannot_smuggle_in_an_undriveable_target():
+def test_self_report_cannot_smuggle_in_an_undriveable_target(whitestar_without_configs):
     """Autodetection reads the flashed firmware, which can say 'whitestar' too."""
     boards = [
         {"port": "/dev/ttyACM0", "chip_id": "aaaa", "system": "wpc", "responsive": True},
@@ -557,7 +560,7 @@ def test_self_report_cannot_smuggle_in_an_undriveable_target():
         bench.resolve_targets(boards, {})
 
 
-def test_the_instructions_name_what_cannot_be_mapped(job_summary):
+def test_the_instructions_name_what_cannot_be_mapped(job_summary, whitestar_without_configs):
     text = bench.board_map_instructions([{"port": None, "chip_id": "899f"}], {})
 
     assert "targets: classic, data_east, em, sys11, wpc" in text
@@ -578,7 +581,7 @@ def test_an_incomplete_bench_says_whether_the_board_is_even_plugged_in(job_summa
     root = usb_tree(tmp_path, {"1-1.1": ("2e8a", "0005", "aaaa"), "1-1.2": ("2e8a", "0005", "bbbb")})
     monkeypatch.setattr(bench, "USB_DEVICES", root)
 
-    assert bench.check_bench_complete(boards_for("sys11", "data_east", "classic", "em")) == ["wpc"]
+    assert bench.check_bench_complete(boards_for("sys11", "data_east", "classic", "em", "whitestar")) == ["wpc"]
 
     written = job_summary.read_text()
     assert "What is on the USB bus" in written
@@ -589,7 +592,7 @@ def test_a_complete_bench_does_not_print_the_bus(job_summary, monkeypatch):
     monkeypatch.delenv("VECTOR_HIL_REQUIRED_TARGETS", raising=False)
     monkeypatch.setattr(bench, "usb_bus_report", lambda: pytest.fail("nothing is missing, so there is nothing to explain"))
 
-    assert bench.check_bench_complete(boards_for("sys11", "wpc", "data_east", "classic", "em")) == []
+    assert bench.check_bench_complete(boards_for("sys11", "wpc", "data_east", "classic", "em", "whitestar")) == []
 
 
 # --------------------------------------------------------------------------

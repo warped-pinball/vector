@@ -14,7 +14,7 @@ import plan  # noqa: E402
 
 
 def test_a_change_that_reaches_no_firmware_needs_no_bench():
-    result = plan.make_plan(["docs/index.md", "dev/tests/test_build_update.py", ".github/workflows/unit-tests.yml", "src/whitestar/main.py"], "lite")
+    result = plan.make_plan(["docs/index.md", "dev/tests/test_build_update.py", ".github/workflows/unit-tests.yml", "README.md"], "lite")
 
     assert result["run"] is False
     assert result["targets"] == {}

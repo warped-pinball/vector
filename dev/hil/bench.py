@@ -53,6 +53,7 @@ DEFAULT_GAMENAME = {
     "data_east": "GenericDE_",
     "em": "EM_machine_",
     "classic": "Generic_",
+    "whitestar": "GenericWS_",
 }
 
 # Boot is slow and variable, so we watch the console for the firmware saying
@@ -887,13 +888,9 @@ def buildable_targets():
 def bench_targets():
     """Targets the bench can actually flash and health-check.
 
-    Narrower than what the tree can build, and the gap is real: `whitestar`
-    has a systemConfig.py and nothing else - no config directory, so no generic
-    game config to boot it against and nothing for /api/game/configs_list to
-    return. A board running one of those targets turned up on the bench and the
-    harness had no way to say any of this: it offered too few targets with no
-    hint that the tree has seven, and a map entry naming one of the others died
-    on a bare KeyError three stages later.
+    A system needs a generic game config to boot its board against. One that
+    has none yet can be built but not driven, and a board map entry naming it
+    is refused with that reason instead of a KeyError three stages later.
     """
     ready = []
     for target in buildable_targets():
