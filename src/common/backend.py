@@ -2391,12 +2391,12 @@ def app_ball_search(request):
             }
     @end
     """
-    import BallSearch
+    import GameEvents
 
     return {
-        "per_game": None if BallSearch.searches is None else round(BallSearch.average / 256, 2),
-        "games": BallSearch.games,
-        "tilt_warnings": BallSearch.tilt_warnings,
+        "per_game": None if GameEvents.searches is None else round(GameEvents.average / 256, 2),
+        "games": GameEvents.games,
+        "tilt_warnings": GameEvents.tilt_warnings,
     }
 
 
@@ -2414,11 +2414,11 @@ def app_ball_search_reset(request):
         example: "ok"
     @end
     """
-    import BallSearch
+    import GameEvents
 
-    if BallSearch.searches is not None:
-        BallSearch.average = BallSearch.games = 0
-        BallSearch.save()
+    if GameEvents.searches is not None:
+        GameEvents.average = GameEvents.games = 0
+        GameEvents.save()
 
 
 @add_route("/api/tilt/warnings", auth=True)
@@ -2447,12 +2447,12 @@ def app_tilt_warnings(request):
         example: "ok"
     @end
     """
-    import BallSearch
+    import GameEvents
 
     warnings = request.data.get("warnings")
-    if BallSearch.tilt_warnings is None or isinstance(warnings, bool) or not isinstance(warnings, int) or not 0 <= warnings <= 99:
+    if GameEvents.tilt_warnings is None or isinstance(warnings, bool) or not isinstance(warnings, int) or not 0 <= warnings <= 99:
         return "warnings must be 0 to 99 on a title with tilt support", 400
-    BallSearch.set_tilt_warnings(warnings, bool(request.data.get("every_ball")))
+    GameEvents.set_tilt_warnings(warnings, bool(request.data.get("every_ball")))
 
 
 #
