@@ -35,5 +35,16 @@
         "Type": 2,
         "Address": 522,
         "Mask": 16
+    },
+    "Tilt": {
+        "Type": 30,
+        "Address": 524,
+        "Mask": 128
+    },
+    "Bonus": {
+        "Type": 1,
+        "Address": 17,
+        "Unit": 1000,
+        "Multiplier": [[515, 64, 0, 2], [515, 32, 0, 3]]
     }
 }

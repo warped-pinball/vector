@@ -1,40 +1,17 @@
-"""Balls in play in the live game state (common/GameStatus.game_report).
+"""Balls in play in the live game state (the board's DataMapper.add_game_events).
 
-Runs the board's GameStatus under CPython with its imports stood in, against
+Runs GameStatus and GameEvents on each hardware's own DataMapper under CPython (the game fixture), against
 real configs' Multiball sections.
 """
 
 from __future__ import annotations
 
-import importlib.util
 import json
-import sys
-import types
 from pathlib import Path
 
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-
-
-@pytest.fixture()
-def game(monkeypatch):
-    ram = bytearray(0x2000)
-    state = types.SimpleNamespace(game_status={}, gdata={}, gameCounter=0, active_format={})
-    in_play = {"GameActive": True}
-    stubs = {
-        "DataMapper": types.SimpleNamespace(get_in_play_data=lambda: dict(in_play), get_modes=lambda: {}),
-        "SharedState": state,
-        "logger": types.SimpleNamespace(logger_instance=types.SimpleNamespace(log=print)),
-        "origin": types.SimpleNamespace(push_game_state=lambda report: None),
-        "Shadow_Ram_Definitions": types.SimpleNamespace(shadowRam=ram),
-    }
-    for name, module in stubs.items():
-        monkeypatch.setitem(sys.modules, name, module)
-    spec = importlib.util.spec_from_file_location("GameStatus", REPO_ROOT / "src/common/GameStatus.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return types.SimpleNamespace(status=module, ram=ram, in_play=in_play, state=state)
 
 
 def config(path):
@@ -46,6 +23,7 @@ def config(path):
     [
         # proven in PinMAME: the trough count followed the simulated trough
         ("src/wpc/config/AttackMars_11.json", 0x825),
+        ("src/wpc/config/AttackMars_113b.json", 0x828),
         ("src/wpc/config/Medeival_L4.json", 0x8FE),
     ],
 )
@@ -56,7 +34,7 @@ def test_proven_addresses(path, trough):
 
 
 def test_report_counts_balls_in_play_during_a_game(game):
-    section = config("src/wpc/config/AttackMars_11.json")["Multiball"]
+    section = game.load("src/wpc/config/AttackMars_11.json")["Multiball"]
     game.state.gdata = {"Multiball": section}
     game.ram[section["Installed"]] = 4
     game.ram[section["Max"]] = 4
@@ -112,6 +90,19 @@ def close(ram, section, switches):
         ("src/sys11/config/DrDude_L1.json", 0x3E, [10, 11, 12, 13]),
         ("src/sys11/config/Pinbot_V2.json", 0x42, [16, 17, 18]),
         ("src/data_east/config/JurassicPark_513.json", 0x40, [9, 10, 11, 12, 13, 14, 15]),
+        # older WPC system code has no ball count; the OS switch state, proven in PinMAME
+        # (matrix position (column-1)*8 + row: switch 15 is 5, 41 is 25)
+        ("src/wpc/config/FishTales_L4.json", 0x20, [5, 6, 7, 8]),
+        ("src/wpc/config/FishTales_L5.json", 0x20, [5, 6, 7, 8]),
+        ("src/wpc/config/Hurricane_L2.json", 0x23, [5, 6, 7, 8]),
+        ("src/wpc/config/DoctorWho_L2.json", 0x22, [13, 14, 15, 16]),
+        ("src/wpc/config/Dracula_L1.json", 0x22, [25, 26, 27, 28, 32]),
+        # Classics: raw switch state, proven in PinMAME (game starts or serves only with these closed)
+        ("src/classic/config/Catacomb_1.json", 0x3A, [33, 34, 35]),
+        ("src/classic/config/Orbitor1_1.json", 0x3A, [33, 34]),
+        ("src/classic/config/Fathom_08.json", 0x3B, [1, 2, 3]),
+        ("src/classic/config/Centaur_08.json", 0x3B, [1, 2, 17]),
+        ("src/classic/config/FireballClsc_1.json", 0x3B, [28, 29, 30]),
     ],
 )
 def test_switch_configs(path, address, trough):
@@ -122,7 +113,7 @@ def test_switch_configs(path, address, trough):
 
 
 def test_switches_count_the_balls_that_are_not_home(game):
-    section = config("src/whitestar/config/Monopoly_303.json")["Multiball"]  # trough 11-14, locks 20-22
+    section = game.load("src/whitestar/config/Monopoly_303.json")["Multiball"]  # trough 11-14, locks 20-22
     game.state.gdata = {"Multiball": section}
     # game over: all four balls in the trough, which is how many it learns are installed
     game.in_play["GameActive"] = False
@@ -139,9 +130,38 @@ def test_switches_count_the_balls_that_are_not_home(game):
     assert game.status.game_report()["BallsInPlay"] == 3
 
 
+def test_opto_switches_are_home_when_open(game):
+    """Dracula's castle lock optos read 0 in the OS switch state while a ball blocks them."""
+    section = game.load("src/wpc/config/Dracula_L1.json")["Multiball"]
+    game.state.gdata = {"Multiball": section}
+    optos = section["Opto"]
+
+    def state(closed, blocked):
+        close(game.ram, section, closed)
+        for n in optos:
+            bit = 1 << ((n - 1) % 8)
+            if n in blocked:
+                game.ram[section["Address"] + (n - 1) // 8] &= ~bit
+            else:
+                game.ram[section["Address"] + (n - 1) // 8] |= bit
+
+    game.in_play["GameActive"] = False
+    state([25, 26, 27], [])  # game over, three balls in the trough
+    game.status.game_report()
+    game.in_play["GameActive"] = True
+    state([26, 27], [])
+    assert game.status.game_report()["BallsInPlay"] == 1
+    state([27], [35])  # one locked in the castle, one in play
+    assert game.status.game_report()["BallsInPlay"] == 1
+    state([], [35, 36])  # castle multiball about to start: 1 in play
+    assert game.status.game_report()["BallsInPlay"] == 1
+    state([], [])  # castle released: three in play
+    assert game.status.game_report()["BallsInPlay"] == 3
+
+
 def test_switches_learn_while_a_game_is_on(game):
     """Booted mid game: it never counts more balls than it has seen home."""
-    section = config("src/sys11/config/Elvira_LA2.json")["Multiball"]
+    section = game.load("src/sys11/config/Elvira_LA2.json")["Multiball"]
     game.state.gdata = {"Multiball": section}
     close(game.ram, section, [12, 13])
     assert game.status.game_report()["BallsInPlay"] == 0
@@ -149,7 +169,7 @@ def test_switches_learn_while_a_game_is_on(game):
     assert game.status.game_report()["BallsInPlay"] == 1
 
 
-RAM_SIZE = {"sys11": 0x800, "whitestar": 0x2000, "data_east": 0x2000}
+RAM_SIZE = {"sys11": 0x800, "whitestar": 0x2000, "data_east": 0x2000, "wpc": 0x2000}
 
 
 @pytest.mark.parametrize("system", sorted(RAM_SIZE))
@@ -161,6 +181,7 @@ def test_switch_layout_holds_in_every_config(system):
             found += 1
             out = section["Out"]
             assert out and len(set(out)) == len(out), path.name
-            assert all(1 <= n <= 64 for n in out), path.name
+            assert all(1 <= n <= 64 for n in out + section.get("Opto", [])), path.name
+            assert not set(out) & set(section.get("Opto", [])), path.name
             assert section["Address"] + 8 <= RAM_SIZE[system], path.name
-    assert found > 10
+    assert found >= (4 if system == "wpc" else 10)
