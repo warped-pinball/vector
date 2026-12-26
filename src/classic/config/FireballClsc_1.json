@@ -35,5 +35,15 @@
         "Type": 2,
         "Address": 522,
         "Mask": 16
+    },
+    "Tilt": {
+        "Type": 30,
+        "Address": 524,
+        "Mask": 128
+    },
+    "Multiball": {
+        "Type": 2,
+        "Address": 59,
+        "Out": [8, 24, 28, 29, 30]
     }
 }

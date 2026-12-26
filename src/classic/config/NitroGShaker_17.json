@@ -30,5 +30,10 @@
     "HighScores": {
         "Type": 30,
         "ScoreAdr": 683
+    },
+    "Tilt": {
+        "Type": 30,
+        "Address": 524,
+        "Mask": 128
     }
 }
