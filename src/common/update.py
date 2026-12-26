@@ -364,6 +364,8 @@ def apply_update(url, skip_signature_check=False, expected_sha256=None):
 
             yield {"log": "Validating signature and checksum", "percent": 30}
             validate_signature(skip_signature_check=skip_signature_check, expected_sha256=expected_sha256)
+            # not needed while writing files, where running out of RAM can cost the board a file
+            _unload_signature_code()
             header = read_header()
 
             # the compressed format is installed by write_stream, the older one of base64 lines by write_files

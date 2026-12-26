@@ -244,6 +244,44 @@ def test_update_button_takes_a_board_to_the_compressed_update(board, monkeypatch
     assert files_on(board.flash) == NEW
 
 
+def rsa_loaded():
+    return [name for name in sys.modules if name == "rsa" or name.startswith("rsa.")]
+
+
+@pytest.mark.parametrize("url", [USUAL_URL, URL])
+def test_signature_code_is_out_of_ram_while_files_are_written(board, monkeypatch, url):
+    serve_updates(board, make_build(board.tmp, "build", NEW))
+    imports_from_flash(board, monkeypatch)
+    for name in ("phew", "phew.server", "discovery", "reset_control", "machine", "time"):
+        monkeypatch.setitem(sys.modules, name, mock.MagicMock())
+    update = this_updater()
+
+    def validate_signature(**kwargs):
+        for name in ("rsa", "rsa.pkcs1"):
+            monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
+
+    monkeypatch.setattr(update, "validate_signature", validate_signature)
+    loaded = [rsa_loaded() for step in update.apply_update(url) if step.get("log", "").startswith("Writing /")]
+    assert loaded and not any(loaded)
+
+
+def test_usual_update_file_frees_the_signature_code_an_older_updater_left(board, monkeypatch):
+    serve_updates(board, make_build(board.tmp, "build", NEW))
+    put_old_firmware(board)
+    imports_from_flash(board, monkeypatch)
+    old = load(REPO_ROOT / "dev" / "tests" / "data" / "updaters" / "2_0_4.py", "old_update")
+    list(old.download_update(USUAL_URL))
+    for name in ("rsa", "rsa.pkcs1"):
+        monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
+
+    steps = old.write_files()
+    assert next(steps)["log"] == "Writing /confirm_compatibility.py"
+    # by the second file the first one has run, and nothing has been replaced yet
+    next(steps)
+    assert not rsa_loaded()
+    assert files_on(board.flash).items() >= OLD.items()
+
+
 @pytest.mark.parametrize("system", ["classic", "data_east", "em", "sys11", "whitestar", "wpc"])
 def test_every_board_reads_the_pointer_to_the_compressed_update(system):
     config = load(REPO_ROOT / "src" / system / "systemConfig.py", f"{system}_config")
