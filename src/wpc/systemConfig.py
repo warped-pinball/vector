@@ -5,7 +5,7 @@ updatesURL = "http://software.warpedpinball.com/vector/wpc/latest-v2.json"
 resetClipDocsURL = "https://docs.warpedpinball.com/guides/wpc/manual/#reset-clip"
 
 # Firmware version for the WPC build
-SystemVersion = "2.1.8"
+SystemVersion = "2.1.9"
 
 
 # System specific scheduled tasks
