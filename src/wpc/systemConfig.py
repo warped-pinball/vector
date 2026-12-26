@@ -1,11 +1,11 @@
 vectorSystem = "wpc"
-updatesURL = "http://software.warpedpinball.com/vector/wpc/latest.json"
+updatesURL = "http://software.warpedpinball.com/vector/wpc/latest-v2.json"
 
 # Where the reset clip goes on this board, linked from the HDWR01 fault
 resetClipDocsURL = "https://docs.warpedpinball.com/guides/wpc/manual/#reset-clip"
 
 # Firmware version for the WPC build
-SystemVersion = "2.1.8"
+SystemVersion = "2.1.9"
 
 
 # System specific scheduled tasks

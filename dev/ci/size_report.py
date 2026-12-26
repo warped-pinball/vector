@@ -417,7 +417,7 @@ def render_storage(data: dict) -> str:
 
     lines += ["", "<details><summary>Update file, file counts and where the space goes</summary>", ""]
     lines += [
-        "| Target | Update file | vs base | Compressed update (not in use yet) | Files | vs base | Lost to blocks and directories | " + " | ".join(c.capitalize() for c in CATEGORIES) + " |",
+        "| Target | Update file | vs base | Compressed update | Files | vs base | Lost to blocks and directories | " + " | ".join(c.capitalize() for c in CATEGORIES) + " |",
         "|---|--:|--:|--:|--:|--:|--:|" + "--:|" * len(CATEGORIES),
     ]
     for target in data["targets"].values():

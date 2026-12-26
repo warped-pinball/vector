@@ -1,4 +1,4 @@
-VectorVersion = "2.1.10"
+VectorVersion = "2.1.11"
 
 # counts game start cycles
 gameCounter = 0
@@ -15,7 +15,7 @@ gdata = {}
 # game status
 game_status = {}
 
-# latest.json's signed release record ({"payload", "signature"}, about 2 KB) and when it was
+# latest-v2.json's signed release record ({"payload", "signature"}, about 2 KB) and when it was
 # last asked for.  Kept here, not in update.py, so update.py can be unloaded between checks.
 release = None
 release_tried = 0

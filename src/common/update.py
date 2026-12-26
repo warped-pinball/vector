@@ -106,7 +106,7 @@ def _public_key():
 
 
 def verify_release(latest):
-    """Return the release record from latest.json once its signature checks out, otherwise raise.
+    """Return the release record from latest-v2.json once its signature checks out, otherwise raise.
 
     latest["signed"]["payload"] is the record as a JSON string, signed (PKCS#1 v1.5, SHA-256) with the
     same Warped Pinball key as the update files; nothing outside it is trusted.
@@ -143,12 +143,13 @@ def _release_record(payload):
 
 
 def refresh_release():
-    """Fetch latest.json and keep its signed release record once the signature checks out.
+    """Fetch latest-v2.json and keep its signed release record once the signature checks out.
 
     It is kept in SharedState, so the update check answers from memory instead
     of going out while a page is loading.
 
-    backend schedules this once WiFi is up and every few hours after. latest.json comes
+    latest-v2.json names the compressed update; latest.json, which older releases read, names
+    the usual one. backend schedules this once WiFi is up and every few hours after. It comes
     over plain HTTP; only its signed release record is used.
     """
     from gc import collect as gc_collect
