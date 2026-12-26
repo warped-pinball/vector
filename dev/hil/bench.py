@@ -53,6 +53,7 @@ DEFAULT_GAMENAME = {
     "data_east": "GenericDE_",
     "em": "EM_machine_",
     "classic": "Generic_",
+    "whitestar": "GenericWS_",
 }
 
 # Boot is slow and variable, so we watch the console for the firmware saying
@@ -887,13 +888,9 @@ def buildable_targets():
 def bench_targets():
     """Targets the bench can actually flash and health-check.
 
-    Narrower than what the tree can build, and the gap is real: `whitestar`
-    has a systemConfig.py and nothing else - no config directory, so no generic
-    game config to boot it against and nothing for /api/game/configs_list to
-    return. A board running one of those targets turned up on the bench and the
-    harness had no way to say any of this: it offered too few targets with no
-    hint that the tree has seven, and a map entry naming one of the others died
-    on a bare KeyError three stages later.
+    A system needs a generic game config to boot its board against. One that
+    has none yet can be built but not driven, and a board map entry naming it
+    is refused with that reason instead of a KeyError three stages later.
     """
     ready = []
     for target in buildable_targets():
@@ -1930,8 +1927,18 @@ SET_CONFIG_SNIPPET = ";".join(
     ]
 )
 
+# An EM board takes its game name from its own settings record, not from the
+# config bundle.
+SET_EM_NAME_SNIPPET = ";".join(
+    [
+        "e = ds.read_record('EMData', 0)",
+        "e['gamename'] = '{name}'",
+        "ds.write_record('EMData', e, 0)",
+    ]
+)
 
-def set_game_config(connection, gamename):
+
+def set_game_config(connection, gamename, em_name=None):
     """Point a board at one game config and prove the value survived the write.
 
     The read-back is the load-bearing part. `gamename` is a fixed-width field
@@ -1939,11 +1946,17 @@ def set_game_config(connection, gamename):
     accepted, and then never matches any config on the next boot. Catching it
     here costs nothing; catching it after the boot costs a boot cycle and
     reports a confusing CONF01.
+
+    `em_name` is the game name to give an EM board, which has no use for
+    `gamename`.
     """
     if "'" in gamename or "\\" in gamename:
         raise CheckFailure(f"config name {gamename!r} contains a quote or backslash")
 
-    output = Repl(connection).enter().exec(SET_CONFIG_SNIPPET.format(gamename=gamename))
+    snippet = SET_CONFIG_SNIPPET.format(gamename=gamename)
+    if em_name:
+        snippet += ";" + SET_EM_NAME_SNIPPET.format(name=em_name)
+    output = Repl(connection).enter().exec(snippet)
 
     stored = None
     for line in output.splitlines():

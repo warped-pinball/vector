@@ -56,7 +56,7 @@ from bench import (  # noqa: E402
 
 # Pinned, like every other third-party input to this bench. Bumping it means
 # reviewing what changed in the flashing sequence first.
-TRENCH_COAT_COMMIT = "8043972cd07969f4e5af7d348296b1f33dc7d51b"
+TRENCH_COAT_COMMIT = "2fa9a7c1bdadf6832470af4086c9abf4c4c5417a"
 TRENCH_COAT_URL = "https://github.com/warped-pinball/trench-coat"
 
 # Which bundled UF2 belongs to which bench target.
@@ -65,6 +65,7 @@ TARGET_UF2 = {
     "data_east": "Vector_DataEast_v1.uf2",
     "sys11": "vector_system_11_and_9_v4.uf2",
     "classic": "Vector_Classics_V1.uf2",
+    "whitestar": "vector_Whitestar_V1.uf2",
     "em": "Vector_WPC_v5.uf2",  # EM runs on the WPC OS (see TrenchCoat's series menu)
 }
 
@@ -263,7 +264,7 @@ def flash(port, target, root):
     core.graceful_exit = refuse_to_exit
 
     log(f"    handing over to TrenchCoat: nuke.uf2, then {uf2.name}")
-    core.flash_firmware(str(uf2))
+    core.flash_firmware(core.FirmwareSelection.from_custom(str(uf2), system=target))
 
     # flash_firmware only returns cleanly once the board is back as a serial
     # port, so reaching here is the success condition.
