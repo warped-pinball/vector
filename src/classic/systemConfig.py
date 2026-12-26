@@ -5,7 +5,7 @@ updatesURL = "http://software.warpedpinball.com/vector/classic/latest-v2.json"
 resetClipDocsURL = "https://docs.warpedpinball.com/guides/classic/manual/#reset-clip"
 
 # Firmware version for the Classic build
-SystemVersion = "2.1.6"
+SystemVersion = "2.1.7"
 
 
 # System specific scheduled tasks
