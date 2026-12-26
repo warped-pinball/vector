@@ -1089,10 +1089,11 @@ def add_game_events(data):
         goes into play, with the ball number unchanged.
     "Multiball": {"Type": 1, "Installed", "Max", "Trough", "Held"}
         The system's own count: min(installed, max) - trough - held in locks.
-    "Multiball": {"Type": 2, "Address", "Out": [switches], "Opto": [switches]}
+    "Multiball": {"Type": 2, "Address", "Out": [switches], "Opto": [switches], "Locked": a}
         Older system code with no count: balls installed - balls home, from
         the switch state (column 1 at Address, switch = (column-1)*8 + row).
-        Out bits are 1 with a ball there, Opto bits 0.
+        Out bits are 1 with a ball there, Opto bits 0. Locked is the game's
+        count of balls in a lock no switch sees (the Fish Tales reel).
     """
     global _balls
     active = data.get("GameActive")
@@ -1114,6 +1115,8 @@ def add_game_events(data):
         for n in multi.get("Opto", ()):
             n -= 1
             home += 1 - ((shadowRam[adr + (n >> 3)] >> (n & 7)) & 1)
+        if "Locked" in multi:
+            home += shadowRam[multi["Locked"]]
         if home > _balls:
             _balls = home
         if active:
