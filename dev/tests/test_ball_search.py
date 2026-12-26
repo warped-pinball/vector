@@ -414,7 +414,7 @@ def test_a_link_config_lays_its_own_sections_over_its_target(monkeypatch, tmp_pa
     lines = [
         'Base_1{"GameInfo": {"GameName": "Game"}, "BallInPlay": {"Type": 1, "Address": 5}, "Tilt": {"Type": 10, "Address": 100}}',
         'Link_2{"GameInfo": {"GameName": "Game", "LinkTo": "Base_1"}, "Tilt": {"Type": 10, "Address": 104}}',
-        'Plain_3{"GameInfo": {"GameName": "Game", "LinkTo": "Base_1"}}',
+        'Plain_3{"GameInfo": {"GameName": "Other Name", "LinkTo": "Base_1"}}',
     ]
     for name in ("logger", "SPI_DataStore", "SharedState", "faults", "deflate"):
         monkeypatch.setitem(sys.modules, name, types.SimpleNamespace(logger_instance=types.SimpleNamespace(log=lambda line: None)))
@@ -424,6 +424,7 @@ def test_a_link_config_lays_its_own_sections_over_its_target(monkeypatch, tmp_pa
     monkeypatch.setattr(loader, "iter_config_lines", lambda: iter(lines))
 
     assert loader.find_config_in_file("Link_2") == {"GameInfo": {"GameName": "Game"}, "BallInPlay": {"Type": 1, "Address": 5}, "Tilt": {"Type": 10, "Address": 104}}
+    assert loader.find_config_in_file("Plain_3")["GameInfo"] == {"GameName": "Other Name"}
     assert loader.find_config_in_file("Plain_3")["Tilt"] == {"Type": 10, "Address": 100}
     assert loader.find_config_in_file("Base_1")["Tilt"] == {"Type": 10, "Address": 100}
 
