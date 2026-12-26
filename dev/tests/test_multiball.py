@@ -183,6 +183,35 @@ def test_a_ball_locked_where_no_switch_sees_it_is_not_in_play(game, name, locked
     assert game.status.game_report()["BallsInPlay"] == 3
 
 
+def test_a_rise_in_balls_in_play_has_to_last(game):
+    """A ball rolling to its lock as the next one is served is not a multiball."""
+    section = game.load("src/wpc/config/FishTales_L4.json")["Multiball"]
+    game.state.gdata = {"Multiball": section}
+    game.events._MULTIBALL_MS = game.hold
+    game.in_play["GameActive"] = False
+    close(game.ram, section, [6, 7, 8])
+    game.status.game_report()
+    game.in_play["GameActive"] = True
+    close(game.ram, section, [7, 8])
+    assert game.status.game_report()["BallsInPlay"] == 1
+    # the next ball is served before the game has counted the locked one
+    close(game.ram, section, [8])
+    assert game.status.game_report()["BallsInPlay"] == 1
+    game.clock[0] += 2000
+    assert game.status.game_report()["BallsInPlay"] == 1
+    game.ram[section["Locked"]] = 1
+    game.clock[0] += 2000
+    assert game.status.game_report()["BallsInPlay"] == 1
+    # a real multiball lasts, and a drained ball shows at once
+    game.ram[section["Locked"]] = 0
+    close(game.ram, section, [])
+    assert game.status.game_report()["BallsInPlay"] == 1
+    game.clock[0] += game.hold
+    assert game.status.game_report()["BallsInPlay"] == 3
+    close(game.ram, section, [8])
+    assert game.status.game_report()["BallsInPlay"] == 2
+
+
 def test_switches_learn_while_a_game_is_on(game):
     """Booted mid game: it never counts more balls than it has seen home."""
     section = game.load("src/sys11/config/Elvira_LA2.json")["Multiball"]
