@@ -266,14 +266,11 @@ def build_update_file(
     version: str,
     private_key_path: Optional[str],
     target_hardware: str = "sys11",
-    tiny: bool = False,
 ):
     """
     1) Create one JSON line of metadata at the top.
     2) Then a line per file in 'build_dir' (plus remove_extra_files.py).
     3) Finally one line containing {"sha256": "...", "signature": "..."} at the bottom.
-
-    When ``tiny`` is True only ``update.mpy`` is included instead of all files.
     """
 
     build_dir_path = Path(build_dir)
@@ -288,21 +285,15 @@ def build_update_file(
         build_confirm_compatibility_code(target_hardware),
     ]
 
-    if tiny:
-        update_file_path = build_dir_path / "update.mpy"
-        file_lines.append(
-            make_file_line("update.mpy", get_file_contents(update_file_path), custom_log=f"Uploading {update_file_path}"),
-        )
-    else:
-        # remove extra files
-        file_lines.append(build_remove_extra_files_code(build_dir))
+    # remove extra files
+    file_lines.append(build_remove_extra_files_code(build_dir))
 
-        # update files
-        for root, _, files in os.walk(build_dir_path):
-            for file_name in sorted(files):
-                file_path = Path(root) / file_name
-                relative_path = os.path.relpath(file_path, build_dir_path).replace("\\", "/")
-                file_lines.append(make_file_line(relative_path, get_file_contents(str(file_path))))
+    # update files
+    for root, _, files in os.walk(build_dir_path):
+        for file_name in sorted(files):
+            file_path = Path(root) / file_name
+            relative_path = os.path.relpath(file_path, build_dir_path).replace("\\", "/")
+            file_lines.append(make_file_line(relative_path, get_file_contents(str(file_path))))
 
     # remove update file at the end of the process
     file_lines.append(build_remove_update_file_code())
@@ -387,7 +378,6 @@ def main():
         help="Target system for the update (e.g., data_east, sys11, whitestar, wpc, em, etc.)",
     )
     parser.add_argument("--private-key", help="Path to a PEM-encoded private key for signing.")
-    parser.add_argument("--tiny", action="store_true", help="Build a tiny update containing only update.mpy.")
     parser.add_argument("--stream-output", help="Also write the compressed update here.")
     args = parser.parse_args()
 
@@ -398,7 +388,6 @@ def main():
         version=args.version,
         private_key_path=args.private_key,
         target_hardware=args.target_hardware,
-        tiny=args.tiny,
     )
     if args.stream_output:
         build_stream_file(build_dir, args.stream_output, args.version, args.private_key, args.target_hardware)

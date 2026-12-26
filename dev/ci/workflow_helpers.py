@@ -45,8 +45,7 @@ def pr_raw_artifact_metadata(targets: Iterable[Dict[str, Any]]) -> List[Dict[str
     for target in targets:
         filename = target.get("raw_filename", target["artifact"])
         metadata.append({"label": target["label"], "source": target["output"], "filename": filename})
-        if not target.get("tiny"):
-            metadata.append({"label": target["label"], "smaller": True, "source": compressed_update_file(target["output"]), "filename": compressed_update_file(filename)})
+        metadata.append({"label": target["label"], "smaller": True, "source": compressed_update_file(target["output"]), "filename": compressed_update_file(filename)})
     return metadata
 
 
@@ -81,7 +80,7 @@ def determine_versions(
 
     version = f"{base_version}{suffix}"
     target_versions = {key: f"{value}{suffix}" for key, value in target_base_versions.items()}
-    release_files = "\n".join(name for target in targets for name in (target["output"],) + (() if target.get("tiny") else (compressed_update_file(target["output"]),)))
+    release_files = "\n".join(name for target in targets for name in (target["output"], compressed_update_file(target["output"])))
 
     return DetermineResult(
         version=version,
@@ -138,8 +137,7 @@ def build_updates(
     """Build every target's update file, and with it the same update in the compressed format."""
     for target in targets:
         target_id = target["id"]
-        hardware_id = target.get("hardware_id", target_id)
-        _run_command(["python", "dev/build.py", "--build-dir", build_dir, "--target_hardware", hardware_id])
+        _run_command(["python", "dev/build.py", "--build-dir", build_dir, "--target_hardware", target_id])
 
         base_command = [
             "python",
@@ -151,13 +149,10 @@ def build_updates(
             "--version",
             target_versions[target_id],
             "--target_hardware",
-            hardware_id,
+            target_id,
+            "--stream-output",
+            compressed_update_file(target["output"]),
         ]
-
-        if target.get("tiny"):
-            base_command.append("--tiny")
-        else:
-            base_command += ["--stream-output", compressed_update_file(target["output"])]
 
         if sign and private_key:
             with tempfile.NamedTemporaryFile("w", delete=False) as key_file:
@@ -174,9 +169,10 @@ def build_updates(
 def prepare_pr_artifacts(targets: Iterable[Dict[str, Any]], artifact_dir: Path) -> None:
     artifact_dir.mkdir(parents=True, exist_ok=True)
     for target in targets:
-        files = [(target["output"], target["artifact"])]
-        if not target.get("tiny"):
-            files.append((compressed_update_file(target["output"]), compressed_update_file(target["artifact"])))
+        files = [
+            (target["output"], target["artifact"]),
+            (compressed_update_file(target["output"]), compressed_update_file(target["artifact"])),
+        ]
         for source, name in files:
             if Path(source).exists():
                 shutil.copy2(source, artifact_dir / name)
