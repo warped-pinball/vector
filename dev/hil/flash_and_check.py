@@ -41,6 +41,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import bench  # noqa: E402
+import em_checks  # noqa: E402
 from api_checks import check_switch_diagnostics  # noqa: E402
 from bench import (  # noqa: E402
     _TIMINGS,
@@ -148,13 +149,16 @@ def health_check_usb(board):
     log(f"    switch diagnostics: {len(diagnostics)} records")
 
     expected_config = DEFAULT_GAMENAME[target]
+    # An EM board answers with its game's name, and flashing put that back to
+    # the factory one.
+    expected_active = em_checks.FACTORY_NAME if target == "em" else expected_config
     if safe_mode:
         log("    skipping active-config check (board is in safe mode)")
     else:
         active = get(client, "/api/game/active_config")
         log(f"    active config: {active}")
-        if expected_config not in json.dumps(active):
-            raise CheckFailure(f"active config {active!r} is not the {expected_config!r} we flashed")
+        if expected_active not in json.dumps(active):
+            raise CheckFailure(f"active config {active!r} is not the {expected_active!r} we flashed")
 
     leaders = get(client, "/api/leaders")
     if leaders is None:
@@ -354,6 +358,17 @@ def check_radio_restart(board):
 OVERRIDE_NAME = "WP-HIL-OVERRIDE"
 
 
+def restart(board):
+    """Restart the board and return a client for the new boot."""
+    board["client"].close()
+    board["client"] = None
+    reset_board(board["port"])
+    connection, board["boot_log"] = boot_and_watch(board["port"], build_dir=REPO_ROOT / "build" / board["target"])
+    prime_usb(connection)
+    board["client"] = UsbApiClient(connection)
+    return board["client"]
+
+
 def check_network_name_override(board):
     """A name set by hand survives a restart and is the one the board uses.
 
@@ -362,19 +377,13 @@ def check_network_name_override(board):
     the automatic name again. Clearing is in a finally: a board left on the
     test name would fail every config in the matrix.
     """
-    port = board["port"]
     client = board["client"]
     try:
         saved = get(client, "/api/settings/set_network_name", payload={"name": OVERRIDE_NAME.lower()})
         if not isinstance(saved, dict) or saved.get("name") != OVERRIDE_NAME:
             raise CheckFailure(f"set_network_name answered {saved!r}, expected the cleaned name {OVERRIDE_NAME!r}")
 
-        client.close()
-        board["client"] = None
-        reset_board(port)
-        connection, _boot_log = boot_and_watch(port)
-        prime_usb(connection)
-        client = board["client"] = UsbApiClient(connection)
+        client = restart(board)
 
         names = get(client, "/api/settings/get_network_name")
         log(f"    network name after restart: {names}")
@@ -539,6 +548,10 @@ def main():
                 log("    HTTP API OK")
 
             check_network_name_override(b)
+            if b["target"] == "em":
+                em_checks.save_settings(b["client"])
+                em_checks.check_saved_settings(restart(b), "after a restart")
+                em_checks.check_calibration(b["client"])
             if args.resources:
                 # Last, after the name check's restart, because it stops the
                 # board's app. A number that cannot
@@ -551,6 +564,8 @@ def main():
                     )
                 except Exception as exc:  # noqa: BLE001
                     log(f"::warning::could not measure RAM and flash on {b['port']} ({b['target']}): {exc}")
+            if b["target"] == "em":
+                em_checks.play_game(b["client"].ser)
         except Exception as exc:
             log(f"::error::{exc if isinstance(exc, CheckFailure) else f'unexpected error: {exc}'}")
             _dump_boot_log(b)

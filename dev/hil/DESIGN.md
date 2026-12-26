@@ -14,16 +14,18 @@ guide to the bench itself.
 | The API answers over USB and over WiFi | flash + health check |
 | The security fixes hold (auth, signed updates) | security checks |
 | Every game config can be set and booted | config matrix |
+| EM settings, sensor calibration and a whole EM game | flash + health check |
 
-Not covered: gameplay and bus behaviour (the boards are bare, no machine is
-attached), the access point setup flow, and updating from older releases.
+Not covered: gameplay and bus behaviour on the ROM based systems (the boards
+are bare, no machine is attached), the access point setup flow, and updating from older releases.
 
 ## The bench
 
 - Host: the mini PC `vector-HIL` (x86, Ubuntu), registered as a runner with the
   label `vector-hil`. It takes one job at a time.
-- Boards: `sys11`, `wpc`, `data_east` and `classic`, bare, powered over USB, on
-  WiFi on the bench network. Every run needs all four, and a missing one fails
+- Boards: `sys11`, `wpc`, `data_east`, `classic`, `em` and `whitestar`,
+  bare, powered over USB, on
+  WiFi on the bench network. Every run needs all six, and a missing one fails
   the run (`REQUIRED_TARGETS` in `plan.py`).
 - Hub: a hub that switches power per port, so a hung board can be power cycled
   without anyone touching it.
@@ -176,6 +178,7 @@ password over the challenge, path, query and body.
 | `bench.py` | everything the stages share: inventory, flashing, booting, the USB API client |
 | `recover.py` | the recovery steps |
 | `flash_and_check.py`, `security_checks.py`, `config_matrix.py` | the three test stages |
+| `em_checks.py` | the extra checks for the EM board, run by `flash_and_check.py` |
 | `trench_coat.py` | drives TrenchCoat for the reflash and for boards stuck in the bootloader |
 | `boot_soak.py` | manual tool: reboot one board in a loop |
 | `setup-runner.sh` | sets up a new runner host |
