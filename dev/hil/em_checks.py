@@ -7,15 +7,17 @@ the em target after the health check every board gets.
 
   save_settings, check_saved_settings - every setting saves, is held to its limits, and is still
                     there after a restart
-  check_calibration - the sensor calibration finds both thresholds
+  check_calibration - the calibration call completes and stores a low and a high
   play_game - a whole game: lamp off, score pulses, lamp on, and the
                     score lands on the leaderboard
 
 Nothing is wired to the bench board, so play_game stands in for the machine
-from the board itself: it pulls the Game Over input the way the lamp would,
-and moves the sensor thresholds past the idle level, which reads as a pulse
-on every coil. Everything after those two points is the real thing: the
-comparators, the shift registers, PIO, DMA, the filter and the score code.
+from the board itself. For the lamp it pulls the Game Over input low, open
+drain, because the board's own pull-up beats the Pico's pull-down. With no
+sensors every score channel reads the same at any threshold, so a pulse comes
+from inverting the Pico's sensor data input for a moment. The shift registers,
+PIO, DMA, the filter and the score code are the real thing. The comparators
+and the sensors themselves are not covered.
 """
 
 from bench import CheckFailure, Repl, get, log
@@ -65,9 +67,9 @@ def check_saved_settings(client, when):
     log(f"    EM settings OK {when}")
 
 
-# The calibration sweeps both thresholds through 20000 to 45535 and stores the
-# point halfway between where each one starts to read as a pulse. A sweep that
-# finds nothing counts as 0, which drags the halfway point out of this range.
+# This does not prove the thresholds. The calibration stores the point halfway
+# between where its two sweeps first read a pulse, and with nothing wired both
+# read one at their first step, 20000 and 45535, so the middle is always 32767.
 CALIBRATION_RANGE = (24000, 42000)
 CALIBRATION_TIMEOUT = 90
 
@@ -80,7 +82,7 @@ def check_calibration(client):
     midpoint = (result["low"] + result["high"]) // 2
     if not CALIBRATION_RANGE[0] <= midpoint <= CALIBRATION_RANGE[1]:
         raise CheckFailure(f"the sensor calibration did not find both thresholds: {result}")
-    log(f"    EM sensor calibration OK: low {result['low']}, high {result['high']}")
+    log(f"    EM sensor calibration completed (nothing wired, so the thresholds are not proven): low {result['low']}, high {result['high']}")
 
 
 PULSES = 4
@@ -89,7 +91,7 @@ PULSES = 4
 # as often as the scheduler does.
 GAME_SNIPPET = """
 import time
-from machine import Pin
+from machine import Pin, mem32
 import ScoreTrack, sensorRead
 import SharedState as S
 import SPI_DataStore as ds
@@ -111,26 +113,48 @@ def run(ms):
             ScoreTrack.CheckForNewScores()
         time.sleep_ms(5)
 
-Pin(21, Pin.IN, Pin.PULL_DOWN)
-run(2000)
-print('EM lamp_on', sensorRead.gameActive())
-Pin(21, Pin.IN, Pin.PULL_UP)
-run(12000)
-print('EM lamp_off', sensorRead.gameActive())
-print('EM active', S.game_status['game_active'])
-idle = sensorRead.lowPwm.duty_u16()
-for _ in range(%d):
-    sensorRead.lowPwm.duty_u16(50000)
-    run(200)
-    sensorRead.lowPwm.duty_u16(idle)
-    run(300)
-run(1000)
-print('EM scores', [ScoreTrack.getPlayerScore(p) for p in range(4)])
-Pin(21, Pin.IN, Pin.PULL_DOWN)
-run(12000)
-print('EM over', S.game_status['game_active'])
-print('EM leaders', [ds.read_record('leaders', i)['score'] for i in range(4)])
-Pin(21, Pin.IN)
+# IO_BANK0 GPIO12_CTRL on the RP2350; INOVER is bits 17:16, 1 inverts the input.
+CTRL = 0x40028000 + 12 * 8 + 4
+normal = mem32[CTRL] & ~(3 << 16)
+
+def channels(inverted):
+    mem32[CTRL] = normal | (inverted << 16)
+    time.sleep_ms(50)
+    seen = set()
+    for _ in range(50):
+        at = sensorRead.dma_sensor.WRITE_ADDR_REG
+        seen.add(mem32[(at & ~0x1FFF) + ((at - 4) & 0x1FFF)] & ScoreTrack.sensorBitMask)
+        time.sleep_ms(1)
+    return seen
+
+try:
+    # Idle is whichever way round every score channel is off.
+    levels = [channels(0), channels(1)]
+    idle = 0 if levels[0] == {0} else 1
+    print('EM channels', levels[idle] == {0} and levels[1 - idle] == {ScoreTrack.sensorBitMask})
+    mem32[CTRL] = normal | (idle << 16)
+
+    Pin(21, Pin.OPEN_DRAIN, value=0)
+    run(2000)
+    print('EM lamp_on', sensorRead.gameActive())
+    Pin(21, Pin.IN)
+    run(12000)
+    print('EM lamp_off', sensorRead.gameActive())
+    print('EM active', S.game_status['game_active'])
+    for _ in range(%d):
+        mem32[CTRL] = normal | ((1 - idle) << 16)
+        run(200)
+        mem32[CTRL] = normal | (idle << 16)
+        run(300)
+    run(1000)
+    print('EM scores', [ScoreTrack.getPlayerScore(p) for p in range(4)])
+    Pin(21, Pin.OPEN_DRAIN, value=0)
+    run(12000)
+    print('EM over', S.game_status['game_active'])
+    print('EM leaders', [ds.read_record('leaders', i)['score'] for i in range(4)])
+finally:
+    Pin(21, Pin.IN)
+    mem32[CTRL] = normal
 ds.blankStruct('leaders')
 ds.blankStruct('EMData')
 """
@@ -150,6 +174,7 @@ def play_game(connection):
     # One pulse on every coil is one point on every reel.
     score = PULSES * int("1" * SETTINGS["reels_per_player"]) * 10 ** SETTINGS["dummy_reels"]
     wanted = {
+        "channels": "True",
         "lamp_on": "0",
         "lamp_off": "1",
         "active": "True",

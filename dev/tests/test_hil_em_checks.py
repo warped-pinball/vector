@@ -14,6 +14,7 @@ import bench  # noqa: E402
 import em_checks  # noqa: E402
 
 GOOD_GAME = """SCORE: noise from the app
+EM channels True
 EM lamp_on 0
 EM lamp_off 1
 EM active True
@@ -42,7 +43,9 @@ def test_a_game_that_scores_and_reaches_the_leaderboard_passes(monkeypatch):
     em_checks.play_game(object())
 
 
-@pytest.mark.parametrize("good, bad", [("lamp_off 1", "lamp_off 0"), ("[444440, 444440, 0, 0]", "[444440, 0, 0, 0]"), ("EM over False\n", ""), ("leaders [444440", "leaders [0")])
+@pytest.mark.parametrize(
+    "good, bad", [("channels True", "channels False"), ("lamp_off 1", "lamp_off 0"), ("[444440, 444440, 0, 0]", "[444440, 0, 0, 0]"), ("EM over False\n", ""), ("leaders [444440", "leaders [0")]
+)
 def test_a_game_that_goes_wrong_anywhere_fails(monkeypatch, good, bad):
     fake_repl(monkeypatch, GOOD_GAME.replace(good, bad))
     with pytest.raises(bench.CheckFailure):
