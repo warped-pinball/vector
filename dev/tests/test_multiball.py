@@ -94,8 +94,8 @@ def close(ram, section, switches):
         # (matrix position (column-1)*8 + row: switch 15 is 5, 41 is 25)
         ("src/wpc/config/FishTales_L4.json", 0x20, [5, 6, 7, 8]),
         ("src/wpc/config/FishTales_L5.json", 0x20, [5, 6, 7, 8]),
-        ("src/wpc/config/Hurricane_L2.json", 0x23, [5, 6, 7, 8]),
-        ("src/wpc/config/DoctorWho_L2.json", 0x22, [13, 14, 15, 16]),
+        # the jugglers (56, 57) hold Hurricane's locked balls
+        ("src/wpc/config/Hurricane_L2.json", 0x23, [5, 6, 7, 8, 38, 39]),
         ("src/wpc/config/Dracula_L1.json", 0x22, [25, 26, 27, 28, 32]),
         # Classics: raw switch state, proven in PinMAME (game starts or serves only with these closed)
         ("src/classic/config/Catacomb_1.json", 0x3A, [33, 34, 35]),
@@ -156,6 +156,30 @@ def test_opto_switches_are_home_when_open(game):
     state([], [35, 36])  # castle multiball about to start: 1 in play
     assert game.status.game_report()["BallsInPlay"] == 1
     state([], [])  # castle released: three in play
+    assert game.status.game_report()["BallsInPlay"] == 3
+
+
+@pytest.mark.parametrize("name, locked", [("FishTales_L4", 0x59D), ("FishTales_L5", 0x5B0)])
+def test_a_ball_locked_where_no_switch_sees_it_is_not_in_play(game, name, locked):
+    """Fish Tales locks balls in the reel, which has no switches: the game's own count covers them."""
+    section = game.load("src/wpc/config/" + name + ".json")["Multiball"]
+    assert section["Locked"] == locked
+    game.state.gdata = {"Multiball": section}
+    game.in_play["GameActive"] = False
+    close(game.ram, section, [6, 7, 8])
+    game.status.game_report()
+    game.in_play["GameActive"] = True
+    close(game.ram, section, [7, 8])
+    assert game.status.game_report()["BallsInPlay"] == 1
+    # one locked and the next one served, then two locked: still one ball in play
+    game.ram[locked] = 1
+    close(game.ram, section, [8])
+    assert game.status.game_report()["BallsInPlay"] == 1
+    game.ram[locked] = 2
+    close(game.ram, section, [])
+    assert game.status.game_report()["BallsInPlay"] == 1
+    # multiball: the game clears its count as the reel lets them go
+    game.ram[locked] = 0
     assert game.status.game_report()["BallsInPlay"] == 3
 
 
