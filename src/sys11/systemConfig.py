@@ -5,7 +5,7 @@ updatesURL = "http://software.warpedpinball.com/vector/sys11/latest-v2.json"
 resetClipDocsURL = "https://docs.warpedpinball.com/guides/system11/manual/#reset-clip"
 
 # Firmware version for the System11 build
-SystemVersion = "2.1.6"
+SystemVersion = "2.1.7"
 
 
 # System specific scheduled tasks
