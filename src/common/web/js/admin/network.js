@@ -1,13 +1,14 @@
 import { adminCall, get } from "../api.js";
 import { features } from "../system.js";
 import { filled, h, icon, setting, toggle } from "../ui.js";
+import { webhook } from "./webhook.js";
 
 export default {
   id: "network",
   title: "Network",
   render(pane) {
     const body = h("div");
-    pane.append(body);
+    pane.append(body, ...webhook());
     filled(body, load);
   },
 };

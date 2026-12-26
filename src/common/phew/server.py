@@ -156,6 +156,16 @@ async def _settle_abandoned_stream(path, body, writer):
 
 # handle an incoming request to the web server
 async def _handle_request(reader, writer):
+    """Answer one connection.
+
+    uasyncio's accept loop holds on to this task until the next connection comes
+    in.  Doing the work in a coroutine of its own lets the request and the reply
+    (several KB for some routes) go as soon as the reply is sent.
+    """
+    await _serve_request(reader, writer)
+
+
+async def _serve_request(reader, writer):
     request = None
     try:
         response = None
@@ -335,14 +345,16 @@ _halt_schedule = False
 
 
 def restart_schedule():
-    for i, t in enumerate(_scheduled_tasks):  # Use index to update tuple
+    for t in _scheduled_tasks:
         # t[2] is next_run, t[3] is phase
-        _scheduled_tasks[i] = (t[0], t[1], time.ticks_add(time.ticks_ms(), t[3]), t[3], t[4])
+        t[2] = time.ticks_add(time.ticks_ms(), t[3])
 
 
 def schedule(func, phase_ms, frequency_ms=None, log=None):
-    # Tuple order: (func, freq, next_run, phase, log)
-    _scheduled_tasks.append((func, frequency_ms, time.ticks_add(time.ticks_ms(), phase_ms), phase_ms, log))
+    # Order: [func, freq, next_run, phase, log].  A list, so next_run is set in
+    # place: a new entry for every run would land all over the free memory, and
+    # split the piece a TLS handshake needs.
+    _scheduled_tasks.append([func, frequency_ms, time.ticks_add(time.ticks_ms(), phase_ms), phase_ms, log])
 
 
 def unschedule(func):
@@ -357,9 +369,7 @@ def unschedule_by_name(name):
     creation) without keeping a reference to them anywhere.
     """
     global _scheduled_tasks
-    _scheduled_tasks = [
-        t for t in _scheduled_tasks if getattr(t[0], "__name__", None) != name
-    ]
+    _scheduled_tasks = [t for t in _scheduled_tasks if getattr(t[0], "__name__", None) != name]
 
 
 async def run_scheduled():
@@ -367,7 +377,7 @@ async def run_scheduled():
     while True:
         # default to 1 second in the future
         next_wake = time.ticks_add(time.ticks_ms(), 1000)
-        for i, t in enumerate(_scheduled_tasks):  # Use index to update tuple
+        for t in _scheduled_tasks:
             if time.ticks_diff(time.ticks_ms(), t[2]) >= 0:  # t[2] is next_run
                 if t[4] is not None:  # t[4] is log
                     print(t[4])
@@ -386,8 +396,7 @@ async def run_scheduled():
                 if t[1] is None:  # t[1] is freq
                     _scheduled_tasks.remove(t)
                 else:
-                    # Replace tuple with updated next_run (t[2])
-                    _scheduled_tasks[i] = (t[0], t[1], time.ticks_add(t[2], t[1]), t[3], t[4])
+                    t[2] = time.ticks_add(t[2], t[1])
 
             # track next wake up time
             if time.ticks_diff(next_wake, t[2]) > 0:  # t[2] is next_run
@@ -412,6 +421,7 @@ def create_schedule(ap_mode: bool = False):
     from GameStatus import poll_fast
     from origin import push_reset
     from usb_comms import usb_request_handler
+    from webhook_gate import push_webhook_boot
 
     #
     # one time tasks
@@ -452,6 +462,7 @@ def create_schedule(ap_mode: bool = False):
 
         # push reset message once after boot
         schedule(push_reset, 11000)
+        schedule(push_webhook_boot, 11000)
 
         # listen for others every 1.5 seconds
         schedule(listen, 10500, 1500)
@@ -475,7 +486,6 @@ def run(ap_mode: bool, host="0.0.0.0", port=80):
     loop.create_task(uasyncio.start_server(_handle_request, host, port, backlog=5))
     create_schedule(ap_mode)
     loop.create_task(run_scheduled())
-
     print("Server: Loop Forever")
     loop.run_forever()
     from faults import SFTW02, raise_fault

@@ -90,6 +90,8 @@ class Board:
         ]
         self.tournament = [{"initials": i, "score": s, "game": g, "index": n} for n, (g, i, s) in enumerate([(1, "MAX", 3120400), (1, "PSB", 2877010), (2, "ERN", 5410220), (2, "ROB", 1200340)])]
         self.claimable = [[["", 3906120], ["", 1220480], ["PSB", 2874300]], [["", 987650]]]
+        self.webhook_url = None
+        self.webhook_https = True  # False on an original Pico W
         self.ball_searches, self.searches_per_game = 4, 0.31
         self.settings = {"tournament_mode": False, "show_ip": True, "on-machine": True, "web-ui": True, "enabled": True, "always": False, "network_name": ""}
         self.profiles = [["Free play", True, True], ["Tournament", False, True], ["", False, False], ["", False, False]]
@@ -276,6 +278,16 @@ class Board:
             return 200, {"success": True}
         if path == "/api/diagnostics/switches":
             return 200, [{"row": r, "col": c, "val": (r * 37 + c * 53) % 101 if (r + c) % 7 else 0, "label": f"Switch {c}{r}"} for r in range(1, 9) for c in range(1, 9)]
+        if path == "/api/webhook/status":
+            return 200, {"url": self.webhook_url, "queued": 0, "last_status": 200 if self.webhook_url else None, "last_error": None, "https": self.webhook_https}
+        if path == "/api/webhook/target":
+            if not data.get("enable", True):
+                self.webhook_url = None
+            elif not str(data.get("url", "")).startswith(("http://", "https://")) or not data.get("secret"):
+                return 400, {"error": "an https:// or http:// url is required"}
+            else:
+                self.webhook_url = data["url"]
+            return 200, "ok"
         if path == "/api/ball_search":
             return 200, {"per_game": self.searches_per_game, "games": 100, "tilt_warnings": 0}
         if path == "/api/ball_search/reset":
