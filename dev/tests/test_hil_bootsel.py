@@ -484,12 +484,12 @@ def test_an_empty_sysfs_says_so_rather_than_blaming_the_boards(monkeypatch, tmp_
 
 
 def test_the_target_list_comes_from_the_repo(monkeypatch):
-    """src/common is shared code, and sys11_tiny is the sys11 board twice."""
+    """src/common is shared code, not a system."""
     buildable = bench.buildable_targets()
 
     assert "classic" in buildable and "whitestar" in buildable
     assert "common" not in buildable
-    assert "sys11_tiny" not in buildable and "sys11" in buildable
+    assert "sys11" in buildable
 
 
 def test_every_system_the_repo_builds_can_be_driven():

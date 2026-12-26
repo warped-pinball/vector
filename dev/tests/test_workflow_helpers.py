@@ -116,15 +116,13 @@ def test_pr_raw_artifact_metadata_prefers_raw_name(tmp_path: Path) -> None:
 
 def test_build_updates_also_builds_the_compressed_update(tmp_path: Path, monkeypatch) -> None:
     targets, _ = build_targets(tmp_path)
-    targets.append({**targets[0], "id": "sys11_tiny", "hardware_id": "sys11", "output": "update_sys11_tiny.json", "tiny": True})
     commands = []
     monkeypatch.setattr(wh, "_run_command", commands.append)
 
-    wh.build_updates(targets, target_versions={"sys11": "1.0.0", "sys11_tiny": "1.0.0"}, build_dir="build", sign=False, private_key=None)
-    usual, tiny = commands[1], commands[3]
+    wh.build_updates(targets, target_versions={"sys11": "1.0.0"}, build_dir="build", sign=False, private_key=None)
+    usual = commands[1]
     assert usual[usual.index("--output") + 1] == "update.json"
     assert usual[usual.index("--stream-output") + 1] == "update.bin"
-    assert "--stream-output" not in tiny
 
 
 def test_release_carries_the_compressed_update_too(tmp_path: Path) -> None:
