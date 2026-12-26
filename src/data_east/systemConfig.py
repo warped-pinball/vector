@@ -5,7 +5,7 @@ updatesURL = "http://software.warpedpinball.com/vector/data_east/latest-v2.json"
 resetClipDocsURL = "https://docs.warpedpinball.com/guides/data_east/manual/#hardware-installation"
 
 # Firmware version for the Data East build
-SystemVersion = "2.1.7"
+SystemVersion = "2.1.8"
 
 
 # System specific scheduled tasks
