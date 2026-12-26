@@ -33,9 +33,8 @@ def load_targets(path: Path) -> List[Dict[str, Any]]:
 def compressed_update_file(name: str) -> str:
     """Beside the update file `name`: the same update in the compressed format.
 
-    It is published with every build so it can be tried on real boards. A
-    board takes it in place of the usual file once the site's latest.json
-    names it.
+    Boards install this one: they read the site's latest-v2.json, which names
+    it. The usual file is for boards on older releases, which read latest.json.
     """
     return str(Path(name).with_suffix(".bin"))
 
