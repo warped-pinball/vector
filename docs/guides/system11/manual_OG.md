@@ -108,7 +108,7 @@ After installation the game operates normally while SYS11.WiFi provides NVRAM se
 
 ![Configuration page](../../img/sys11/Installation_AP_setup_screen.png)
 
-5. Click **Save**, power-cycle the machine, and allow it to reconnect. Slow blinking means it is joining; solid indicates a successful connection.
+5. Click **Save**. The game reboots automatically and connects to your WiFi. Slow blinking means it is joining; solid indicates a successful connection.
 6. If joining fails (slow blink for several minutes), power down, hold the WiFi setup button, power up, release when any LED blinks rapidly, and repeat setup.
 
 **Pro Tip:** To re-enter configuration mode later, hold the WiFi config button during power-up and release when the LED blinks rapidly.

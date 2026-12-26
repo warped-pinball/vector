@@ -1,0 +1,152 @@
+{
+  "GameInfo": {
+      "GameName": "Medieval Madness",
+      "System": "WPC"
+  },
+  "BallInPlay": {
+      "Type": 1,
+      "Address": 947
+  },
+  "DisplayMessage": {
+      "Type": 10,
+      "AddressS1": 7753,
+      "AddressS2": 7818,
+      "AddressS3": 7883,
+      "Length": 32,
+      "ChecksumStartAdr": 7753,
+      "ChecksumEndAdr": 7945,
+      "ChecksumResultAdr": 7946
+  },
+  "Adjustments": {
+      "Type": 10,
+      "CustomMessageOn": 7096,
+      "ChecksumStartAdr": 7055,
+      "ChecksumEndAdr": 7346,
+      "ChecksumResultAdr": 7347
+  },
+  "HighScores": {
+      "Type": 10,
+      "ScoreAdr": 7468,
+      "BytesInScore": 5,
+      "ScoreSpacing": 8,
+      "InitialAdr": 7465,
+      "InitialSpacing": 8,
+      "NumberOfScores": 4,
+      "GrandChampScoreAdr": 7502,
+      "GrandChampInitAdr": 7499,
+      "ChecksumStartAdr": 7465,
+      "ChecksumEndAdr": 7496,
+      "ChecksumResultAdr": 7497,
+      "GCChecksumStartAdr": 7499,
+      "GCChecksumEndAdr": 7506,
+      "GCChecksumResultAdr": 7507
+  },
+  "HSRewards": {
+      "Type": 0,
+      "HS1": 0,
+      "HS2": 0,
+      "HS3": 0,
+      "HS4": 0,
+      "HS5": 0,
+      "DisableByte": 0
+  },
+  "InPlay": {
+      "Type": 10,
+      "GameActiveAdr": 135,
+      "GameActiveValue": 0,
+      "Players": 5901,
+      "PlayerUp": 946,
+      "ScoreAdr": 5792,
+      "ScoreBytes": 5,
+      "ScoreSpacing": 6
+  },
+  "Switches": {
+    "Type": 10,
+    "Address": 5831,
+    "Length": 53,
+    "Names": [
+      ["Launch Ball", 60],
+      ["Catapult Target", 60],
+      ["Start Button", 60],
+      ["Plumb Bob Tilt", 250],
+      ["Left Troll Target", 60],
+      ["Left Outlane", 60],
+      ["Right Return Lane", 60],
+      ["Shooter Lane", 60],
+
+      ["Slam Tilt", 0],
+      ["Coin Door Closed", 60],
+      [],
+      ["Always Closed", 0],
+      ["Right Troll Target", 60],
+      ["Left Return Lane", 60],
+      ["Right Outlane", 60],
+      ["Right Eject", 60],
+
+      ["Trough Eject", 60],
+      ["Trough Ball 1", 60],
+      ["Trough Ball 2", 60],
+      ["Trough Ball 3", 60],
+      ["Trough Ball 4", 60],
+      ["Left Popper", 60],
+      ["Castle Gate", 60],
+      ["Catapult", 60],
+
+      ["Moat Enter", 60],
+      [],
+      [],
+      ["Castle Lock", 60],
+      ["Left Troll Under Playfield", 60],
+      ["Right Troll Under Playfield", 60],
+      ["Left Top Lane", 60],
+      ["Right Top Lane", 60],
+
+      ["Left Slingshot", 60],
+      ["Right Slingshot", 60],
+      ["Left Jet Bumper", 60],
+      ["Bottom Jet Bumper", 60],
+      ["Right Jet Bumper", 60],
+      ["Drawbridge Up", 60],
+      ["Drawbridge Down", 60],
+      ["Tower Exit", 60],
+
+      ["Left Ramp Enter", 60],
+      ["Left Ramp Exit", 60],
+      ["Right Ramp Enter", 60],
+      ["Right Ramp Exit", 60],
+      ["Left Loop Low", 60],
+      ["Left Loop High", 60],
+      ["Right Loop Low", 60],
+      ["Right Loop High", 60],
+
+      ["Right Bank Top", 60],
+      ["Right Bank Middle", 60],
+      ["Right Bank Bottom", 60],
+      ["Left Troll Up", 60],
+      ["Right Troll Up", 60]
+    ]
+  },
+  "Formats": {
+      "Standard": {
+          "Id": 0
+      },
+      "Limbo": {
+          "Id": 1
+      },
+      "LowBall": {
+          "Id": 2
+      },
+      "Practice": {
+          "Id": 4
+      },
+      "Decay": {
+          "Id": 5
+      },
+      "LongestBall": {
+          "Id": 6
+      },
+      "OneBall": {
+          "Id": 7
+      }
+  }
+}

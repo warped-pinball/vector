@@ -150,5 +150,24 @@
     "OneBall": {
       "Id": 7
     }
-  }
+  },
+  "BallSearch": {
+      "Type": 10,
+      "Address": 1172
+  },
+  "Tilt": {
+      "Type": 10,
+      "Address": 1176
+  },
+    "ExtraBall": {
+        "Type": 1,
+        "Address": 951
+    },
+    "Multiball": {
+        "Type": 1,
+        "Installed": 8130,
+        "Max": 2126,
+        "Trough": 2125,
+        "Held": 2121
+    }
 }

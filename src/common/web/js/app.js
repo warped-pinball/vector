@@ -3,6 +3,7 @@
 import { get, loggedIn, logout, onAuthChange } from "./api.js";
 import { board } from "./board.js";
 import { logoUrl } from "./logo.js";
+import { liveGame } from "./pages/live.js";
 import * as about from "./pages/about.js";
 import * as admin from "./pages/admin.js";
 import * as players from "./pages/players.js";
@@ -351,6 +352,7 @@ async function start() {
     return;
   }
   window.addEventListener("hashchange", show);
+  liveGame(); // watched from now on, whichever page is up
   show();
   get("/api/version")
     .then((v) => {

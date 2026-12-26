@@ -14,7 +14,7 @@ import plan  # noqa: E402
 
 
 def test_a_change_that_reaches_no_firmware_needs_no_bench():
-    result = plan.make_plan(["docs/index.md", "dev/tests/test_build_update.py", ".github/workflows/unit-tests.yml", "src/em/main.py"], "lite")
+    result = plan.make_plan(["docs/index.md", "dev/tests/test_build_update.py", ".github/workflows/unit-tests.yml", "README.md"], "lite")
 
     assert result["run"] is False
     assert result["targets"] == {}
@@ -67,7 +67,7 @@ def test_representative_configs_cover_every_shape_with_far_fewer_boots(target):
     every_feature = set().union(*(plan.config_shape(data) for data in configs.values()))
     covered = set().union(*(plan.config_shape(configs[name]) for name in chosen))
     assert covered == every_feature
-    assert len(chosen) <= len(configs) / 3
+    assert len(chosen) <= max(1, len(configs) / 3)  # EM has just the one
     assert chosen == plan.representative_configs(target)
 
 

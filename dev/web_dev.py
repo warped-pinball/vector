@@ -92,6 +92,7 @@ class Board:
         self.claimable = [[["", 3906120], ["", 1220480], ["PSB", 2874300]], [["", 987650]]]
         self.webhook_url = None
         self.webhook_https = True  # False on an original Pico W
+        self.ball_searches, self.searches_per_game = 4, 0.31
         self.settings = {"tournament_mode": False, "show_ip": True, "on-machine": True, "web-ui": True, "enabled": True, "always": False, "network_name": ""}
         self.profiles = [["Free play", True, True], ["Tournament", False, True], ["", False, False], ["", False, False]]
         self.em_config = {"name": self.name, "players": 4, "reels_per_player": 4, "dummy_reels": 1, "startpause": 9, "endpause": 5, "hardware_version": "4player"}
@@ -108,7 +109,9 @@ class Board:
     def game_status(self):
         # A four player, three ball game played one second at a time: mostly
         # small scores, a pause now and then, a steady run in the middle of
-        # every other turn, the odd big score and a rare huge one.
+        # every other turn, the odd big score and a rare huge one. Player 2
+        # gets a tilt danger, player 3 two and then tilts, and player 4's ball
+        # goes missing for a while, so the game searches for it twice.
         now = int(time.time() - self.started)
         while self.game_clock < now:
             self.game_clock += 1
@@ -125,12 +128,35 @@ class Board:
                 rise = 30000 + random.randrange(6000) * 10
             if roll > 0.985:
                 rise = 300000 + random.randrange(30000) * 10
+            if (turn % 4 == 2 and second >= 17) or (turn % 4 == 3 and 4 <= second < 19):
+                rise = 0
+            if turn % 4 == 3 and second in (10, 16):
+                self.ball_searches += 1
             self.game_scores[turn % 4] += rise
         t = self.game_clock % 290
         if t >= 264:
             return {"GameActive": False, "Scores": [0, 0, 0, 0], "BallInPlay": 0, "PlayerUp": 0, "PlayersInGame": 0}
-        turn = t // 22
-        return {"GameActive": True, "Scores": list(self.game_scores), "BallInPlay": 1 + turn // 4, "PlayerUp": 1 + turn % 4, "PlayersInGame": 4}
+        turn, second = divmod(t, 22)
+        hits = {1: (7,), 2: (6, 12, 17)}.get(turn % 4, ())
+        # player 2 earns an extra ball on ball 2 and plays it from second 14
+        extra = 1 if turn == 5 and 6 <= second < 14 else 0
+        # player 1 has a multiball on ball 2 from second 6 to 16
+        balls = 2 if turn == 4 and 6 <= second < 16 else 1
+        return {
+            "GameActive": True,
+            "Scores": list(self.game_scores),
+            "BallInPlay": 1 + turn // 4,
+            "PlayerUp": 1 + turn % 4,
+            "PlayersInGame": 4,
+            "BallSearches": self.ball_searches,
+            "TiltLeft": 3 - sum(second >= at for at in hits),
+            "game_num": self.game_clock // 290 % 100,
+            # end of ball bonus: builds through the turn, multiplier from the second half
+            "Bonus": 1000 * (1 + second),
+            "BonusX": 2 if second >= 11 else 1,
+            "ExtraBalls": extra,
+            "BallsInPlay": balls,
+        }
 
     def bests(self):
         rows = []
@@ -261,6 +287,13 @@ class Board:
                 return 400, {"error": "an https:// or http:// url is required"}
             else:
                 self.webhook_url = data["url"]
+            return 200, "ok"
+        if path == "/api/ball_search":
+            return 200, {"per_game": self.searches_per_game, "games": 100, "tilt_warnings": 0}
+        if path == "/api/ball_search/reset":
+            self.searches_per_game = 0
+            return 200, "ok"
+        if path == "/api/tilt/warnings":
             return 200, "ok"
         if path in ("/api/logs", "/api/memory-snapshot"):
             return 200, "made-up content\n"

@@ -89,6 +89,8 @@ def find_config_in_file(target_filename):
     """Read the JSONL file line by line until we find the requested config."""
     try:
         # Handle LinkTo by iterating instead of recursion to save memory
+        overrides = {}
+        game_name = None
         while True:
             for line in iter_config_lines():
                 filename, data = parse_config_line(line.strip())
@@ -99,7 +101,16 @@ def find_config_in_file(target_filename):
                         linked_target = data["GameInfo"]["LinkTo"]
                         Log.log(f"Config {target_filename} links to {linked_target}")
                         target_filename = linked_target  # Follow the link
+                        # The game keeps its own name, not the target's
+                        game_name = game_name or data["GameInfo"].get("GameName")
+                        # Any other section in the link file replaces the target's
+                        # (addresses that differ between otherwise equal ROM revisions)
+                        del data["GameInfo"]
+                        overrides = data
                         break  # Restart search with new target
+                    data.update(overrides)
+                    if game_name:
+                        data["GameInfo"]["GameName"] = game_name
                     return data
             else:
                 # for loop completed without break - file not found

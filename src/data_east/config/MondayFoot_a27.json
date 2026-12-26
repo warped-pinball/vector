@@ -64,5 +64,18 @@
         "OneBall": {
             "Id": 7
         }
+    },
+    "Tilt": {
+        "Type": 20,
+        "Address": 1661,
+        "LimitAdr": 8085,
+        "FlagAdr": 1632
+    },
+    "BallSearch": {
+        "Type": 0
+    },
+    "ExtraBall": {
+        "Type": 1,
+        "Address": 1628
     }
 }

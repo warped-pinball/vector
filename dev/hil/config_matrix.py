@@ -300,9 +300,9 @@ class Session:
             raise CheckFailure(f"cannot {what} on {self.port}: the board is not connected (its last boot did not complete)")
         return self.connection
 
-    def set_config(self, gamename):
+    def set_config(self, gamename, em_name=None):
         """Point the board at a config over the REPL we already have open."""
-        set_game_config(self._require_connection("set a config"), gamename)
+        set_game_config(self._require_connection("set a config"), gamename, em_name)
 
     def reboot(self):
         """Reset from the REPL, then drop the port while the board is down."""
@@ -463,7 +463,7 @@ def run_matrix(board, args, just_flashed=False):
                             # to, then reboot into it. The connection dies with
                             # the reset; the next wait_for_boot opens a fresh one.
                             session.ensure_connected()
-                            session.set_config(config)
+                            session.set_config(config, em_name=configs[config]["name"] if target == "em" else None)
                             session.reboot()
                             client = session.wait_for_boot()
                             consecutive_setup_failures = 0

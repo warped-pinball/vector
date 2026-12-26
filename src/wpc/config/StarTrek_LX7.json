@@ -2,5 +2,24 @@
     "GameInfo": {
         "GameName": "Star Trek: TNG",
         "LinkTo": "StarTrek_LX8"
+    },
+    "BallSearch": {
+        "Type": 10,
+        "Address": 1261
+    },
+    "Tilt": {
+        "Type": 10,
+        "Address": 1265
+    },
+    "ExtraBall": {
+        "Type": 1,
+        "Address": 1044
+    },
+    "Multiball": {
+        "Type": 1,
+        "Installed": 7963,
+        "Max": 2571,
+        "Trough": 2570,
+        "Held": 2566
     }
 }
