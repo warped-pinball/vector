@@ -403,7 +403,7 @@ class FakeSession:
             return self.wait_for_boot()
         return self.client
 
-    def set_config(self, gamename):
+    def set_config(self, gamename, em_name=None):
         if self.client is None:
             raise bench.CheckFailure(f"could not reach the REPL on {self.port}")
         self.configs_set.append(gamename)
