@@ -15,6 +15,7 @@ import base64
 import builtins
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
 import sys
@@ -102,9 +103,9 @@ def board(tmp_path, monkeypatch):
     monkeypatch.chdir(flash)
     real_open = builtins.open
     monkeypatch.setattr(builtins, "open", lambda path, *args, **kwargs: real_open(on_flash(path), *args, **kwargs))
-    for name in ("listdir", "mkdir", "remove", "stat"):
+    for name in ("listdir", "mkdir", "remove", "rename", "stat"):
         real = getattr(os, name)
-        monkeypatch.setattr(os, name, lambda path, *args, real=real, **kwargs: real(on_flash(path), *args, **kwargs))
+        monkeypatch.setattr(os, name, lambda *paths, real=real, **kwargs: real(*map(on_flash, paths), **kwargs))
 
     served = {}
     monkeypatch.setitem(sys.modules, "deflate", types.SimpleNamespace(DeflateIO=DeflateIO, ZLIB=1))
@@ -154,11 +155,15 @@ def serve_updates(board, build_dir):
 
 
 def imports_from_flash(board, monkeypatch):
-    """Let `import` find what an update wrote to the fake flash, as it would on a board."""
+    """Let `import` find what an update wrote to the fake flash, once each, as it would on a board."""
+    imported = {}
 
     def import_from_flash(name, *args, real=builtins.__import__, **kwargs):
+        if name in imported:
+            return imported[name]
         if (board.flash / f"{name}.py").exists() and name != "main":
-            return load(board.flash / f"{name}.py", name)
+            imported[name] = load(board.flash / f"{name}.py", name)
+            return imported[name]
         return real(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", import_from_flash)
@@ -226,16 +231,15 @@ def test_update_button_takes_a_board_to_the_compressed_update(board, monkeypatch
     payload = json.dumps({"product": "sys11", "version": "9.9.9", "url": URL, "sha256": sha256})
     signature = base64.b64encode(key.sign(payload.encode(), padding.PKCS1v15(), hashes.SHA256())).decode()
     latest = {"signed": {"payload": payload, "signature": signature}}
-    answers = {config.updatesURL: types.SimpleNamespace(json=lambda: latest, close=lambda: None)}
+    answers = {config.updatesURL: types.SimpleNamespace(chunked=False, _sf=io.StringIO(json.dumps(latest)), close=lambda: None)}
     monkeypatch.setitem(sys.modules, "systemConfig", config)
     monkeypatch.setitem(sys.modules, "mrequests.mrequests", types.SimpleNamespace(get=lambda url, headers=None, timeout=None: answers.get(url) or Response(board.served[url])))
-    monkeypatch.syspath_prepend(str(REPO_ROOT / "src" / "common"))
     for name in ("phew", "phew.server", "discovery", "reset_control", "machine"):
         monkeypatch.setitem(sys.modules, name, mock.MagicMock())
     monkeypatch.setattr("time.sleep", lambda seconds: None)
     put_old_firmware(board)
     update = this_updater()
-    monkeypatch.setattr(update, "_public_key", lambda: importlib.import_module("rsa.key").PublicKey(n=key.public_key().public_numbers().n, e=65537))
+    monkeypatch.setattr(update, "_public_key", lambda: key.public_key().public_numbers().n)
 
     update.refresh_release()
     release = update.latest_release()
@@ -248,21 +252,69 @@ def rsa_loaded():
     return [name for name in sys.modules if name == "rsa" or name.startswith("rsa.")]
 
 
+class PowerCut(Exception):
+    pass
+
+
+def files_that_can_be_lost(board, monkeypatch, install):
+    """Start `install` again and again, stopping it halfway through one more file each time.
+
+    Returns the paths of the old firmware that were neither whole and old nor whole and new
+    after any of those stops, leaving out files the new firmware does not have.
+    """
+    lost = set()
+    real_open = builtins.open
+    for stop_at in range(1, len(NEW) + 1):
+        for path in list(files_on(board.flash)):
+            if path != "update.json":
+                (board.flash / path).unlink()
+        put_old_firmware(board)
+        opened = 0
+
+        def failing_open(path, mode="r", *args, **kwargs):
+            nonlocal opened
+            handle = real_open(path, mode, *args, **kwargs)
+            if mode == "wb" and str(path).lstrip("/").split(".new")[0] in NEW:
+                opened += 1
+                if opened == stop_at:
+                    handle.write(b"half a fi")
+                    handle.close()
+                    raise PowerCut()
+            return handle
+
+        with monkeypatch.context() as patch:
+            patch.setattr(builtins, "open", failing_open)
+            imports_from_flash(board, patch)
+            with pytest.raises(PowerCut):
+                for _ in install():
+                    pass
+        left = files_on(board.flash)
+        lost |= {path for path in OLD.keys() & NEW.keys() if left.get(path) not in (OLD[path], NEW[path])}
+    return lost
+
+
 @pytest.mark.parametrize("url", [USUAL_URL, URL])
-def test_signature_code_is_out_of_ram_while_files_are_written(board, monkeypatch, url):
+def test_an_update_that_stops_partway_loses_no_file(board, monkeypatch, url):
     serve_updates(board, make_build(board.tmp, "build", NEW))
-    imports_from_flash(board, monkeypatch)
-    for name in ("phew", "phew.server", "discovery", "reset_control", "machine", "time"):
-        monkeypatch.setitem(sys.modules, name, mock.MagicMock())
+    (board.flash / "update.json").write_bytes(board.served[url])
     update = this_updater()
 
-    def validate_signature(**kwargs):
-        for name in ("rsa", "rsa.pkcs1"):
-            monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
+    assert files_that_can_be_lost(board, monkeypatch, update.write_files if url == USUAL_URL else update.write_stream) == set()
 
-    monkeypatch.setattr(update, "validate_signature", validate_signature)
-    loaded = [rsa_loaded() for step in update.apply_update(url) if step.get("log", "").startswith("Writing /")]
-    assert loaded and not any(loaded)
+
+@pytest.mark.parametrize("updater", UPDATERS, ids=lambda path: path.stem)
+def test_no_released_updater_loses_a_file_when_it_stops_partway(board, monkeypatch, updater):
+    """Those updaters delete a file before writing it. The usual update file works around that."""
+    serve_updates(board, make_build(board.tmp, "build", NEW))
+    (board.flash / "update.json").write_bytes(board.served[USUAL_URL])
+
+    assert files_that_can_be_lost(board, monkeypatch, load(updater, "old_update").write_files) == set()
+
+
+def test_updater_does_not_load_the_rsa_package():
+    """It takes about as much RAM as a Pico W has to spare."""
+    source = (REPO_ROOT / "src" / "common" / "update.py").read_text()
+    assert "import rsa" not in source and "from rsa" not in source
 
 
 def test_usual_update_file_frees_the_signature_code_an_older_updater_left(board, monkeypatch):

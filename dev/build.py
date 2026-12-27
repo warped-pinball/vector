@@ -157,7 +157,7 @@ class Builder:
             return
 
         # the page checks release notes against the same public key as the board
-        key = self.release_key or re.search(r"\bn=(\d+)", self.read_file(os.path.join(self.source_dir, "common", "update.py"))).group(1)
+        key = self.release_key or re.search(r"\breturn (\d{600,})", self.read_file(os.path.join(self.source_dir, "common", "update.py"))).group(1)
         script = run_esbuild([os.path.join(web_dir, "js", "app.js"), "--bundle", "--format=iife", "--loader:.svg=text", f'--define:RELEASE_KEY="{key}"'])
         # the stylesheet's font goes into the page with it
         style = run_esbuild([os.path.join(web_dir, "css", "app.css"), "--bundle", "--loader:.woff2=dataurl"])

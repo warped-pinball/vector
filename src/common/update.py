@@ -97,35 +97,50 @@ def get_check_data(path="update.json"):
 
 
 def _public_key():
-    from rsa.key import PublicKey
+    """The modulus of the Warped Pinball release key, 2048 bits. Its exponent is 65537.
 
-    return PublicKey(
-        n=25850530073502007505073398889935110756716032251132404339199218781380059422255360862345198138544675141546256513054332184373517438166092251410172963421556299077069195099284810366900994760048877561951388981897823462231871242380041390062269561386306787290618184745309059687916294069920586099425145107624115989895718851520436900326103985313232359151478484869518361685407610217568258949817227423076176730822354946128428713951948845035016003414197978601744938802692314180897355778380777214605494482082206918793349659727959426652897923672356221305760483911989683767700269466619761018439625757662776289786038860327614755771099,  # noqa
-        e=65537,
-    )
+    dev/build.py reads the number from here for the admin page, which checks release notes with it.
+    """
+    return 25850530073502007505073398889935110756716032251132404339199218781380059422255360862345198138544675141546256513054332184373517438166092251410172963421556299077069195099284810366900994760048877561951388981897823462231871242380041390062269561386306787290618184745309059687916294069920586099425145107624115989895718851520436900326103985313232359151478484869518361685407610217568258949817227423076176730822354946128428713951948845035016003414197978601744938802692314180897355778380777214605494482082206918793349659727959426652897923672356221305760483911989683767700269466619761018439625757662776289786038860327614755771099  # noqa
 
 
-def verify_release(latest):
-    """Return the release record from latest-v2.json once its signature checks out, otherwise raise.
+def _signature_ok(message, signature):
+    """Whether `signature` is the Warped Pinball key's over these bytes (RSA, PKCS#1 v1.5, SHA-256).
 
-    latest["signed"]["payload"] is the record as a JSON string, signed (PKCS#1 v1.5, SHA-256) with the
+    Done here because loading the rsa package takes about as much RAM as a Pico W has to spare.
+    src/common/rsa is still shipped for older updaters: they need it when an update stopped
+    partway and is tried again.
+    """
+    from hashlib import sha256
+
+    n = _public_key()
+    first = int.from_bytes(signature, "big")
+    if len(signature) != 256 or first >= n:
+        return False
+    # signature ** 65537 % n
+    value = first
+    for _ in range(16):
+        value = value * value % n
+    value = value * first % n
+    # the one valid padded block for this message, compared whole
+    block = b"\x00\x01" + b"\xff" * 202 + b"\x00\x30\x31\x30\x0d\x06\x09\x60\x86\x48\x01\x65\x03\x04\x02\x01\x05\x00\x04\x20" + sha256(message).digest()
+    return value.to_bytes(256, "big") == block
+
+
+def verify_release(signed):
+    """Return the release record from latest-v2.json's "signed" part once its signature checks out, otherwise raise.
+
+    signed["payload"] is the record as a JSON string, signed (PKCS#1 v1.5, SHA-256) with the
     same Warped Pinball key as the update files; nothing outside it is trusted.
     """
     from binascii import a2b_base64
 
-    from rsa.pkcs1 import verify
-
-    signed = latest.get("signed") or {}
     payload = signed.get("payload")
     if not payload or not signed.get("signature"):
         raise Exception("Release information is not signed")
 
-    try:
-        result = verify(payload.encode("utf-8"), a2b_base64(signed["signature"]), _public_key())
-    except Exception as e:
-        raise Exception(f"Release signature invalid: {e}")
-    if result != "SHA-256":
-        raise Exception(f"Release signature invalid: {result}")
+    if not _signature_ok(payload.encode("utf-8"), a2b_base64(signed["signature"])):
+        raise Exception("Release signature invalid")
 
     return _release_record(payload)
 
@@ -157,6 +172,7 @@ def refresh_release():
     """
     global _release, _release_tried
     from gc import collect as gc_collect
+    from json import load as json_load
     from time import time
 
     from mrequests.mrequests import get
@@ -167,14 +183,12 @@ def refresh_release():
     gc_collect()
     resp = get(updatesURL, timeout=10)
     try:
-        latest = resp.json()
+        # parsed as it arrives, so the whole reply is never in RAM beside what is read from it
+        signed = (resp.json() if resp.chunked else json_load(resp._sf)).get("signed") or {}
     finally:
         resp.close()
-    try:
-        verify_release(latest)
-    finally:
-        _unload_signature_code()
-    _release = latest["signed"]
+    verify_release(signed)
+    _release = signed
 
 
 def latest_release():
@@ -189,23 +203,6 @@ def latest_release():
     release = _release_record(_release["payload"])
     release["signed"] = _release
     return release
-
-
-def _unload_signature_code():
-    """Drop the RSA modules from RAM once a signature has been checked.
-
-    The admin page checks for updates (and so verifies a signature) before any
-    update is applied. Left loaded, that code takes the room the HTTPS download
-    of the update file needs for its TLS handshake. It is imported again when
-    the downloaded file is validated.
-    """
-    import sys
-    from gc import collect as gc_collect
-
-    for name in list(sys.modules):
-        if name == "rsa" or name.startswith("rsa."):
-            del sys.modules[name]
-    gc_collect()
 
 
 def validate_signature(skip_signature_check=False, expected_sha256=None):
@@ -225,11 +222,9 @@ def validate_signature(skip_signature_check=False, expected_sha256=None):
     if not expected_sha256:
         raise Exception("No checksum for this update")
 
-    from rsa.pkcs1 import verify
-
-    result = verify(hash_bytes, signature, _public_key())
-    if result != "SHA-256":
-        raise Exception(f"Signature invalid! {result}")
+    # what is signed is the hash, not the file
+    if not _signature_ok(hash_bytes, signature):
+        raise Exception("Signature invalid!")
 
 
 def download_update(url):
@@ -353,9 +348,6 @@ def apply_update(url, skip_signature_check=False, expected_sha256=None):
         from gc import collect as gc_collect
         from time import sleep
 
-        # the download is the hungriest step (TLS), so start it with as much free RAM as possible
-        _unload_signature_code()
-
         yield {"log": f"Downloading update from {url}", "percent": 2}
         try:
             # will yield percent updates as it downloads
@@ -364,8 +356,6 @@ def apply_update(url, skip_signature_check=False, expected_sha256=None):
 
             yield {"log": "Validating signature and checksum", "percent": 30}
             validate_signature(skip_signature_check=skip_signature_check, expected_sha256=expected_sha256)
-            # not needed while writing files, where running out of RAM can cost the board a file
-            _unload_signature_code()
             header = read_header()
 
             # the compressed format is installed by write_stream, the older one of base64 lines by write_files
@@ -414,7 +404,7 @@ def apply_update(url, skip_signature_check=False, expected_sha256=None):
 def write_files():
     from binascii import a2b_base64
     from json import loads as json_loads
-    from os import remove
+    from os import rename
 
     last_line_len = len(read_last_significant_line("update.json"))
     end_of_content = 0
@@ -468,14 +458,8 @@ def write_files():
                     break
             metadata = json_loads(json_str)
 
-            # delete the original file if it exists
-            try:
-                remove(path)
-            except OSError:
-                pass
-
-            # write the file
-            with open(path, "wb") as out_f:
+            # write beside the original, which stays until the new file is complete
+            with open(path + ".new", "wb") as out_f:
                 while True:
                     # I tried using a buufer here, but it's very tricky
                     chunk = f.readline(200)
@@ -486,6 +470,7 @@ def write_files():
                         break
                     else:
                         out_f.write(a2b_base64(chunk))
+            rename(path + ".new", path)
 
             # if execute is true, run the file
             if metadata.get("execute", False):
@@ -522,7 +507,7 @@ def write_stream():
     blank line, then for each file its size on a line followed by that many bytes. The stream says
     how big a window it needs, so the build chooses how much RAM this takes.
     """
-    from os import listdir, mkdir, remove, stat
+    from os import listdir, mkdir, remove, rename, stat
 
     import deflate
 
@@ -563,17 +548,13 @@ def write_stream():
                 except OSError:
                     pass
 
-            # delete the original first so the two never take up flash together
-            try:
-                remove(name)
-            except OSError:
-                pass
-
+            # write beside the original, which stays until the new file is complete
             left = int(stream.readline())
-            with open(name, "wb") as out_f:
+            with open(name + ".new", "wb") as out_f:
                 while left:
                     count = stream.readinto(buffer[: min(left, 512)])
                     if not count:
                         raise Exception("Update file ended early")
                     out_f.write(buffer[:count])
                     left -= count
+            rename(name + ".new", name)

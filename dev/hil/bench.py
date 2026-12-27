@@ -878,7 +878,7 @@ def buildable_targets():
     """Every distinct hardware target this checkout can build."""
     try:
         entries = json.loads(TARGETS_JSON.read_text())
-        targets = {entry.get("hardware_id") or entry["id"] for entry in entries}
+        targets = {entry["id"] for entry in entries}
     except (OSError, ValueError, KeyError):
         # src/common is shared code, not a system.
         targets = {path.parent.name for path in (REPO_ROOT / "src").glob("*/systemConfig.py")} - {"common"}
@@ -905,7 +905,7 @@ def target_labels():
     labels = {}
     try:
         for entry in json.loads(TARGETS_JSON.read_text()):
-            labels.setdefault(entry.get("hardware_id") or entry["id"], entry.get("label", ""))
+            labels[entry["id"]] = entry.get("label", "")
     except (OSError, ValueError, KeyError):
         pass
     return labels

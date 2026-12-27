@@ -68,10 +68,11 @@ def load_boards() -> dict:
 
 
 def targets_of(src: Path) -> list[dict]:
-    """The full (not tiny) targets a source tree builds, with the Picos each supports."""
+    """The targets a source tree builds, with the Picos each supports."""
     targets = json.loads((src / "dev" / "ci" / "targets.json").read_text())
     code = "import json, sys; sys.path.insert(0, 'dev'); import build_update; print(json.dumps({k: sorted({c['pico'] for c in v}) for k, v in build_update.compatible_configurations.items()}))"
     picos = json.loads(subprocess.run([sys.executable, "-c", code], cwd=src, check=True, capture_output=True, text=True).stdout)
+    # A base from before the tiny System 11 update was removed still lists it. It is not a system.
     return [{"id": t["id"], "label": t["label"], "picos": picos.get(t["id"], [])} for t in targets if not t.get("tiny")]
 
 
@@ -206,6 +207,9 @@ def replay_update(blocks: int, old: dict[str, bytes], new: dict[str, bytes], upd
                             if extra not in kept:
                                 fs.remove(extra)
                                 update_removed = update_removed or extra == "/update.json"
+                elif path == "/install_file.py":
+                    target = b"".join(chunks).decode().split("\n", 1)[0][1:]
+                    fs.rename(target + ".new", target)
                 elif path == "/remove_update_file.py":
                     try:
                         fs.remove("/update.json")

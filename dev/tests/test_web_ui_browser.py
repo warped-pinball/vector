@@ -686,6 +686,7 @@ def test_multiball_is_a_bold_stretch_of_the_players_line(tab):
     sign = tab.page.locator(".scoregraph g.mb.p1")
     assert sign.count() == 1
     assert sign.locator("text").text_content() == "M"
+
     # the bold stretch is a piece of the player's own line, not its start or end
     def xs(d):
         return [float(point.split(",")[0]) for point in d[1:].split("L")]
@@ -900,7 +901,7 @@ def test_kept_update_answer_older_than_a_day_is_not_used(tab):
     tab.open("#/admin/updates", 1500)
     age_kept_release(tab, 25 * 60)
     tab.page.reload()
-    tab.page.locator(".update button", has_text="Check again").wait_for(timeout=15000)
+    tab.page.locator(".update button", has_text="Check again").wait_for(timeout=35000)  # three tries, 11 s apart
 
 
 def test_kept_update_answer_that_was_changed_is_not_used(tab):
@@ -908,7 +909,7 @@ def test_kept_update_answer_that_was_changed_is_not_used(tab):
     tab.open("#/admin/updates", 1500)
     tab.page.evaluate("() => { localStorage.release = localStorage.release.replace('Signed notes', 'Forged notes'); }")
     tab.page.reload()
-    tab.page.locator(".update button", has_text="Check again").wait_for(timeout=15000)
+    tab.page.locator(".update button", has_text="Check again").wait_for(timeout=35000)  # three tries, 11 s apart
     assert len(asked) == 4, "one good answer, then three tries"
     assert "Forged" not in tab.page.locator("main").inner_html()
 
@@ -925,7 +926,7 @@ def test_check_again_button_after_every_try_failed(tab):
     asked = update_check(tab, [DOWN, DOWN, DOWN, good()])
     tab.open("#/admin/updates", 500)
     button = tab.page.locator(".update button")
-    tab.page.locator(".update button", has_text="Check again").wait_for(timeout=15000)
+    tab.page.locator(".update button", has_text="Check again").wait_for(timeout=35000)  # three tries, 11 s apart
     assert "Could not check for updates" in tab.page.locator(".update small").inner_text()
     button.click()
     tab.page.locator(".update button", has_text="Update to 9.9.9").wait_for(timeout=5000)
@@ -978,7 +979,7 @@ def test_the_page_is_built_with_the_key_the_board_checks_updates_with(tmp_path):
     shutil.copytree("src/common/web", tmp_path / "build" / "web")
     builder = Builder(str(tmp_path / "build"), "src", "sys11")
     builder.bundle_web.__wrapped__(builder)
-    key = re.search(r"\bn=(\d+)", open("src/common/update.py").read()).group(1)
+    key = re.search(r"\breturn (\d{600,})", open("src/common/update.py").read()).group(1)
     assert len(key) > 600 and key in (tmp_path / "build" / "web" / "index.html").read_text()
 
 

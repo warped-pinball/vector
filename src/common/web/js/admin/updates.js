@@ -67,7 +67,8 @@ async function ask(tries) {
       return release;
     } catch (error) {
       if (attempt >= tries || /signed/.test(error.message)) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 4000));
+      // a board that just failed to reach the server does not try again for 10 s
+      await new Promise((resolve) => setTimeout(resolve, 11000));
     }
   }
 }

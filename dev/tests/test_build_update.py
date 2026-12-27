@@ -3,7 +3,7 @@
 The board checks two things before it applies an update: the sha256 of
 everything above the last line matches the one on it, and the signature on
 that hash verifies against its public key. Both are checked here with the
-board's own code (src/common/update.py and its rsa package), against a key
+board's own code (src/common/update.py), against a key
 made for the test.
 """
 
@@ -11,29 +11,24 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import sys
 from pathlib import Path
 
 import pytest
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
 from dev.build_update import build_stream_file, build_update_file, resolve_build_dir
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
-def board_update_module():
-    sys.path.insert(0, str(REPO_ROOT / "src" / "common"))
-    try:
-        spec = importlib.util.spec_from_file_location("board_update", REPO_ROOT / "src" / "common" / "update.py")
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        from rsa.key import PublicKey
-        from rsa.pkcs1 import VerificationError, verify
-    finally:
-        sys.path.remove(str(REPO_ROOT / "src" / "common"))
-    return module, PublicKey, verify, VerificationError
+def board_update_module(modulus):
+    """The board's update.py, trusting the key made for the test."""
+    spec = importlib.util.spec_from_file_location("board_update", REPO_ROOT / "src" / "common" / "update.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module._public_key = lambda: modulus
+    return module
 
 
 @pytest.fixture
@@ -56,7 +51,7 @@ def signed_update(tmp_path):
     )
     # the same update in the compressed format
     build_stream_file(str(build_dir), str(tmp_path / "update.bin"), "9.9.9", str(key_path), "sys11")
-    return output, key.public_key().public_numbers()
+    return output, key.public_key().public_numbers().n
 
 
 def test_resolve_build_dir_takes_the_build_root(tmp_path):
@@ -65,18 +60,18 @@ def test_resolve_build_dir_takes_the_build_root(tmp_path):
 
 
 def test_board_accepts_the_signed_update(signed_update):
-    output, numbers = signed_update
-    board, PublicKey, verify, _ = board_update_module()
+    output, modulus = signed_update
+    board = board_update_module(modulus)
 
     calculated, expected, signature = board.get_check_data(str(output))
 
     assert calculated == expected
-    assert verify(calculated, signature, PublicKey(n=numbers.n, e=numbers.e)) == "SHA-256"
+    assert board._signature_ok(calculated, signature)
 
 
 def test_board_rejects_a_tampered_update(signed_update):
-    output, numbers = signed_update
-    board, PublicKey, verify, VerificationError = board_update_module()
+    output, modulus = signed_update
+    board = board_update_module(modulus)
     text = output.read_text(encoding="utf-8")
     assert text.count("9.9.9") == 1
     output.write_text(text.replace("9.9.9", "9.9.8"), encoding="utf-8")
@@ -84,8 +79,7 @@ def test_board_rejects_a_tampered_update(signed_update):
     calculated, expected, signature = board.get_check_data(str(output))
 
     assert calculated != expected
-    with pytest.raises(VerificationError):
-        verify(calculated, signature, PublicKey(n=numbers.n, e=numbers.e))
+    assert not board._signature_ok(calculated, signature)
 
 
 def test_update_carries_every_file_and_the_target(signed_update):
@@ -100,10 +94,30 @@ def test_update_carries_every_file_and_the_target(signed_update):
 
 
 def test_board_accepts_the_signed_compressed_update(signed_update):
-    output, numbers = signed_update
-    board, PublicKey, verify, _ = board_update_module()
+    output, modulus = signed_update
+    board = board_update_module(modulus)
 
     calculated, expected, signature = board.get_check_data(str(output.parent / "update.bin"))
 
     assert calculated == expected
-    assert verify(calculated, signature, PublicKey(n=numbers.n, e=numbers.e)) == "SHA-256"
+    assert board._signature_ok(calculated, signature)
+
+
+def test_board_accepts_only_its_own_keys_signature_over_this_message():
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    other = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    modulus = key.public_key().public_numbers().n
+    board = board_update_module(modulus)
+
+    def sign(signer, pad=None, algorithm=None):
+        return signer.sign(b"an update", pad or padding.PKCS1v15(), algorithm or hashes.SHA256())
+
+    good = sign(key)
+    assert board._signature_ok(b"an update", good)
+    assert not board._signature_ok(b"another update", good)
+    assert not board._signature_ok(b"an update", sign(other))
+    assert not board._signature_ok(b"an update", sign(key, algorithm=hashes.SHA512()))
+    assert not board._signature_ok(b"an update", sign(key, pad=padding.PSS(padding.MGF1(hashes.SHA256()), 32)))
+    assert not board._signature_ok(b"an update", good[:-1] + bytes([good[-1] ^ 1]))
+    for wrong in (b"", good[:-1], good + b"\0", b"\0" * 256, b"\0" * 255 + b"\1", modulus.to_bytes(256, "big"), b"\xff" * 256):
+        assert not board._signature_ok(b"an update", wrong)
