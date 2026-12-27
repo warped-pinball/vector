@@ -978,7 +978,7 @@ def test_the_page_is_built_with_the_key_the_board_checks_updates_with(tmp_path):
     shutil.copytree("src/common/web", tmp_path / "build" / "web")
     builder = Builder(str(tmp_path / "build"), "src", "sys11")
     builder.bundle_web.__wrapped__(builder)
-    key = re.search(r"\bn=(\d+)", open("src/common/update.py").read()).group(1)
+    key = re.search(r"\breturn (\d{600,})", open("src/common/update.py").read()).group(1)
     assert len(key) > 600 and key in (tmp_path / "build" / "web" / "index.html").read_text()
 
 
