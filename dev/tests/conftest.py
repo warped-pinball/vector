@@ -118,6 +118,17 @@ def game(monkeypatch, load_data_mapper):
         use(Path(path).parts[1])
         return json.loads((root / path).read_text(encoding="utf-8"))
 
+    # CPython's time has no ticks: game.clock[0] is the time in ms
+    import time
+
+    clock = [0]
+    monkeypatch.setattr(time, "ticks_ms", lambda: clock[0], raising=False)
+    monkeypatch.setattr(time, "ticks_diff", lambda now, then: now - then, raising=False)
+
     use("wpc")
     status = importlib.import_module("GameStatus")
-    return types.SimpleNamespace(status=status, ram=ram, in_play=in_play, state=state, use=use, load=load)
+    events = importlib.import_module("GameEvents")
+    # a rise in the balls in play counts at once, unless a test turns the hold back on
+    hold = events._MULTIBALL_MS
+    events._MULTIBALL_MS = 0
+    return types.SimpleNamespace(status=status, events=events, ram=ram, in_play=in_play, state=state, use=use, load=load, clock=clock, hold=hold)
