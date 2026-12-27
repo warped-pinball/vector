@@ -207,6 +207,9 @@ def replay_update(blocks: int, old: dict[str, bytes], new: dict[str, bytes], upd
                             if extra not in kept:
                                 fs.remove(extra)
                                 update_removed = update_removed or extra == "/update.json"
+                elif path == "/install_file.py":
+                    target = b"".join(chunks).decode().split("\n", 1)[0][1:]
+                    fs.rename(target + ".new", target)
                 elif path == "/remove_update_file.py":
                     try:
                         fs.remove("/update.json")

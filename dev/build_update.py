@@ -219,6 +219,32 @@ def build_remove_extra_files_code(build_dir: str) -> bytes:
     )
 
 
+def build_install_file_line(path: str, first: bool) -> str:
+    """
+    The line after `path`.new, which puts that file in place of the old one.
+
+    The updater already on a board does the installing, and before this was added it deleted each
+    file before writing the new one. Writing under another name and renaming it from here
+    keeps the old file until the new one is complete, whichever release is installing.
+
+    The script reads the path from its own first line. A board imports it once and calls
+    main() for every later line, so only the first line needs to carry the code.
+    """
+    code = f"#{path}\n"
+    if first:
+        code += "\n".join(
+            [
+                "import os",
+                "def main():",
+                "    with open('/install_file.py') as f:",
+                "        path = f.readline()[1:].strip()",
+                "    os.rename(path + '.new', path)",
+                "",
+            ]
+        )
+    return make_file_line("install_file.py", code.encode("utf-8"), custom_log=f"Installing {path}", execute=True)
+
+
 def build_remove_update_file_code() -> bytes:
     """
     Build a Micropython script that removes the update file itself. This is used at the end of the update process to clean up.
@@ -289,11 +315,14 @@ def build_update_file(
     file_lines.append(build_remove_extra_files_code(build_dir))
 
     # update files
+    first = True
     for root, _, files in os.walk(build_dir_path):
         for file_name in sorted(files):
             file_path = Path(root) / file_name
             relative_path = os.path.relpath(file_path, build_dir_path).replace("\\", "/")
-            file_lines.append(make_file_line(relative_path, get_file_contents(str(file_path))))
+            file_lines.append(make_file_line(relative_path + ".new", get_file_contents(str(file_path))))
+            file_lines.append(build_install_file_line("/" + relative_path, first))
+            first = False
 
     # remove update file at the end of the process
     file_lines.append(build_remove_update_file_code())
