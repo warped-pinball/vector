@@ -58,11 +58,14 @@ export function liveGame() {
   const graph = scoreGraph(players, grid);
   // a thin ribbon under the scores while the game hunts for the ball
   const search = h("p", { class: "searching hide" }, "Searching for ball");
+  // what only this title has, such as the clock on Safe Cracker
+  const modes = h("div", { class: "modes hide" });
   const section = h(
     "section",
     { class: "livegame hide", "aria-live": "off" },
     status,
     grid,
+    modes,
     search,
     h("div", { class: "graphbar" }, graph.button),
     graph.chart,
@@ -235,6 +238,40 @@ export function liveGame() {
     return rise;
   }
 
+  // The title's own values, each drawn by its shape: [value, full] is a
+  // bar, true is the name alone, anything else is shown as it is. The
+  // elements stay while the names do, so a bar slides to its next value.
+  let shownModes = "";
+  function showModes(values) {
+    const names = Object.keys(values).sort();
+    const key = names.map((n) => n + Array.isArray(values[n])).join();
+    if (key !== shownModes) {
+      shownModes = key;
+      modes.classList.toggle("hide", !key);
+      modes.replaceChildren(
+        ...names.map((name) =>
+          h(
+            "div",
+            { class: Array.isArray(values[name]) ? "bar" : "" },
+            h("small", {}, name),
+            h("b"),
+          ),
+        ),
+      );
+    }
+    names.forEach((name, i) => {
+      const value = values[name];
+      const el = modes.children[i];
+      if (Array.isArray(value)) {
+        const share = Math.min(1, Math.max(0, value[0] / value[1] || 0));
+        el.lastChild.style.setProperty("--full", `${share * 100}%`);
+        el.title = `${value[0]} of ${value[1]}`;
+      } else if (value !== true)
+        el.lastChild.textContent =
+          typeof value === "number" ? formatScore(value) : value;
+    });
+  }
+
   // How the burst a player is in compares with the game's bursts so far:
   // 0 for nothing special, then one step for each share of them it beats.
   function streakLevel(p) {
@@ -371,6 +408,7 @@ export function liveGame() {
           up && multi,
         );
       });
+      showModes((!held && shown.Modes) || {});
       search.classList.toggle("hide", held || now >= looking);
       graph.draw();
       if (now - keptAt > KEEP_EVERY_MS) keep();

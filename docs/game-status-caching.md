@@ -10,8 +10,7 @@
 The web UI polls `/api/game/status` frequently (observed ~10 requests/second).
 Each request previously called `game_report()`, which reads shadow RAM, performs
 BCD conversions, and allocates a fresh result dict, `Scores` list, and several
-bytearray slices ([DataMapper.get_in_play_data](../src/classic/DataMapper.py) and
-`get_modes`).
+bytearray slices ([DataMapper.get_in_play_data](../src/classic/DataMapper.py)).
 
 The per-request *compute* is small (sub-millisecond to low single-digit ms) and
 is not the source of the ~50–70ms baseline latency — that is dominated by the

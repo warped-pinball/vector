@@ -662,6 +662,33 @@ def test_dangers_tilts_and_ball_searches_show_on_the_live_page(tab):
     assert tab.errors == []
 
 
+def test_what_only_one_title_has_shows_by_its_shape(tab):
+    """A pair is a bar, a number is formatted, text is as it is, True is the
+    name alone. Names no longer sent go away."""
+    status = {"GameActive": True, "Scores": [100, 0, 0, 0], "PlayerUp": 1, "BallInPlay": 1, "PlayersInGame": 1}
+    status["Modes"] = {"Time left": [50, 200], "Letters": "S A F E", "Goals": 1234}
+    tab.page.route("**/api/game/status", lambda route: route.fulfill(status=200, body=json.dumps(status)))
+    tab.open(settle=2500)
+    modes = tab.page.locator(".livegame .modes")
+    assert modes.locator("small").all_text_contents() == ["Goals", "Letters", "Time left"]
+    assert modes.locator("b").all_text_contents() == ["1,234", "S A F E", ""]
+    bar = modes.locator(".bar")
+    assert bar.get_attribute("title") == "50 of 200"
+    assert bar.locator("b").evaluate("e => e.style.getPropertyValue('--full')") == "25%"
+    # the same element takes the next value, so the bar can slide
+    bar.evaluate("e => (e.mine = true)")
+    status["Modes"]["Time left"] = [20, 200]
+    tab.page.wait_for_timeout(1500)
+    assert bar.evaluate("e => e.mine && e.title") == "20 of 200"
+    status["Modes"] = {"Sudden death": True}
+    tab.page.wait_for_timeout(1500)
+    assert modes.locator("div").all_text_contents() == ["Sudden death"]
+    del status["Modes"]
+    tab.page.wait_for_timeout(1500)
+    assert not modes.is_visible()
+    assert tab.errors == []
+
+
 def test_multiball_is_a_bold_stretch_of_the_players_line(tab):
     tab.context.add_init_script("localStorage.setItem('graph', '1')")
     # (score, balls in play): one ball, two balls for a while, then one again

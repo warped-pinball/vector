@@ -165,20 +165,9 @@
           "Id": 7
       }
   },
-  "Modes": {
-      "Mansion Rooms": {
-          "Address": "0x758",
-          "Length": 1,
-          "Format": "u8",
-          "OffValue": 0
-      },
-      "Seance": {
-          "Address": "0x6B7",
-          "Length": 1,
-          "Format": "u8",
-          "OffValue": 0
-      }
-  },
+  "Modes": [
+    "show['Mansion rooms'] = ram[1880 + 61 * up]"
+  ],
   "BallSearch": {
       "Type": 10,
       "Address": 1232

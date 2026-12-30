@@ -21,5 +21,8 @@
         "Max": 1839,
         "Trough": 1838,
         "Held": 1834
-    }
+    },
+    "Modes": [
+        "show['Mansion rooms'] = ram[1923 + 61 * up]"
+    ]
 }

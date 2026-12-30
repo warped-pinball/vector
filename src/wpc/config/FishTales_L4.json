@@ -137,21 +137,9 @@
       "Type": 10,
       "Address": 162
   },
-  "Modes": {
-      "Fish Caught": {
-          "Address": "0x515",
-          "Length": 1,
-          "Format": "u8",
-          "OffValue": 0
-      },
-      "Monster Fish": {
-          "Address": "0x351",
-          "Length": 2,
-          "Format": "BCD",
-          "OffValue": 49,
-          "Multiplier": 100000
-      }
-  },
+  "Modes": [
+    "if ram[1447]: show['Rock the Boat'] = ram[1447], 20"
+  ],
   "Formats": {
       "Standard": {
           "Id": 0

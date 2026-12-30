@@ -154,6 +154,8 @@ class Board:
             "BonusX": 2 if second >= 11 else 1,
             "ExtraBalls": extra,
             "BallsInPlay": balls,
+            # what a title's config adds of its own: a bar, a number and a name alone
+            "Modes": {"Time left": [200 - 9 * second, 200], "Goals": 1 + second // 6} if second < 20 else {"Sudden death": True},
         }
 
     def bests(self):

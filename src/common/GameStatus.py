@@ -39,11 +39,6 @@ def game_report():
         data = DataMapper.get_in_play_data()
         gameActive = data["GameActive"]
 
-        # Get mode data and add to report if available
-        modes = DataMapper.get_modes()
-        if modes and gameActive:
-            data["Modes"] = modes
-
         # ball searches, tilt, bonus, extra balls and balls in play
         GameEvents.add_to_report(data, gameActive)
 
@@ -83,5 +78,9 @@ def poll_fast():
         S.game_status["poll_state"] = 0
 
     global _last_report
-    _last_report = game_report()
-    push_game_state(_last_report)
+    report = game_report()
+    push_game_state(report)
+    # after the push: a timer changes on every poll, and Origin would be sent each change
+    if report.get("GameActive"):
+        GameEvents.add_modes(report)
+    _last_report = report

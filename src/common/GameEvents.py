@@ -17,12 +17,18 @@ games (the admin can reset it). Tilt warnings, tilts and slam tilts go to
 Origin as "tilt_warning", "tilt" and "slam_tilt". The warnings left can be
 written, now or at the start of every ball until the board restarts, for more
 leniency or sudden death.
+
+What only one game has (the clock on Safe Cracker) is read by a few lines of
+Python in that game's config: see load_modes().
 """
 import time
 
 import DataMapper
+import SharedState as S
+from logger import logger_instance as log
 from micropython import const
 from origin import send_origin_message
+from Shadow_Ram_Definitions import shadowRam
 from SPI_DataStore import read_record, write_record
 
 _POLL_MS = const(250)
@@ -47,10 +53,49 @@ _last_ball = 0
 _banked = 0  # warnings owed beyond what the game's own count can hold
 _balls = 0  # balls in play as last reported
 _rose = None  # when a rise past that was first seen
+_modes = None  # this title's own modes(ram, up, show), None = it has none
+
+
+def load_modes():
+    """Build modes(ram, up, show), the few lines of Python a config can have for what only that game has.
+
+    "Modes": ["if ram[1540]: show['Time left'] = ram[1540], 200"]
+
+    It runs on every poll while a game is on. ram is the game's RAM, up the
+    player whose turn it is (0 = the first), and what it puts in show goes out
+    as "Modes" in the live game state. The live page draws each value by its
+    shape: a number or text as it is, (value, full) as a bar, True as the name
+    alone. See docs/modes.md
+    """
+    global _modes
+    lines = S.gdata.pop("Modes", None)
+    if lines:
+        made = {}
+        try:
+            exec("def modes(ram, up, show):\n " + "\n ".join(lines), made)
+            _modes = made["modes"]
+        except Exception as e:
+            log.log(f"MODES: config error {e}")
+
+
+def add_modes(data):
+    """Add what this title's config shows of its own to the live game state"""
+    global _modes
+    up = data.get("PlayerUp", 0)
+    if _modes and up:
+        show = {}
+        try:
+            _modes(shadowRam, up - 1, show)
+        except Exception as e:
+            log.log(f"MODES: off, {e}")
+            _modes = None
+        if show:
+            data["Modes"] = show
 
 
 def initialize():
     global searches, average, games, tilt_warnings, _tilts
+    load_modes()
     if DataMapper.get_ball_search() is not None:
         searches = 0
         other = read_record("extras", 0)["other"]

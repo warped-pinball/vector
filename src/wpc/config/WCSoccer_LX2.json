@@ -180,5 +180,8 @@
         "Max": 1887,
         "Trough": 1886,
         "Held": 1882
-    }
+    },
+  "Modes": [
+    "show['Goals'] = ram[1993 + 72 * up]"
+  ]
 }

@@ -1,0 +1,51 @@
+# Extra live fields for one game
+
+Some games have one thing worth watching that no other game has: the clock on
+Safe Cracker, the door panels on Twilight Zone. The game's config can add these
+to the live scores page with a few lines of Python. Nothing in the firmware or
+the web UI has to know about the game.
+
+```json
+"Modes": [
+  "if ram[1540]: show['Time left'] = ram[1540], 200",
+  "elif any(ram[5792 + 6 * up:5797 + 6 * up]): show['Sudden death'] = True"
+]
+```
+
+The lines are the body of a function, one line per string, indented as Python
+needs. It runs four times a second while a game is on, with:
+
+- `ram`: the game's RAM, read only by convention. `ram[1540]` is one byte.
+- `up`: the player whose turn it is, 0 for the first.
+- `show`: an empty dict. What the lines put in it is shown, under its name.
+
+The shape of a value decides how the page draws it:
+
+| Value | Shown as |
+|---|---|
+| a number | the name and the number |
+| text | the name and the text |
+| `amount, full` | the name and a bar, `amount` out of `full` |
+| `True` | the name alone |
+
+A name that is not set on a poll is not shown. Names are sorted. All of it goes
+out as `Modes` in `/api/game/status`. It is not sent to Origin, which keeps a
+row for every state that changed, and a clock changes on every poll.
+
+If the lines do not compile, or fail while running, the error goes in the log
+and only these fields are lost.
+
+## Finding an address
+
+- Most counters are kept once per player, a fixed distance apart, so the line
+  reads `ram[1818 + 63 * up]`. The distance differs between games and even
+  between versions of one game. Check it with a two player game.
+- Numbers stored as binary coded decimal need decoding:
+  `(ram[a] >> 4) * 10 + (ram[a] & 15)`.
+- Check the value against the game's own display, from the start of a game to
+  the end. Bytes often read 0 for a moment as a game starts.
+- Keep it to one or two things a person would look up to see.
+
+`dev/tests/test_modes.py` runs every config's lines on empty, full and random
+RAM for all four players. How each address was found is in ConfigTools,
+`Doc/MODES.md`.

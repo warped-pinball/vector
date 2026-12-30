@@ -1102,6 +1102,54 @@ b.bad {
   stroke-width: 3.5;
   stroke-linecap: round;
 }
+/* What only this title has: names with a value, or a bar for something that
+   runs down or fills up. */
+.modes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.4rem 1.75rem;
+  margin-top: 1rem;
+}
+.modes > div {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.modes small {
+  color: var(--muted);
+}
+.modes b {
+  font-variant-numeric: tabular-nums;
+}
+.modes b:empty {
+  display: none;
+}
+.modes .bar {
+  flex: 1 1 14rem;
+  max-width: 24rem;
+}
+.modes .bar small {
+  white-space: nowrap;
+}
+.modes .bar b {
+  display: block;
+  flex: 1;
+  height: 0.6rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--muted) 25%, transparent);
+}
+.modes .bar b::before {
+  content: "";
+  display: block;
+  width: var(--full);
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.6s linear;
+}
 /* The ball search ribbon: a thin amber band with a light that sweeps
    across it, like a scanner. */
 .searching {
