@@ -1232,6 +1232,61 @@ def test_adjustment_profiles_are_picked_captured_and_renamed_in_one_list(tab, sy
         profiles[:] = before
 
 
+def test_formats_show_their_options_and_wait_for_the_game_to_end(chromium):
+    server = Server("sys11")
+    board = server.board
+    playing = {"GameActive": True}
+    board.game_status = lambda: {"GameActive": playing["GameActive"], "Scores": [0, 0, 0, 0]}
+    # a target the game fixes, as the System 11 configs have it
+    board.formats["Limbo"]["Options"]["Target"] = {"Name": "Target Switch Number", "Type": "Fixed", "Value": 31, "Text": "Comet Ramp"}
+    session = Session(chromium, server)
+    page = session.page
+    section = page.locator('section[data-id="formats"]')
+
+    def row(name):
+        return section.locator(".row", has=page.get_by_text(name, exact=True))
+
+    try:
+        session.open("#/admin/formats", 1500)
+        text = section.inner_text()
+        assert "don’t record scores on Vector" in text and "Origin is required" in text
+        assert section.locator(".row").count() == len(board.formats)
+        assert "IN USE" in row("Standard").inner_text().upper()
+        assert "Collect Player Initials" not in text
+        row("Limbo").click()
+        assert section.get_by_text("Comet Ramp").is_visible()
+        # only the picked format's options show
+        row("Golf").click()
+        assert section.get_by_text("Comet Ramp").is_hidden()
+        assert section.get_by_label("Target Switch").locator("option").all_inner_texts() == ["Left Loop High", "Center Ramp Enter"]
+        # a value outside the range is not sent
+        row("Decay").click()
+        field = section.get_by_label("Decay percent per 2 seconds")
+        assert field.input_value() == "4"
+        field.fill("50")
+        section.get_by_role("button", name="Use Decay").click()
+        page.wait_for_timeout(400)
+        assert board.next_format["Name"] == "Standard"
+        field.fill("12")
+        section.get_by_role("button", name="Use Decay").click()
+        page.wait_for_timeout(800)
+        assert board.next_format["Options"]["ScoreDecay"]["Value"] == 12
+        assert "UP NEXT" in row("Decay").inner_text().upper() and "IN USE" in row("Standard").inner_text().upper()
+        # the game ends and the page follows by itself
+        playing["GameActive"] = False
+        page.wait_for_timeout(2800)
+        assert "IN USE" in row("Decay").inner_text().upper() and "IN USE" not in row("Standard").inner_text().upper()
+        # the values in use are what the page opens with
+        session.open("#/admin/formats", 200)
+        page.reload()
+        page.wait_for_timeout(1500)
+        assert section.get_by_label("Decay percent per 2 seconds").input_value() == "12"
+        assert session.errors == []
+    finally:
+        session.close()
+        server.close()
+
+
 def test_header_comes_back_on_a_small_scroll_up(tab):
     tab.open("#/admin", 2000)
     page = tab.page

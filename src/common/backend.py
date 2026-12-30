@@ -2161,10 +2161,10 @@ def app_set_current_format(request):
               type: string
               required: false
               description: Format name to activate
-            - name: options
+            - name: Options
               type: dict
               required: false
-              description: Configuration options for the selected format
+              description: Values for the selected format's options, shaped like its Options in /api/formats/available
     response:
       status_codes:
         - code: 200
@@ -2222,11 +2222,23 @@ def app_get_active_formats(request):
                 "Sort": "Reverse"
             }
 
+            A format that was set while a game was being played waits for that game to end. Until then it is in "Next":
+            {
+                "Name": "Standard",
+                "Id": 0,
+                "Description": "Classic pinball scoring - highest score wins",
+                "Next": {
+                    "Name": "Limbo",
+                    "Id": 1
+                }
+            }
+
     @end
     """
-    from Formats import get_active_format
+    from Formats import get_active_format, get_next_up_format
 
-    return get_active_format()
+    active, waiting = get_active_format(), get_next_up_format()
+    return active if waiting == active else dict(active, Next=waiting)
 
 
 # get switch diagnostics

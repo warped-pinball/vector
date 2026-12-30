@@ -1551,6 +1551,21 @@ b.bad {
 .profiles .pen {
   color: var(--muted);
 }
+.formats {
+  max-width: 34rem;
+  margin: 1.5rem 0 1rem;
+}
+.formats .row small {
+  display: block;
+}
+.formats .set {
+  padding: 0.5rem 0.6rem 0.75rem 2.45rem;
+}
+.formats .set input,
+.formats .set select {
+  width: auto;
+  max-width: 14rem;
+}
 .inuse {
   color: var(--accent);
   font-size: 0.75rem;
