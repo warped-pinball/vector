@@ -28,7 +28,6 @@ import SharedState as S
 from logger import logger_instance as log
 from micropython import const
 from origin import send_origin_message
-from Shadow_Ram_Definitions import shadowRam
 from SPI_DataStore import read_record, write_record
 
 _POLL_MS = const(250)
@@ -53,11 +52,11 @@ _last_ball = 0
 _banked = 0  # warnings owed beyond what the game's own count can hold
 _balls = 0  # balls in play as last reported
 _rose = None  # when a rise past that was first seen
-_modes = None  # this title's own modes(ram, up, show), None = it has none
+_modes = None  # this title's own modes(up, show), None = it has none
 
 
 def load_modes():
-    """Build modes(ram, up, show), the few lines of Python a config can have for what only that game has.
+    """Build modes(up, show), the few lines of Python a config can have for what only that game has.
 
     "Modes": ["if ram[1540]: show['Time left'] = ram[1540], 200"]
 
@@ -70,9 +69,11 @@ def load_modes():
     global _modes
     lines = S.gdata.pop("Modes", None)
     if lines:
-        made = {}
+        from Shadow_Ram_Definitions import shadowRam  # EM boards have none
+
+        made = {"ram": shadowRam}
         try:
-            exec("def modes(ram, up, show):\n " + "\n ".join(lines), made)
+            exec("def modes(up, show):\n " + "\n ".join(lines), made)
             _modes = made["modes"]
         except Exception as e:
             log.log(f"MODES: config error {e}")
@@ -85,7 +86,7 @@ def add_modes(data):
     if _modes and up:
         show = {}
         try:
-            _modes(shadowRam, up - 1, show)
+            _modes(up - 1, show)
         except Exception as e:
             log.log(f"MODES: off, {e}")
             _modes = None

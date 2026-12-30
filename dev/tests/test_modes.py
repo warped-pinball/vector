@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import importlib
 import json
 import random
+import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -123,3 +126,11 @@ def test_the_live_page_gets_them_and_origin_does_not(game, monkeypatch):
     game.in_play["GameActive"] = False
     game.status.poll_fast()
     assert "Modes" not in game.status.cached_report()
+
+
+def test_a_board_without_game_ram_still_loads_the_module(game, monkeypatch):
+    """EM has no shadowRam, and its diagnostics page reads the ball search numbers from GameEvents."""
+    monkeypatch.setitem(sys.modules, "Shadow_Ram_Definitions", types.SimpleNamespace())
+    game.state.gdata = {}
+    importlib.reload(game.events).load_modes()
+    assert game.events.searches is None
