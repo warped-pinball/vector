@@ -1187,7 +1187,7 @@ def test_adjustment_profiles_are_picked_captured_and_renamed_in_one_list(tab, sy
     before = [list(p) for p in profiles]
     tab.open("#/admin/adjustments", 2000)
     page = tab.page
-    rows = page.locator(".profiles .row")
+    rows = page.locator('section[data-id="adjustments"] .row')
     try:
         assert rows.count() == 4
         assert "IN USE" in rows.nth(0).inner_text().upper() and "on" in rows.nth(0).get_attribute("class")
@@ -1197,16 +1197,16 @@ def test_adjustment_profiles_are_picked_captured_and_renamed_in_one_list(tab, sy
         page.locator("dialog[open] footer button").first.click()
         page.wait_for_timeout(600)
         assert profiles[0][1] and not profiles[1][1]
-        assert page.locator(".profiles .row").nth(0).locator("input[type=radio]").is_checked()
+        assert page.locator('section[data-id="adjustments"] .row').nth(0).locator("input[type=radio]").is_checked()
         sys11.board.game_over = True
-        page.locator(".profiles .row").nth(1).locator("input[type=radio]").click()
+        page.locator('section[data-id="adjustments"] .row').nth(1).locator("input[type=radio]").click()
         page.get_by_role("button", name="Use and restart").click()
         page.wait_for_timeout(1200)
         if profiles[1][1]:  # the stand-in may have a game going, which refuses the switch
-            assert "IN USE" in page.locator(".profiles .row").nth(1).inner_text().upper()
+            assert "IN USE" in page.locator('section[data-id="adjustments"] .row').nth(1).inner_text().upper()
         # capture into an empty one
-        assert page.locator(".profiles .row").nth(2).locator("button.link").inner_text() == "Capture"
-        page.locator(".profiles .row").nth(2).locator("button.link").click()
+        assert page.locator('section[data-id="adjustments"] .row').nth(2).locator("button.link").inner_text() == "Capture"
+        page.locator('section[data-id="adjustments"] .row').nth(2).locator("button.link").click()
         page.locator("dialog[open]").get_by_role("button", name="Capture", exact=True).click()
         page.wait_for_timeout(800)
         assert profiles[2][2]
@@ -1218,7 +1218,7 @@ def test_adjustment_profiles_are_picked_captured_and_renamed_in_one_list(tab, sy
         field.press("Enter")
         page.wait_for_timeout(800)
         assert profiles[3][0] == "Party" and not profiles[3][2]
-        assert page.locator(".profiles .row").nth(3).locator("input[type=radio]").is_disabled()
+        assert page.locator('section[data-id="adjustments"] .row').nth(3).locator("input[type=radio]").is_disabled()
         # rename where the name is shown
         page.get_by_role("button", name="Rename Tournament").click()
         field = page.get_by_label("Name of profile 2")
@@ -1226,7 +1226,7 @@ def test_adjustment_profiles_are_picked_captured_and_renamed_in_one_list(tab, sy
         field.press("Enter")
         page.wait_for_timeout(800)
         assert profiles[1][0] == "<b>League</b>"
-        assert "<b>League</b>" in page.locator(".profiles .row").nth(1).inner_text()
+        assert "<b>League</b>" in page.locator('section[data-id="adjustments"] .row').nth(1).inner_text()
         assert tab.errors == []
     finally:
         profiles[:] = before
