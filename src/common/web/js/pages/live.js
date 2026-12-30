@@ -242,9 +242,11 @@ export function liveGame() {
   // bar, true is the name alone, anything else is shown as it is. The
   // elements stay while the names do, so a bar slides to its next value.
   let shownModes = "";
+  const shape = (value) =>
+    Array.isArray(value) ? "bar" : value === true ? "flag" : "";
   function showModes(values) {
     const names = Object.keys(values).sort();
-    const key = names.map((n) => n + Array.isArray(values[n])).join();
+    const key = names.map((n) => `${n}:${shape(values[n])}`).join();
     if (key !== shownModes) {
       shownModes = key;
       modes.classList.toggle("hide", !key);
@@ -252,7 +254,7 @@ export function liveGame() {
         ...names.map((name) =>
           h(
             "div",
-            { class: Array.isArray(values[name]) ? "bar" : "" },
+            { class: shape(values[name]) },
             h("small", {}, name),
             h("b"),
           ),

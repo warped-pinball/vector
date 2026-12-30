@@ -1123,8 +1123,9 @@ b.bad {
 .modes b {
   font-variant-numeric: tabular-nums;
 }
-.modes b:empty {
-  display: none;
+.modes .flag small {
+  color: var(--accent);
+  font-weight: 600;
 }
 .modes .bar {
   flex: 1 1 14rem;
