@@ -166,7 +166,8 @@
       }
   },
   "Modes": [
-    "show['Mansion rooms'] = ram[1880 + 61 * up]"
+    "show['Mansion rooms'] = ram[1880 + 61 * up]",
+    "if 0 < ram[1719] < 4 and ram[1720]: show['Seance'] = ram[1720], 20"
   ],
   "BallSearch": {
       "Type": 10,

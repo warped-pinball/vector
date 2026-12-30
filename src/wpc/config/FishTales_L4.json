@@ -138,7 +138,10 @@
       "Address": 162
   },
   "Modes": [
-    "if ram[1447]: show['Rock the Boat'] = ram[1447], 20"
+    "show['Fish caught'] = ram[1301]",
+    "if ram[1447]: show['Rock the Boat'] = ram[1447], 20",
+    "fish = ram[849] * 100 + (ram[850] >> 4) * 10 + (ram[850] & 15)",
+    "if 50 < fish <= 200: show['Monster Fish'] = fish * 100000"
   ],
   "Formats": {
       "Standard": {

@@ -60,6 +60,24 @@ def test_a_players_own_count_follows_the_player_up(game, name, key, first, strid
         assert (value[0] if isinstance(value, tuple) else value) == player + 3
 
 
+def test_addams_family_shows_the_seance_clock_only_during_the_seance(game):
+    load(game, "AddamsFam_L2")
+    for stage, seconds, clock in ((1, 20, (20, 20)), (3, 3, (3, 20)), (1, 0, None), (4, 14, None), (0, 0, None)):
+        game.ram[1719], game.ram[1720] = stage, seconds
+        assert shown(game).get("Seance") == clock
+
+
+@pytest.mark.parametrize("name, fish, monster", [("FishTales_L4", 0x515, 0x351), ("FishTales_L5", 0x528, 0x354)])
+def test_fish_tales_shows_the_monster_fish_score_only_while_it_counts_down(game, name, fish, monster):
+    load(game, name)
+    game.ram[fish] = 2
+    # the bytes hold other things between modes, and stay at the 5 million floor after it
+    for value, score in ((b"\x02\x00", 20000000), (b"\x01\x68", 16800000), (b"\x00\x50", None), (b"\x00\x10", None), (b"\x36\x20", None)):
+        game.ram[monster : monster + 2] = value
+        assert shown(game).get("Monster Fish") == score
+        assert shown(game)["Fish caught"] == 2
+
+
 @pytest.mark.parametrize("name", CONFIGS)
 def test_every_config_gives_what_the_page_can_draw(game, name):
     load(game, name)
