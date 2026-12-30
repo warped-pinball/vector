@@ -113,8 +113,8 @@ async function load(body, page) {
         active.Next && active.Next.Id === format.Id
           ? "Up next"
           : on
-            ? "In use"
-            : "";
+          ? "In use"
+          : "";
     }
     clearTimeout(page.timer);
     if (active.Next && !page.gone) page.timer = setTimeout(check, CHECK_MS);
