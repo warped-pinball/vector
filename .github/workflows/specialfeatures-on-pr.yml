@@ -41,8 +41,12 @@ jobs:
           git config user.email "vector-docs-bot@example.com"
           if git status --porcelain dev/generated/specialfeatures.csv | grep -q .; then
             git add dev/generated/specialfeatures.csv
-            git commit -m "chore: regenerate specialfeatures CSV [skip ci]" || echo "No changes to commit"
-            git push origin HEAD:$BRANCH_NAME
+            # Line endings alone show up as a change above but leave nothing to commit
+            if git commit -m "chore: regenerate specialfeatures CSV [skip ci]"; then
+              git push origin HEAD:$BRANCH_NAME
+            else
+              echo "No changes to commit"
+            fi
           else
             echo "No specialfeatures changes detected"
           fi
