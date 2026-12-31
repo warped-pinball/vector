@@ -82,5 +82,9 @@
         "Type": 2,
         "Address": 143,
         "Out": [11, 12, 13, 14, 17, 18, 19]
-    }
+    },
+  "Live": [
+    "show['Rings of Men'] = ram[2242]",
+    "show['Rings of Dwarves'] = ram[2239]"
+  ]
 }
