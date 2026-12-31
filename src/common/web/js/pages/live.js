@@ -248,7 +248,8 @@ export function liveGame() {
   }
 
   // The title's own values, each drawn by its shape: [value, full] is a
-  // bar, true is the name alone, anything else is shown as it is. A name
+  // bar, [word, lit] is letters to light, true is the name alone, anything
+  // else is shown as it is. A name
   // keeps its element while it is sent, so a bar keeps what it has
   // learned. A new one pops in and one no longer sent drops out.
   let gliding = 0;
@@ -262,11 +263,13 @@ export function liveGame() {
       .sort()
       .forEach((name) => {
         const value = values[name];
-        const shape = Array.isArray(value)
-          ? "bar"
-          : value === true
-          ? "flag"
-          : "";
+        const shape = !Array.isArray(value)
+          ? value === true
+            ? "flag"
+            : ""
+          : typeof value[0] === "string"
+          ? "letters"
+          : "bar";
         const key = `${shape}:${name}`;
         let el = old[key];
         delete old[key];
@@ -289,6 +292,15 @@ export function liveGame() {
         if (shape === "bar") {
           el.title = `${value[0]} of ${value[1]}`;
           learn((el.bar = el.bar || { since: now }), value[0], value[1], now);
+        } else if (shape === "letters") {
+          // the whole word, with the letters the player has lit up
+          const [word, lit] = value;
+          const b = el.children[1];
+          if (b.children.length !== word.length)
+            b.replaceChildren(...[...word].map((c) => h("i", {}, c)));
+          [...b.children].forEach((c, i) =>
+            c.classList.toggle("lit", !!((lit >> i) & 1)),
+          );
         } else if (value !== true)
           el.children[1].textContent =
             typeof value === "number" ? formatScore(value) : value;

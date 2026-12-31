@@ -678,10 +678,14 @@ def _modes_page(tab, modes):
 def test_what_only_one_title_has_shows_by_its_shape(tab):
     """A pair is a bar, a number is formatted, text is as it is, True is the
     name alone. A new name pops in and one no longer sent drops out."""
-    sent = {"Door panels": [9, 14], "Letters": "S A F E", "Goals": 1234}
+    sent = {"Door panels": [9, 14], "Letters": "S A F E", "Goals": 1234, "River": ["RIVER", 0b10001]}
     modes = _modes_page(tab, lambda: sent)
-    assert modes.locator("small").all_text_contents() == ["Door panels", "Goals", "Letters"]
-    assert modes.locator("div:not(.bar) b").all_text_contents() == ["1,234", "S A F E"]
+    assert modes.locator("small").all_text_contents() == ["Door panels", "Goals", "Letters", "River"]
+    assert modes.locator("div:not(.bar):not(.letters) b").all_text_contents() == ["1,234", "S A F E"]
+    # a word with the letters lit so far: the first R and the last
+    assert modes.locator(".letters i").all_text_contents() == list("RIVER")
+    assert modes.locator(".letters i").evaluate_all("all => all.map(i => +i.classList.contains('lit'))") == [1, 0, 0, 0, 1]
+    sent["River"] = ["RIVER", 0b10011]
     bar = modes.locator(".bar")
     assert bar.get_attribute("title") == "9 of 14"
     assert bar.locator("b").evaluate("e => Math.round(parseFloat(e.style.getPropertyValue('--full')))") == 64
@@ -691,6 +695,9 @@ def test_what_only_one_title_has_shows_by_its_shape(tab):
     bar.evaluate("e => (e.mine = true)")
     sent["Sudden death"] = True
     del sent["Goals"]
+    tab.page.wait_for_timeout(1500)
+    assert modes.locator(".letters i.lit").all_text_contents() == ["R", "I", "R"]
+    del sent["River"]
     tab.page.wait_for_timeout(1500)
     assert modes.locator("div:not(.out) small").all_text_contents() == ["Door panels", "Letters", "Sudden death"]
     assert bar.evaluate("e => e.mine")  # what stays keeps its element

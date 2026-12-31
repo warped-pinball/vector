@@ -168,5 +168,8 @@
         "Max": 2303,
         "Trough": 2302,
         "Held": 2298
-    }
+    },
+  "Modes": [
+    "show['Castles destroyed'] = ram[2392 + 104 * up]"
+  ]
 }

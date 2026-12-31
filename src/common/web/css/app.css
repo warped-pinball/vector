@@ -1154,6 +1154,24 @@ b.bad {
   color: var(--accent);
   font-weight: 600;
 }
+.modes .letters b {
+  display: flex;
+  gap: 0.3em;
+  letter-spacing: 0;
+}
+.modes .letters i {
+  font-style: normal;
+  color: var(--muted);
+  opacity: 0.35;
+  transition:
+    color 0.3s,
+    opacity 0.3s;
+}
+.modes .letters i.lit {
+  color: var(--accent);
+  opacity: 1;
+  animation: mode-in 0.5s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
 .modes .bar {
   flex: 1 1 14rem;
   max-width: 24rem;

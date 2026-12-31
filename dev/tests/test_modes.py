@@ -49,6 +49,8 @@ def test_safe_cracker_shows_the_clock_then_sudden_death(game):
         ("AttackMars_11", "Martians destroyed", 0x88F, 79),
         ("AttackMars_10", "Martians destroyed", 0x874, 78),
         ("NoGoodGofer_13", "Hole", 0x924, 122),
+        ("Medieval_109", "Castles destroyed", 0x961, 104),
+        ("Medeival_L4", "Castles destroyed", 0x958, 104),
         ("AddamsFam_L2", "Mansion rooms", 0x758, 61),
         ("AddamsFam_H4", "Mansion rooms", 0x78A, 61),
         ("AddamsFam_L5", "Mansion rooms", 0x783, 61),
@@ -81,6 +83,22 @@ def test_fish_tales_shows_the_monster_fish_score_only_while_it_counts_down(game,
         assert shown(game)["Fish caught"] == 2
 
 
+def test_white_water_shows_the_raft_and_the_river_letters_of_the_player_up(game):
+    load(game, "WhiteWater_L5")
+    game.ram[0xA37 + 62], game.ram[0xA2B + 62] = 2, 0b0101
+    assert shown(game, 2) == {"Raft": (3, 8), "River": ("RIVER", 0b0101)}
+    assert shown(game, 1) == {"Raft": (1, 8), "River": ("RIVER", 0)}
+    game.ram[0xA37] = 11  # past the last raft
+    assert shown(game, 1)["Raft"] == (8, 8)
+
+
+@pytest.mark.parametrize("name", ["FishTales_L4", "FishTales_L5"])
+def test_fish_tales_lights_the_lie_letters(game, name):
+    load(game, name)
+    game.ram[0x280] = 0b10100011  # L and E, and two bits that are something else
+    assert shown(game)["Lie"] == ("LIE", 0b101)
+
+
 @pytest.mark.parametrize("name", CONFIGS)
 def test_every_config_gives_what_the_page_can_draw(game, name):
     load(game, name)
@@ -93,7 +111,10 @@ def test_every_config_gives_what_the_page_can_draw(game, name):
                 assert key and len(key) <= 24
                 if isinstance(value, list):
                     amount, full = value
-                    assert isinstance(amount, int) and full > 0
+                    if isinstance(amount, str):  # letters, and which are lit
+                        assert amount and isinstance(full, int) and full >= 0
+                    else:
+                        assert isinstance(amount, int) and full > 0
                 else:
                     assert value is True or isinstance(value, (int, str))
     assert game.events._modes  # nothing turned it off

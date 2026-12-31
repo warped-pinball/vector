@@ -25,8 +25,9 @@ setting:
 | In the config | Sent as JSON | Shown as |
 |---|---|---|
 | `show['Goals'] = 3` | `"Goals": 3` | the name and the number, with thousands separators |
-| `show['Letters'] = 'S A F E'` | `"Letters": "S A F E"` | the name and the text |
+| `show['Mode'] = 'Multiball'` | `"Mode": "Multiball"` | the name and the text |
 | `show['Time left'] = 131, 200` | `"Time left": [131, 200]` | the name and a bar, 131 out of 200 |
+| `show['River'] = 'RIVER', 0b00101` | `"River": ["RIVER", 5]` | the name and the whole word, with the first and third letters lit: bit 0 is the first letter |
 | `show['Sudden death'] = True` | `"Sudden death": true` | the name alone, highlighted |
 
 A bar that keeps falling is a clock, and the page puts the time left beside it
