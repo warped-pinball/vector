@@ -583,7 +583,8 @@ def main():
 
     if args.resources:
         commit = os.environ.get("HIL_COMMIT") or os.environ.get("GITHUB_SHA", "")
-        measured = {b["target"]: {**b["resources"], "commit": commit} for b in boards if b.get("resources")}
+        # Keyed by the Pico too: System 11 runs on both, with very different RAM.
+        measured = {f"{b['target']}:{b['resources']['pico']}": {**b["resources"], "commit": commit} for b in boards if b.get("resources")}
         Path(args.resources).write_text(json.dumps(measured, indent=1))
         log(f"wrote RAM and flash use of {len(measured)} board(s) to {args.resources}")
     for b in boards:

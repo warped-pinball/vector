@@ -171,6 +171,12 @@ def test_survey_deduces_the_dead_board_by_elimination(monkeypatch):
     assert targets == {"/dev/ttyACM1": "wpc"}
 
 
+def test_survey_tells_two_boards_of_one_system_apart(monkeypatch):
+    fake_survey(monkeypatch, ports=["/dev/ttyACM0", "/dev/ttyACM1"], dead_ports={"/dev/ttyACM1"}, chip_ids={"/dev/ttyACM0": "aaa"})
+
+    assert recover.survey({"aaa": "sys11", "bbb": "sys11"})[2] == {"/dev/ttyACM1": "sys11"}
+
+
 def test_survey_will_not_guess_when_two_boards_are_down(monkeypatch):
     fake_survey(
         monkeypatch,
@@ -265,14 +271,23 @@ def test_every_target_maps_to_a_bundled_uf2():
         assert filename.endswith(".uf2"), target
 
 
+def test_system_11_gets_the_firmware_for_its_pico(tmp_path):
+    (tmp_path / "uf2").mkdir()
+    for name in {*trench_coat.TARGET_UF2.values(), *trench_coat.TARGET_UF2_RP2350.values()}:
+        (tmp_path / "uf2" / name).write_text("")
+
+    assert trench_coat.bundled_uf2(tmp_path, "sys11", "RP2040").name == "vector_system_11_and_9_v4.uf2"
+    assert trench_coat.bundled_uf2(tmp_path, "sys11", "RP2350").name == "Vector_DataEast_v1.uf2"
+
+
 def test_bundled_uf2_rejects_an_unknown_target(tmp_path):
     with pytest.raises(bench.CheckFailure, match="no TrenchCoat UF2 known"):
-        trench_coat.bundled_uf2(tmp_path, "sys12")
+        trench_coat.bundled_uf2(tmp_path, "sys12", "RP2040")
 
 
 def test_bundled_uf2_reports_a_checkout_missing_the_file(tmp_path):
     with pytest.raises(bench.CheckFailure, match="missing from the trench-coat checkout"):
-        trench_coat.bundled_uf2(tmp_path, "wpc")
+        trench_coat.bundled_uf2(tmp_path, "wpc", "RP2350")
 
 
 def test_load_refuses_the_wrong_src_package(tmp_path, monkeypatch):
@@ -342,6 +357,7 @@ def fake_trench_coat(monkeypatch, drives=("/media/RPI-RP2",)):
     core = types.SimpleNamespace(
         list_rpi_rp2_drives=lambda: list(drives),
         graceful_exit=lambda now=False: None,
+        read_drive_info=lambda drive: {"processor": "rp2350"},
         FirmwareSelection=types.SimpleNamespace(from_custom=lambda path, system: path),
         flash_firmware=lambda path: seen.update(
             flashed=path,
@@ -352,7 +368,7 @@ def fake_trench_coat(monkeypatch, drives=("/media/RPI-RP2",)):
 
     monkeypatch.setattr(trench_coat, "clone", lambda root, commit=None: root)
     monkeypatch.setattr(trench_coat, "load", lambda root: (core, ray))
-    monkeypatch.setattr(trench_coat, "bundled_uf2", lambda root, target: Path(f"/uf2/{target}.uf2"))
+    monkeypatch.setattr(trench_coat, "bundled_uf2", lambda root, target, processor: Path(f"/uf2/{target}.uf2"))
     # Drive discovery is the real function now, and it neither finds a fake
     # drive nor fails fast - without this the tests sit through its full wait.
     monkeypatch.setattr(trench_coat, "find_bootloader_drives", lambda: list(drives))

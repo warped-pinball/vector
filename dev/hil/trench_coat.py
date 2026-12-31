@@ -59,7 +59,8 @@ from bench import (  # noqa: E402
 TRENCH_COAT_COMMIT = "2fa9a7c1bdadf6832470af4086c9abf4c4c5417a"
 TRENCH_COAT_URL = "https://github.com/warped-pinball/trench-coat"
 
-# Which bundled UF2 belongs to which bench target.
+# Which bundled UF2 belongs to which bench target, as in TrenchCoat's own
+# SYSTEM_FIRMWARE_KEYWORDS.
 TARGET_UF2 = {
     "wpc": "Vector_WPC_v5.uf2",
     "data_east": "Vector_DataEast_v1.uf2",
@@ -68,6 +69,8 @@ TARGET_UF2 = {
     "whitestar": "vector_Whitestar_V1.uf2",
     "em": "Vector_WPC_v5.uf2",  # EM runs on the WPC OS (see TrenchCoat's series menu)
 }
+# System 11 also runs on a Pico 2 W, on the Data East OS.
+TARGET_UF2_RP2350 = {**TARGET_UF2, "sys11": "Vector_DataEast_v1.uf2"}
 
 
 def clone(root, commit=TRENCH_COAT_COMMIT):
@@ -117,10 +120,11 @@ def bound_serial_writes(ray):
     ray.serial.Serial = bounded
 
 
-def bundled_uf2(root, target):
-    if target not in TARGET_UF2:
+def bundled_uf2(root, target, processor):
+    names = TARGET_UF2_RP2350 if processor == "RP2350" else TARGET_UF2
+    if target not in names:
         raise CheckFailure(f"no TrenchCoat UF2 known for target {target!r} (have: {', '.join(sorted(TARGET_UF2))})")
-    path = Path(root) / "uf2" / TARGET_UF2[target]
+    path = Path(root) / "uf2" / names[target]
     if not path.exists():
         raise CheckFailure(f"{path} is missing from the trench-coat checkout")
     return path
@@ -232,13 +236,12 @@ def flash(port, target, root):
     """
     core, ray = load(clone(root))
     bound_serial_writes(ray)
-    uf2 = bundled_uf2(root, target)
-
     port_being_recovered = port
     drives = enter_bootloader(core, ray, port)
     if not drives:
         log("    the board never presented a bootloader drive, so there is nothing to flash")
         return False
+    uf2 = bundled_uf2(root, target, (core.read_drive_info(drives[0])["processor"] or "").upper())
 
     # From here TrenchCoat drives, on this board only. It sees every serial
     # port except the healthy boards' - which is empty right now (the board
@@ -497,7 +500,7 @@ def wait_for_serial(before, uf2):
     return None
 
 
-def flash_bootsel(chip_id, target, root):
+def flash_bootsel(chip_id, target, root, processor):
     """Put firmware back on a board that is sitting in its ROM bootloader.
 
     Returns the serial port it came back on, or None. The board is left
@@ -505,7 +508,7 @@ def flash_bootsel(chip_id, target, root):
     Vector board and, more to the point, a board the normal build-and-flash
     path can talk to again.
     """
-    uf2 = bundled_uf2(root, target)
+    uf2 = bundled_uf2(root, target, processor)
     nuke = Path(root) / "uf2" / "nuke.uf2"
     if not nuke.exists():
         raise CheckFailure(f"{nuke} is missing from the trench-coat checkout")
@@ -568,7 +571,7 @@ def rescue_bootsel(board_map, cache_dir):
         try:
             if root is None:
                 root = clone(cache_dir / "trench-coat")
-            if flash_bootsel(chip_id, target, root):
+            if flash_bootsel(chip_id, target, root, board["processor"]):
                 rescued += 1
         except CheckFailure as exc:
             log(f"::error::{chip_id} ({target}): {exc}")

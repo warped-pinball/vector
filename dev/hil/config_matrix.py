@@ -412,7 +412,7 @@ def flash_before_matrix(board, workdir):
     """Flash one board immediately before its own matrix, not all up front."""
     group(f"Flash {board['target']} on {board['port']}")
     try:
-        config_path = bench.write_bench_config(board["target"], workdir)
+        config_path = bench.write_bench_config(board, workdir)
         log(bench.flash(board["target"], board["port"], workdir / board["target"], config_path))
     finally:
         endgroup()
@@ -603,6 +603,11 @@ def check_boards_in_parallel(boards, args, workdir):
     return results
 
 
+def board_name(board):
+    """Which board a line is about: two boards can share a target."""
+    return f"{board['target']} {board.get('chip_id') or ''}".strip()
+
+
 def write_step_summary(results):
     """Render the run as a table in the Actions job summary, when there is one."""
     path = os.environ.get("GITHUB_STEP_SUMMARY")
@@ -617,19 +622,19 @@ def write_step_summary(results):
     if flaky:
         lines += ["", "### Flaky (failed once, passed on retry - the board, not the config)", ""]
         for board, config, reason in flaky:
-            lines.append(f"- **{board['target']} `{config}`** - {reason.splitlines()[0]}")
+            lines.append(f"- **{board_name(board)} `{config}`** - {reason.splitlines()[0]}")
 
     crashed = [(board, crash) for board, _passed, _failures in results for crash in (board.get("crashes") or [])]
     if crashed:
         lines += ["", "### Boot crashes (recovered by a retry)", ""]
         for board, crash in crashed:
-            lines.append(f"- **{board['target']}** - {crash.splitlines()[0]}")
+            lines.append(f"- **{board_name(board)}** - {crash.splitlines()[0]}")
 
     failed = [(board, config, reason) for board, _passed, failures in results for config, reason in failures]
     if failed:
         lines += ["", "### Failures", ""]
         for board, config, reason in failed:
-            lines.append(f"- **{board['target']} `{config}`** - {reason.splitlines()[0]}")
+            lines.append(f"- **{board_name(board)} `{config}`** - {reason.splitlines()[0]}")
 
     with open(path, "a") as handle:
         handle.write("\n".join(lines) + "\n")
@@ -705,14 +710,14 @@ def main():
         log("")
         log(f"::warning::{len(flaky_all)} config(s) failed once and passed on retry - the board, not the config:")
         for board, config, reason in flaky_all:
-            log(f"  {board['target']} {config}: {reason}")
+            log(f"  {board_name(board)} {config}: {reason}")
 
     if total_crashes:
         log("")
         log(f"::warning::{total_crashes} boot crash(es) recovered by a retry - the firmware raised on the way up:")
         for board, _passed, _failures in results:
             for crash in board.get("crashes") or []:
-                log(f"  {board['target']}: {crash}")
+                log(f"  {board_name(board)}: {crash}")
 
     write_step_summary(results)
 
@@ -720,7 +725,7 @@ def main():
         log(f"\n{total_failures} config(s) failed:")
         for board, _passed, failures in results:
             for config, reason in failures:
-                log(f"  - {board['target']} {config}: {reason}")
+                log(f"  - {board_name(board)} {config}: {reason}")
         return 1
 
     checked = sum(len(passed) for _board, passed, _failures in results)

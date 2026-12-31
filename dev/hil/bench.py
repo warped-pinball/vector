@@ -714,8 +714,7 @@ def board_map_instructions(boards, board_map=None):
         "  cd ~/vector && .venv/bin/python dev/hil/flash_and_check.py --identify",
         "",
         "A board in BOOTSEL cannot blink, and the id above is the one its ROM",
-        "bootloader publishes. That is the same unique id MicroPython reports, but if",
-        "a board ever turns up under two, map both - a spare entry costs nothing.",
+        "bootloader publishes. That is the same unique id MicroPython reports.",
         "",
         "See dev/hil/RUNNER_SETUP.md for the full walkthrough.",
     ]
@@ -818,9 +817,12 @@ def selected_targets(cli_targets=None):
 
 
 def check_bench_complete(boards, only=None):
-    """Which required systems are not on the bench, reported where it shows.
+    """Which boards are not on the bench, reported where it shows.
 
-    Returns the missing targets rather than raising: the boards that *are*
+    Every required system has to be there, and where the board map lists
+    several boards for one system, all of them.
+
+    Returns what is missing rather than raising: the boards that *are*
     here still have checks worth running, and a run is expensive. The caller
     keeps the result and fails the run at the end - green on three boards out
     of four is the outcome this exists to prevent.
@@ -830,7 +832,13 @@ def check_bench_complete(boards, only=None):
         log("no required targets for this run - running whatever is attached")
         return []
     present = {b.get("target") for b in boards}
+    chips = {b.get("chip_id") for b in boards}
+    board_map = parse_board_map(os.environ.get("VECTOR_HIL_BOARD_MAP"))
     missing = [target for target in wanted if target not in present]
+    for target in wanted:
+        mapped = [chip for chip in board_map if board_map[chip] == target]
+        if target in present and len(mapped) > 1:
+            missing += [f"{target} ({chip})" for chip in mapped if chip not in chips]
     if not missing:
         log("bench is complete: " + ", ".join(wanted))
         return []
@@ -849,7 +857,7 @@ def check_bench_complete(boards, only=None):
             "than reporting green on the boards that happen to be attached. Those are still checked.",
             "",
             "Either put the missing board back (`dev/hil/recover.py`, and check it is in",
-            "`VECTOR_HIL_BOARD_MAP`), or set `VECTOR_HIL_REQUIRED_TARGETS` on the runner to the systems",
+            "`VECTOR_HIL_BOARD_MAP`), take it out of that map if it is gone for good, or set `VECTOR_HIL_REQUIRED_TARGETS` on the runner to the systems",
             "the bench really has.",
             "",
             # Which of those it is turns on one question the log could not answer:
@@ -1031,7 +1039,7 @@ def build(target):
 # --------------------------------------------------------------------------
 
 
-def write_bench_config(target, workdir):
+def write_bench_config(board, workdir):
     ssid = os.environ.get("VECTOR_HIL_WIFI_SSID", "")
     password = os.environ.get("VECTOR_HIL_WIFI_PASSWORD", "")
     game_password = os.environ.get("VECTOR_HIL_GAME_PASSWORD", "hiltest")
@@ -1049,10 +1057,11 @@ def write_bench_config(target, workdir):
     config = {
         "ssid": ssid,
         "password": password,
-        "gamename": DEFAULT_GAMENAME[target],
+        "gamename": DEFAULT_GAMENAME[board["target"]],
         "Gpassword": game_password,
     }
-    path = workdir / f"hil-config-{target}.json"
+    # One file per board: two boards can share a target and are flashed at once.
+    path = workdir / f"hil-config-{board['target']}-{board['chip_id']}.json"
     path.write_text(json.dumps(config))
     return path
 
@@ -1090,7 +1099,7 @@ def flash_boards(boards, workdir):
 
     def flash_one(board):
         started = time.monotonic()
-        config_path = write_bench_config(board["target"], workdir)
+        config_path = write_bench_config(board, workdir)
         board["flash_report"] = flash(board["target"], board["port"], REPO_ROOT / "build" / board["target"], config_path)
         # Stamped so a later stage can tell how far into its post-flash boot
         # this board is. dev/flash.py resets at the end, so "flashed" and

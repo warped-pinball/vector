@@ -460,8 +460,8 @@ def render_storage(data: dict) -> str:
 def render_bench(head: dict, base: dict, estimate: dict | None = None) -> str:
     """The RAM table, from dev/hil/flash_and_check.py's resources files.
 
-    `head` and `base` are {target: measurement}. `base` holds what main's
-    last bench runs measured and may lack a target.
+    `head` and `base` are {"target:pico": measurement}. `base` holds what
+    main's last bench runs measured and may lack a board.
     """
     boards = load_boards()
     labels = {t["id"]: t["label"] for t in json.loads((HERE / "targets.json").read_text())}
@@ -474,8 +474,9 @@ def render_bench(head: dict, base: dict, estimate: dict | None = None) -> str:
         "|---|--:|--:|--:|--:|--:|--:|",
     ]
     agree, notes = [], []
-    for target, now in sorted(head.items()):
-        before = base.get(target)
+    for board, now in sorted(head.items()):
+        before = base.get(board)
+        target = board.split(":")[0]
         name = labels.get(target, target)
         pico = boards.get(now.get("pico"), {}).get("label", now.get("machine", "?"))
         heap = now["mem_alloc"] + now["mem_free"]
@@ -513,12 +514,13 @@ def render_bench(head: dict, base: dict, estimate: dict | None = None) -> str:
 
 
 def read_resources(paths: list[Path]) -> dict:
-    """Merge resources files into {target: measurement}; earlier files win."""
+    """Merge resources files into {"target:pico": measurement}; earlier files win."""
     merged = {}
     for path in paths:
         try:
-            for target, measurement in json.loads(path.read_text()).items():
-                merged.setdefault(target, measurement)
+            for board, measurement in json.loads(path.read_text()).items():
+                # Older files are keyed by the target alone.
+                merged.setdefault(f"{board.split(':')[0]}:{measurement.get('pico')}", measurement)
         except (OSError, ValueError):
             continue
     return merged
