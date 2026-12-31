@@ -178,5 +178,8 @@
         "Max": 1958,
         "Trough": 1957,
         "Held": 1953
-    }
+    },
+  "Live": [
+    "show['Day'] = ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')[ram[2088 + 104 * up] % 7]"
+  ]
 }
