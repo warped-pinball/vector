@@ -548,12 +548,18 @@ def app_game_status(request):
         - code: 200
           description: Status returned
       body:
-        description: JSON object describing current play state, score, and timers
+        description: JSON object describing current play state, score, and timers. `Modes` holds what only this title has, set by its config, and is left out when there is nothing to show. Each key is the label and the JSON type of the value says how to draw it. `[amount, full]` is a bar, a number is a count or score, a string is text to show as it is, and `true` is the label alone, highlighted. A label can come and go from one request to the next. How a config sets them is in [Extra live fields for one game](modes.md)
         example:
             {
                 "GameActive": true,
                 "BallInPlay": 2,
-                "Scores": [1000, 0, 0, 0]
+                "Scores": [1000, 0, 0, 0],
+                "Modes": {
+                    "Time left": [131, 200],
+                    "Goals": 3,
+                    "Letters": "S A F E",
+                    "Sudden death": true
+                }
             }
     @end
     """

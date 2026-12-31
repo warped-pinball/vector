@@ -19,17 +19,20 @@ needs. It runs four times a second while a game is on, with:
 - `up`: the player whose turn it is, 0 for the first.
 - `show`: an empty dict. What the lines put in it is shown, under its name.
 
-The shape of a value decides how the page draws it:
+The type of a value decides how the page draws it. There is no other display
+setting:
 
-| Value | Shown as |
-|---|---|
-| a number | the name and the number |
-| text | the name and the text |
-| `amount, full` | the name and a bar, `amount` out of `full` |
-| `True` | the name alone |
+| In the config | Sent as JSON | Shown as |
+|---|---|---|
+| `show['Goals'] = 3` | `"Goals": 3` | the name and the number, with thousands separators |
+| `show['Letters'] = 'S A F E'` | `"Letters": "S A F E"` | the name and the text |
+| `show['Time left'] = 131, 200` | `"Time left": [131, 200]` | the name and a bar, 131 out of 200 |
+| `show['Sudden death'] = True` | `"Sudden death": true` | the name alone, highlighted |
 
 A name that is not set on a poll is not shown. Names are sorted. All of it goes
-out as `Modes` in `/api/game/status`. It is not sent to Origin, which keeps a
+out as `Modes` in
+[`/api/game/status`](routes.md#api-game-status), which has no `Modes` when there
+is nothing to show. It is not sent to Origin, which keeps a
 row for every state that changed, and a clock changes on every poll.
 
 If the lines do not compile, or fail while running, the error goes in the log
