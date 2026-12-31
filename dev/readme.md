@@ -87,7 +87,8 @@ appropriate hardware subfolder.
 
 ### The compressed update
 
-Every build also publishes the same update in a smaller format:
+Every build also publishes the same update in a smaller format, which is the
+one boards download:
 
 ```bash
 python dev/build_update.py --version 1.2.3 --target_hardware sys11 \
@@ -104,13 +105,12 @@ can change without a new updater on the boards. It always holds the whole
 build, because installing it removes every file it does not list.
 
 The updater tells the two formats apart by the file's first line, so a board
-takes either from the same update link. The site's `latest.json` lists both:
-`url` and `sha256` for the usual `update.json`, and `bin` (with its own `url`
-and `sha256`) for the compressed one. The updater reads `url` and `sha256`,
-so boards download `update.json`. Moving boards to the compressed update
-means reading `bin` there (`verify_release` in `src/common/update.py`). To
-try it before then, give a board the `.bin` address from `latest.json` as a
-developer build.
+takes either from the same update link. The site has a pointer file for each:
+`latest-v2.json` names `update.bin`, and `latest.json` names the usual
+`update.json`. Boards read `latest-v2.json` (`updatesURL` in each
+`src/<system>/systemConfig.py`). Releases from before the compressed update
+read `latest.json`, so `update.json` has to keep coming out with every
+release: it is how those boards reach the latest one.
 
 `dev/tests/test_update_install.py` installs both formats on a stand-in for
 the board's flash, and runs the updater of every release since 1.0.0 (kept in

@@ -228,7 +228,7 @@ class FakeClient:
 def _wire(monkeypatch, api):
     monkeypatch.setattr(fac, "get", api.get)
     monkeypatch.setattr(fac, "reset_board", lambda _port: api.restart())
-    monkeypatch.setattr(fac, "boot_and_watch", lambda _port: (object(), ""))
+    monkeypatch.setattr(fac, "boot_and_watch", lambda _port, build_dir=None: (object(), ""))
     monkeypatch.setattr(fac, "prime_usb", lambda _connection: None)
     monkeypatch.setattr(fac, "UsbApiClient", FakeClient)
     monkeypatch.setattr(fac, "report_router_name", lambda *_args: None)
@@ -238,7 +238,7 @@ def test_network_name_override_is_used_after_a_restart_and_then_cleared(monkeypa
     api = FakeBoardApi()
     _wire(monkeypatch, api)
 
-    fac.check_network_name_override({"port": "/dev/ttyACM0", "client": FakeClient(), "ip": "10.0.0.5"})
+    fac.check_network_name_override({"port": "/dev/ttyACM0", "target": "wpc", "client": FakeClient(), "ip": "10.0.0.5"})
 
     assert api.hostname == fac.OVERRIDE_NAME
     assert api.stored == ""
@@ -249,6 +249,6 @@ def test_network_name_override_that_does_not_apply_fails_and_is_still_cleared(mo
     _wire(monkeypatch, api)
 
     with pytest.raises(bench.CheckFailure, match="not the 'WP-HIL-OVERRIDE' set by hand"):
-        fac.check_network_name_override({"port": "/dev/ttyACM0", "client": FakeClient(), "ip": None})
+        fac.check_network_name_override({"port": "/dev/ttyACM0", "target": "wpc", "client": FakeClient(), "ip": None})
 
     assert api.stored == ""

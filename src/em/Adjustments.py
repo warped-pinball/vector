@@ -43,4 +43,4 @@ def is_populated(index):
 
 
 def get_adjustments_status():
-    return
+    return {"adjustments_support": False, "profiles": []}
