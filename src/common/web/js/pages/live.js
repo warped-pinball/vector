@@ -298,6 +298,8 @@ export function liveGame() {
           const b = el.children[1];
           if (b.children.length !== word.length)
             b.replaceChildren(...[...word].map((c) => h("i", {}, c)));
+          // a name that only repeats the word is left out
+          el.firstChild.hidden = name.toLowerCase() === word.toLowerCase();
           [...b.children].forEach((c, i) =>
             c.classList.toggle("lit", !!((lit >> i) & 1)),
           );

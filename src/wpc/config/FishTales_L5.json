@@ -155,7 +155,7 @@
     "if ram[1466]: show['Rock the Boat'] = ram[1466], 20",
     "fish = ram[852] * 100 + (ram[853] >> 4) * 10 + (ram[853] & 15)",
     "if 50 < fish <= 200: show['Monster Fish'] = fish * 100000",
-    "show['Lie'] = 'LIE', ram[640] >> 5"
+    "show['Next bonus X'] = 'LIE', ram[640] >> 5"
   ],
   "Formats": {
       "Standard": {

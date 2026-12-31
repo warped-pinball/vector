@@ -684,6 +684,7 @@ def test_what_only_one_title_has_shows_by_its_shape(tab):
     assert modes.locator("div:not(.bar):not(.letters) b").all_text_contents() == ["1,234", "S A F E"]
     # a word with the letters lit so far: the first R and the last
     assert modes.locator(".letters i").all_text_contents() == list("RIVER")
+    assert not modes.locator(".letters small").is_visible()  # a name that only repeats the word
     assert modes.locator(".letters i").evaluate_all("all => all.map(i => +i.classList.contains('lit'))") == [1, 0, 0, 0, 1]
     sent["River"] = ["RIVER", 0b10011]
     bar = modes.locator(".bar")

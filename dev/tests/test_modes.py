@@ -96,7 +96,7 @@ def test_white_water_shows_the_raft_and_the_river_letters_of_the_player_up(game)
 def test_fish_tales_lights_the_lie_letters(game, name):
     load(game, name)
     game.ram[0x280] = 0b10100011  # L and E, and two bits that are something else
-    assert shown(game)["Lie"] == ("LIE", 0b101)
+    assert shown(game)["Next bonus X"] == ("LIE", 0b101)
 
 
 @pytest.mark.parametrize("name", CONFIGS)
