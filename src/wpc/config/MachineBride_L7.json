@@ -171,5 +171,8 @@
         "Max": 1476,
         "Trough": 1475,
         "Held": 1471
-    }
+    },
+  "Live": [
+    "if ram[1461]: show['Jackpot'] = ram[1461], 20"
+  ]
 }
