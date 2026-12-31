@@ -190,7 +190,7 @@
         "Trough": 1707,
         "Held": 1703
     },
-  "Modes": [
+  "Live": [
     "show['Door panels'] = ram[1818 + 63 * up], 14"
   ]
 }

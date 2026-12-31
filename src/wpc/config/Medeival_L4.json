@@ -169,7 +169,7 @@
         "Trough": 2302,
         "Held": 2298
     },
-  "Modes": [
+  "Live": [
     "show['Castles destroyed'] = ram[2392 + 104 * up]"
   ]
 }

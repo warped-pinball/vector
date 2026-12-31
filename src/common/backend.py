@@ -96,10 +96,14 @@ def route_wrapper(func):
     return wrapped_route
 
 
-def add_route(path, auth=False, cool_down_seconds=0, single_instance=False, finish_on_disconnect=False):
+_deprecated_used = set()  # deprecated routes already logged since boot
+
+
+def add_route(path, auth=False, cool_down_seconds=0, single_instance=False, finish_on_disconnect=False, deprecated=None):
     """Decorator to add a route to the server with gc_collect() and error handling
 
     finish_on_disconnect: the route streams progress for a job that has to run to its end even if the client stops listening
+    deprecated: the route that replaces this one. This one still answers as it always did, with Deprecation and Link headers that say so, and its first use since boot goes in the log
     """
     # If auth is True only allow a single instance of the route to run at a time
     if auth:
@@ -113,6 +117,21 @@ def add_route(path, auth=False, cool_down_seconds=0, single_instance=False, fini
             func = require_auth(func)
 
         wrapped = route_wrapper(func)
+
+        if deprecated:
+            current = wrapped
+
+            def wrapped(request):
+                if path not in _deprecated_used:
+                    _deprecated_used.add(path)
+                    from logger import logger_instance
+
+                    logger_instance.log(f"BKD: deprecated route {path} used, use {deprecated}")
+                response = current(request)
+                if isinstance(response, tuple) and len(response) == 3 and isinstance(response[2], dict):
+                    response[2]["Deprecation"] = "true"
+                    response[2]["Link"] = f'<{deprecated}>; rel="successor-version"'
+                return response
 
         from phew.server import add_route as phew_add_route
 
@@ -538,8 +557,33 @@ def app_game_configs_list(request):
     return list_game_configs()
 
 
-@add_route("/api/game/status")
+@add_route("/api/game/status", deprecated="/api/game/live")
 def app_game_status(request):
+    """
+    @api
+    summary: Retrieve the current game status such as ball in play, scores, and anything else the configured game supports
+    description: Deprecated, kept as it was for callers written against it. Use /api/game/live, which gives the same state with a title's own values under `Live` in place of `Modes`.
+    response:
+      status_codes:
+        - code: 200
+          description: Status returned
+      body:
+        description: JSON object describing current play state, score, and timers
+        example:
+            {
+                "GameActive": true,
+                "BallInPlay": 2,
+                "Scores": [1000, 0, 0, 0]
+            }
+    @end
+    """
+    from GameStatus import cached_report
+
+    return cached_report()
+
+
+@add_route("/api/game/live")
+def app_game_live(request):
     """
     @api
     summary: Retrieve the current game status such as ball in play, scores, and anything else the configured game supports
@@ -548,13 +592,13 @@ def app_game_status(request):
         - code: 200
           description: Status returned
       body:
-        description: JSON object describing current play state, score, and timers. `Modes` holds what only this title has, set by its config, and is left out when there is nothing to show. Each key is the label and the JSON type of the value says how to draw it. `[amount, full]` is a bar (one that keeps falling is a clock, and a client can work out the seconds left from the pace of the values), a number is a count or score, a string is text to show as it is, except that a string as long as its label with each character either the label's own or a space (`"RIVER": " IV R"`) is the label drawn alone with those letters lit, and `true` is the label alone, highlighted. A label can come and go from one request to the next. How a config sets them is in [Extra live fields for one game](modes.md)
+        description: JSON object describing current play state, score, and timers. `Live` holds what only this title has, set by its config, and is left out when there is nothing to show. Each key is the label and the JSON type of the value says how to draw it. `[amount, full]` is a bar (one that keeps falling is a clock, and a client can work out the seconds left from the pace of the values), a number is a count or score, a string is text to show as it is, except that a string as long as its label with each character either the label's own or a space (`"RIVER": " IV R"`) is the label drawn alone with those letters lit, and `true` is the label alone, highlighted. A label can come and go from one request to the next. How a config sets them is in [Extra live fields for one game](live-fields.md)
         example:
             {
                 "GameActive": true,
                 "BallInPlay": 2,
                 "Scores": [1000, 0, 0, 0],
-                "Modes": {
+                "Live": {
                     "Time left": [131, 200],
                     "Goals": 3,
                     "RIVER": " IV R",
@@ -563,9 +607,14 @@ def app_game_status(request):
             }
     @end
     """
+    import GameEvents
     from GameStatus import cached_report
 
-    return cached_report()
+    data = dict(cached_report())
+    data.pop("Modes", None)
+    if GameEvents.live:
+        data["Live"] = GameEvents.live
+    return data
 
 
 #

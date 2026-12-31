@@ -265,6 +265,9 @@ def extract_routes() -> List[RouteDoc]:
             docstring=docstring,
         )
         rd.doc_block = parse_structured_docstring(docstring or "")
+        rd.deprecated = (
+            ast.literal_eval(kwargs["deprecated"]) if "deprecated" in kwargs else None
+        )
         infer_request_fields(node, rd)
         routes.append(rd)
 
@@ -405,6 +408,11 @@ def render_route(route: RouteDoc) -> str:
         f"Cooldown: {route.cool_down_seconds}s" if route.cool_down_seconds else None
     )
     single_note = "Single instance: Yes" if route.single_instance else None
+    deprecated_note = route.deprecated and (
+        f"Deprecated: use [`{route.deprecated}`]"
+        f"(#{route.deprecated.strip('/').replace('/', '-')}). Still answers as before,"
+        " with `Deprecation` and `Link` headers, and its first use since boot is logged."
+    )
 
     request_fields = render_request_fields(route)
     response_block = render_response(route)
@@ -421,7 +429,11 @@ def render_route(route: RouteDoc) -> str:
 
     anchor = route.path.strip("/").replace("/", "-") or "root"
 
-    notes = [note for note in (auth_note, cooldown_note, single_note) if note]
+    notes = [
+        note
+        for note in (deprecated_note, auth_note, cooldown_note, single_note)
+        if note
+    ]
     note_block = "\n".join(f"- {note}" for note in notes)
 
     return "\n".join(

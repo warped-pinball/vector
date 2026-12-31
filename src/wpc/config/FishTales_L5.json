@@ -150,7 +150,22 @@
       ["Right Outlane", 60]
     ]
   },
-  "Modes": [
+  "Modes": {
+      "Fish Caught": {
+          "Address": "0x515",
+          "Length": 1,
+          "Format": "u8",
+          "OffValue": 0
+      },
+      "Monster Fish": {
+          "Address": "0x351",
+          "Length": 2,
+          "Format": "BCD",
+          "OffValue": 49,
+          "Multiplier": 100000
+      }
+  },
+  "Live": [
     "show['Fish caught'] = ram[1320]",
     "if ram[1466]: show['Rock the Boat'] = ram[1466], 20",
     "fish = ram[852] * 100 + (ram[853] >> 4) * 10 + (ram[853] & 15)",

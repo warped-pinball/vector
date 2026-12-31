@@ -74,7 +74,7 @@ async function load(body) {
         ))
       )
         return again();
-      if ((await get("/api/game/status")).GameActive) {
+      if ((await get("/api/game/live")).GameActive) {
         toast("A game is in progress. Try again when it has ended.", true);
         return again();
       }

@@ -868,8 +868,33 @@ def write_switches_nominal():
 
 
 # ---------------------------------------------------------------------------
-# Mode champions (config driven, no Whitestar config has them yet)
+# Modes / mode champions (config driven, no Whitestar config has them yet)
 # ---------------------------------------------------------------------------
+def get_modes():
+    """
+    Named values from S.gdata["Modes"]: Address (int or "0x.."), Length,
+    Format (u8 / BCD / u16 / u16be), optional OffValue and Multiplier.
+    Returns {} when none are configured.
+    """
+    modes_data = {}
+    modes = S.gdata.get("Modes")
+    if not isinstance(modes, dict):
+        return modes_data
+    try:
+        for mode_name, mode_config in modes.items():
+            address = mode_config.get("Address", 0)
+            if isinstance(address, str):
+                address = int(address, 16) if address.startswith("0x") else int(address)
+            length = mode_config.get("Length", 1)
+            value = _read_value(shadowRam[address : address + length], mode_config.get("Format", "u8"))
+            off_value = mode_config.get("OffValue", None)
+            if off_value is None or value > off_value:
+                modes_data[mode_name] = value * mode_config.get("Multiplier", 1)
+    except Exception as e:
+        log.log(f"DATAMAPPER: Error reading modes: {e}")
+    return modes_data
+
+
 def get_mode_champs():
     """
     Mode champions from S.gdata["ModeChamps"]: InitialAdr (3 ASCII) and a

@@ -452,7 +452,7 @@ def test_each_route_wrong_on_its_own(chromium, sys11):
 def test_odd_game_reports(tab, report):
     tab.context.add_init_script("localStorage.setItem('graph', '1')")
     answers = [report, {"GameActive": True, "Scores": [100, 0, 0, 0], "PlayerUp": 1, "BallInPlay": 1, "PlayersInGame": 1}]
-    tab.page.route("**/api/game/status", lambda route: route.fulfill(status=200, body=json.dumps(answers[len(tab.requests) % 2])))
+    tab.page.route("**/api/game/live", lambda route: route.fulfill(status=200, body=json.dumps(answers[len(tab.requests) % 2])))
     tab.open(settle=5000)
     assert tab.page.locator(".board").is_visible()
     assert not tab.page.evaluate("() => window.__xss")
@@ -469,7 +469,7 @@ def test_scores_going_down_and_games_restarting(tab):
         seen.append(1)
         route.fulfill(status=200, body=json.dumps({"GameActive": True, "Scores": scores + [0, 0], "PlayerUp": 1 + len(seen) % 2, "BallInPlay": 1 + len(seen) // 3, "PlayersInGame": 2}))
 
-    tab.page.route("**/api/game/status", answer)
+    tab.page.route("**/api/game/live", answer)
     tab.open(settle=1500 * len(steps) + 1500)
     assert len(seen) >= len(steps)
     assert tab.page.locator(".live b").first.inner_text() == "0"
@@ -484,7 +484,7 @@ def test_the_score_graph_glides_to_new_scores(tab):
         seen.append(1)
         route.fulfill(status=200, body=json.dumps({"GameActive": True, "Scores": [len(seen) * 40000, 0, 0, 0], "PlayerUp": 1, "BallInPlay": 1, "PlayersInGame": 1}))
 
-    tab.page.route("**/api/game/status", answer)
+    tab.page.route("**/api/game/live", answer)
     tab.open(settle=4000)
     # the button sits under the scores, so it is the graph's top right corner
     button = tab.page.locator(".graph-btn").bounding_box()
@@ -506,7 +506,7 @@ def test_the_graph_keeps_recording_while_another_page_is_up(tab):
         seen.append(1)
         route.fulfill(status=200, body=json.dumps({"GameActive": True, "Scores": [len(seen) * 40000, 0, 0, 0], "PlayerUp": 1, "BallInPlay": 1, "PlayersInGame": 1}))
 
-    tab.page.route("**/api/game/status", answer)
+    tab.page.route("**/api/game/live", answer)
     tab.open("#/about", 2500)  # the game starts with the scores off screen
     assert len(seen) >= 3 and tab.page.locator(".fx").count() == 0, "nothing of the game shows on another page"
     tab.go("#/scores", 1200)
@@ -532,7 +532,7 @@ def test_a_reload_takes_the_same_game_up_again(tab):
         game["Scores"][0] += 40000
         route.fulfill(status=200, body=json.dumps(game))
 
-    tab.page.route("**/api/game/status", answer)
+    tab.page.route("**/api/game/live", answer)
     tab.open(settle=4000)
     before = graph_points(tab)
     assert before > 8
@@ -562,7 +562,7 @@ def test_a_reload_never_joins_two_games(tab, change):
         game["Scores"][0] += grows[0]
         route.fulfill(status=200, body=json.dumps(game))
 
-    tab.page.route("**/api/game/status", answer)
+    tab.page.route("**/api/game/live", answer)
     tab.open(settle=4000)
     assert graph_points(tab) > 8
     tab.page.goto(f"{tab.server.url}/api/version")  # the page is left, and what it kept is all that is left of it
@@ -585,7 +585,7 @@ def test_another_game_found_after_a_silence_starts_the_graph_over(tab):
         game["Scores"][0] += grows[0]
         route.fulfill(status=200, body=json.dumps(game))
 
-    tab.page.route("**/api/game/status", answer)
+    tab.page.route("**/api/game/live", answer)
     tab.open(settle=4000)
     assert graph_points(tab) > 8
     # the phone slept through the end of that game and wakes up in the next one
@@ -619,7 +619,7 @@ def test_a_late_bonus_stays_with_the_ball_that_earned_it(tab):
         seen.append(1)
         route.fulfill(status=200, body=json.dumps({"GameActive": True, "Scores": scores + [0, 0], "PlayerUp": up, "BallInPlay": ball, "PlayersInGame": 2}))
 
-    tab.page.route("**/api/game/status", answer)
+    tab.page.route("**/api/game/live", answer)
     tab.open(settle=1500 * len(steps) + 4000)
     balls = lambda player: tab.page.locator(f".scoregraph g.p{player} .num").all_text_contents()  # noqa: E731
     assert balls(1) == ["1", "2"]
@@ -646,7 +646,7 @@ def test_dangers_tilts_and_ball_searches_show_on_the_live_page(tab):
         scores = [500 if up == 2 else score, score if up == 2 else 0, 0, 0]
         route.fulfill(status=200, body=json.dumps({"GameActive": True, "Scores": scores, "PlayerUp": up, "BallInPlay": 1, "PlayersInGame": 2, "TiltLeft": left, "BallSearches": searches}))
 
-    tab.page.route("**/api/game/status", answer)
+    tab.page.route("**/api/game/live", answer)
     tab.open(settle=700 * len(steps) + 1500)
     assert len(seen) >= len(steps)
     assert tab.page.locator(".scoregraph .hit.p1 text").all_text_contents() == ["!", "!", "TILT"]
@@ -668,9 +668,9 @@ def _modes_page(tab, modes):
 
     def answer(route):
         found = modes()
-        route.fulfill(status=200, body=json.dumps({**status, **({"Modes": found} if found else {})}))
+        route.fulfill(status=200, body=json.dumps({**status, **({"Live": found} if found else {})}))
 
-    tab.page.route("**/api/game/status", answer)
+    tab.page.route("**/api/game/live", answer)
     tab.open(settle=1500)
     return tab.page.locator(".livegame .modes")
 
@@ -770,7 +770,7 @@ def test_multiball_is_a_bold_stretch_of_the_players_line(tab):
         seen.append(1)
         route.fulfill(status=200, body=json.dumps({"GameActive": True, "Scores": [score, 0, 0, 0], "PlayerUp": 1, "BallInPlay": 1, "PlayersInGame": 1, "BallsInPlay": balls}))
 
-    tab.page.route("**/api/game/status", answer)
+    tab.page.route("**/api/game/live", answer)
     tab.open(settle=0)
     for _ in steps:
         tab.page.wait_for_timeout(600)
@@ -808,7 +808,7 @@ def test_a_streak_is_a_burst_with_more_rises_than_the_games_others(tab):
             score[0] += 10
         route.fulfill(status=200, body=json.dumps({"GameActive": True, "Scores": [score[0], 0, 0, 0], "PlayerUp": 1, "BallInPlay": 1, "PlayersInGame": 1}))
 
-    tab.page.route("**/api/game/status", answer)
+    tab.page.route("**/api/game/live", answer)
     tab.open(settle=23000)
     assert tab.page.locator(".live .arc").count() == 0
     tab.page.wait_for_selector(".live .arc", timeout=10000)
@@ -827,7 +827,7 @@ def test_leaving_a_page_stops_its_work(tab):
     polls = [r.url for r in tab.requests if "/api/leaders" in r.url or "/api/scores" in r.url]
     assert polls == [], "the scores page kept asking after it was left"
     # the game itself is watched from every page, by one loop however often the page changed
-    assert 1 <= len([r for r in tab.requests if "/api/game/status" in r.url]) <= 9
+    assert 1 <= len([r for r in tab.requests if "/api/game/live" in r.url]) <= 9
     assert tab.page.evaluate("() => document.querySelectorAll('*').length") <= nodes + 5
     assert tab.page.evaluate("() => document.querySelectorAll('.fx, dialog').length") == 0
     assert tab.errors == []

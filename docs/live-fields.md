@@ -6,7 +6,7 @@ to the live scores page with a few lines of Python. Nothing in the firmware or
 the web UI has to know about the game.
 
 ```json
-"Modes": [
+"Live": [
   "if ram[1540]: show['Time left'] = ram[1540], 200",
   "elif any(ram[5792 + 6 * up:5797 + 6 * up]): show['Sudden death'] = True"
 ]
@@ -40,8 +40,8 @@ sends 0. A bar that stays put shows its count instead, such as `9 / 14`.
 A name pops in when it is first sent and drops out when it stops being sent.
 
 A name that is not set on a poll is not shown. Names are sorted. All of it goes
-out as `Modes` in
-[`/api/game/status`](routes.md#api-game-status), which has no `Modes` when there
+out as `Live` in
+[`/api/game/live`](routes.md#api-game-live), which has no `Live` when there
 is nothing to show. It is not sent to Origin, which keeps a
 row for every state that changed, and a clock changes on every poll.
 
@@ -59,6 +59,15 @@ and only these fields are lost.
   the end. Bytes often read 0 for a moment as a game starts.
 - Keep it to one or two things a person would look up to see.
 
-`dev/tests/test_modes.py` runs every config's lines on empty, full and random
+`dev/tests/test_live_fields.py` runs every config's lines on empty, full and random
 RAM for all four players. How each address was found is in ConfigTools,
 `Doc/MODES.md`.
+
+## The older `Modes` section
+
+A config can still have the older `"Modes"` section, a dict of named
+`Address` / `Length` / `Format` values. It goes out as `Modes` in
+`/api/game/status`, exactly as before, for programs written against it. That
+route is deprecated: it answers as it always did, with a `Deprecation` header
+and a `Link` header naming `/api/game/live`, and its first use since the board
+started goes in the log. The live page does not show `Modes`.

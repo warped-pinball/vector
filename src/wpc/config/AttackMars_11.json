@@ -200,7 +200,7 @@
         "Trough": 2085,
         "Held": 2081
     },
-  "Modes": [
+  "Live": [
     "show['Martians destroyed'] = ram[2191 + 79 * up]"
   ]
 }

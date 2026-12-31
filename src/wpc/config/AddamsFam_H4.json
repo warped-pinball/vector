@@ -22,7 +22,7 @@
         "Trough": 1845,
         "Held": 1841
     },
-    "Modes": [
+    "Live": [
         "show['Mansion rooms'] = ram[1930 + 61 * up]"
     ]
 }

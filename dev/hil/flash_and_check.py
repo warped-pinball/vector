@@ -91,6 +91,7 @@ HTTP_ROUTES = (
     ("/api/fault", "json"),
     ("/api/game/name", "text"),
     ("/api/game/status", "json"),
+    ("/api/game/live", "json"),
     ("/api/game/active_config", "json"),
     ("/api/game/configs_list", "json"),
     ("/api/diagnostics/switches", "json"),

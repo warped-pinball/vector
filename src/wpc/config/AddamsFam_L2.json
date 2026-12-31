@@ -165,7 +165,21 @@
           "Id": 7
       }
   },
-  "Modes": [
+  "Modes": {
+      "Mansion Rooms": {
+          "Address": "0x758",
+          "Length": 1,
+          "Format": "u8",
+          "OffValue": 0
+      },
+      "Seance": {
+          "Address": "0x6B7",
+          "Length": 1,
+          "Format": "u8",
+          "OffValue": 0
+      }
+  },
+  "Live": [
     "show['Mansion rooms'] = ram[1880 + 61 * up]",
     "if 0 < ram[1719] < 4 and ram[1720]: show['Seance'] = ram[1720], 20"
   ],

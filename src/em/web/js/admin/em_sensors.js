@@ -192,7 +192,7 @@ async function load(body, stops) {
     poll(
       async () =>
         (liveScore.textContent = formatScore(
-          ((await get("/api/game/status")).Scores || [])[player - 1] || 0,
+          ((await get("/api/game/live")).Scores || [])[player - 1] || 0,
         )),
       1000,
     ),

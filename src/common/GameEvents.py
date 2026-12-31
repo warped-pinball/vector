@@ -19,7 +19,7 @@ written, now or at the start of every ball until the board restarts, for more
 leniency or sudden death.
 
 What only one game has (the clock on Safe Cracker) is read by a few lines of
-Python in that game's config: see load_modes().
+Python in that game's config: see load_live().
 """
 import time
 
@@ -52,51 +52,52 @@ _last_ball = 0
 _banked = 0  # warnings owed beyond what the game's own count can hold
 _balls = 0  # balls in play as last reported
 _rose = None  # when a rise past that was first seen
-_modes = None  # this title's own modes(up, show), None = it has none
+_live = None  # this title's own live(up, show), None = it has none
+live = None  # what it showed on the last poll, for /api/game/live
 
 
-def load_modes():
-    """Build modes(up, show), the few lines of Python a config can have for what only that game has.
+def load_live():
+    """Build live(up, show), the few lines of Python a config can have for what only that game has.
 
-    "Modes": ["if ram[1540]: show['Time left'] = ram[1540], 200"]
+    "Live": ["if ram[1540]: show['Time left'] = ram[1540], 200"]
 
     It runs on every poll while a game is on. ram is the game's RAM, up the
     player whose turn it is (0 = the first), and what it puts in show goes out
-    as "Modes" in the live game state. The live page draws each value by its
+    as "Live" from /api/game/live. The live page draws each value by its
     shape: a number or text as it is, (value, full) as a bar, True as the name
-    alone. See docs/modes.md
+    alone. See docs/live-fields.md
     """
-    global _modes
-    lines = S.gdata.pop("Modes", None)
+    global _live
+    lines = S.gdata.pop("Live", None)
     if lines:
         from Shadow_Ram_Definitions import shadowRam  # EM boards have none
 
         made = {"ram": shadowRam}
         try:
-            exec("def modes(up, show):\n " + "\n ".join(lines), made)
-            _modes = made["modes"]
+            exec("def live(up, show):\n " + "\n ".join(lines), made)
+            _live = made["live"]
         except Exception as e:
-            log.log(f"MODES: config error {e}")
+            log.log(f"LIVE: config error {e}")
 
 
-def add_modes(data):
-    """Add what this title's config shows of its own to the live game state"""
-    global _modes
+def read_live(data):
+    """Keep what this title's config shows of its own, for the game state in data"""
+    global _live, live
+    live = None
     up = data.get("PlayerUp", 0)
-    if _modes and up:
+    if _live and up and data.get("GameActive"):
         show = {}
         try:
-            _modes(up - 1, show)
+            _live(up - 1, show)
         except Exception as e:
-            log.log(f"MODES: off, {e}")
-            _modes = None
-        if show:
-            data["Modes"] = show
+            log.log(f"LIVE: off, {e}")
+            _live = None
+        live = show or None
 
 
 def initialize():
     global searches, average, games, tilt_warnings, _tilts
-    load_modes()
+    load_live()
     if DataMapper.get_ball_search() is not None:
         searches = 0
         other = read_record("extras", 0)["other"]

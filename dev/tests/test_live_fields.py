@@ -12,19 +12,18 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-CONFIGS = {path.stem: path.relative_to(ROOT).as_posix() for path in sorted(ROOT.glob("src/*/config/*.json")) if "Modes" in json.loads(path.read_text(encoding="utf-8"))}
+CONFIGS = {path.stem: path.relative_to(ROOT).as_posix() for path in sorted(ROOT.glob("src/*/config/*.json")) if "Live" in json.loads(path.read_text(encoding="utf-8"))}
 
 
 def shown(game, up=1):
     """What poll_fast adds for the player up"""
-    data = {"PlayerUp": up}
-    game.events.add_modes(data)
-    return data.get("Modes")
+    game.events.read_live({"PlayerUp": up, "GameActive": True})
+    return game.events.live
 
 
 def load(game, name):
-    game.state.gdata = {"Modes": game.load(CONFIGS[name])["Modes"]}
-    game.events.load_modes()
+    game.state.gdata = {"Live": game.load(CONFIGS[name])["Live"]}
+    game.events.load_live()
 
 
 def test_safe_cracker_shows_the_clock_then_sudden_death(game):
@@ -102,7 +101,7 @@ def test_fish_tales_lights_the_lie_letters(game, name):
 @pytest.mark.parametrize("name", CONFIGS)
 def test_every_config_gives_what_the_page_can_draw(game, name):
     load(game, name)
-    assert game.events._modes
+    assert game.events._live
     random.seed(1)
     for ram in (bytes(0x2000), b"\xff" * 0x2000, random.randbytes(0x2000)):
         game.ram[:] = ram
@@ -114,20 +113,20 @@ def test_every_config_gives_what_the_page_can_draw(game, name):
                     assert isinstance(amount, int) and full > 0
                 else:
                     assert value is True or isinstance(value, (int, str))
-    assert game.events._modes  # nothing turned it off
+    assert game.events._live  # nothing turned it off
 
 
 @pytest.mark.parametrize("lines", [["if ram[1540] show"], ["show['A'] = ram[99999]"], ["nonsense()"]])
 def test_a_bad_config_only_loses_its_own_fields(game, lines):
-    game.state.gdata = {"Modes": lines}
-    game.events.load_modes()
+    game.state.gdata = {"Live": lines}
+    game.events.load_live()
     assert shown(game) is None
-    assert game.events._modes is None
+    assert game.events._live is None
 
 
 def test_a_title_without_the_section_adds_nothing(game):
     game.state.gdata = {}
-    game.events.load_modes()
+    game.events.load_live()
     assert shown(game) is None
 
 
@@ -139,16 +138,56 @@ def test_the_live_page_gets_them_and_origin_does_not(game, monkeypatch):
     game.ram[1540] = 158
     game.in_play.update(PlayerUp=1, Scores=[0, 0, 0, 0], BallInPlay=1)
     game.status.poll_fast()
-    assert game.status.cached_report()["Modes"] == {"Time left": (158, 200)}
-    assert sent and "Modes" not in sent[0]
+    assert game.events.live == {"Time left": (158, 200)}
+    assert sent and sent[0] == game.status.cached_report() and "Live" not in sent[0]
     game.in_play["GameActive"] = False
     game.status.poll_fast()
-    assert "Modes" not in game.status.cached_report()
+    assert game.events.live is None
 
 
 def test_a_board_without_game_ram_still_loads_the_module(game, monkeypatch):
     """EM has no shadowRam, and its diagnostics page reads the ball search numbers from GameEvents."""
     monkeypatch.setitem(sys.modules, "Shadow_Ram_Definitions", types.SimpleNamespace())
     game.state.gdata = {}
-    importlib.reload(game.events).load_modes()
+    importlib.reload(game.events).load_live()
     assert game.events.searches is None
+
+
+def test_the_old_modes_section_still_goes_out_as_it_did(game):
+    """Programs outside the board read "Modes" from /api/game/status: it stays what it was."""
+    config = game.load(CONFIGS["FishTales_L4"])
+    assert config["Modes"]["Fish Caught"] == {"Address": "0x515", "Length": 1, "Format": "u8", "OffValue": 0}
+    game.state.gdata = {"Modes": config["Modes"], "Live": config["Live"]}
+    game.events.load_live()
+    game.ram[0x515] = 3
+    game.in_play.update(PlayerUp=1, Scores=[0, 0, 0, 0], BallInPlay=1)
+    game.status.poll_fast()
+    assert game.status.cached_report()["Modes"] == {"Fish Caught": 3}
+    assert game.events.live["Fish caught"] == 3
+
+
+def backend_routes(monkeypatch):
+    """add_route and route_wrapper lifted out of backend.py, which needs a board to import"""
+    import ast
+
+    source = (ROOT / "src/common/backend.py").read_text(encoding="utf-8")
+    wanted = [node for node in ast.parse(source).body if getattr(node, "name", "") in ("route_wrapper", "add_route") or "_deprecated_used" in ast.unparse(node)[:20]]
+    routes, logged = {}, []
+    monkeypatch.setitem(sys.modules, "phew", types.ModuleType("phew"))
+    monkeypatch.setitem(sys.modules, "phew.server", types.SimpleNamespace(add_route=routes.__setitem__))
+    monkeypatch.setitem(sys.modules, "logger", types.SimpleNamespace(logger_instance=types.SimpleNamespace(log=logged.append)))
+    made = {"json_dumps": json.dumps, "gc_collect": lambda: None}
+    exec(compile(ast.Module(wanted, []), "backend.py", "exec"), made)
+    return made["add_route"], routes, logged
+
+
+def test_a_deprecated_route_answers_as_before_and_says_so(monkeypatch):
+    add_route, routes, logged = backend_routes(monkeypatch)
+    add_route("/old", deprecated="/new")(lambda request: {"a": 1})
+    add_route("/new")(lambda request: {"a": 1})
+    body, status, headers = routes["/old"](None)
+    assert (body, status) == routes["/new"](None)[:2] == ('{"a": 1}', 200)
+    assert headers["Deprecation"] == "true" and headers["Link"] == '</new>; rel="successor-version"'
+    assert "Deprecation" not in routes["/new"](None)[2]
+    routes["/old"](None)
+    assert logged == ["BKD: deprecated route /old used, use /new"]  # once, not on every call

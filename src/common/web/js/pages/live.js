@@ -397,7 +397,7 @@ export function liveGame() {
 
   poll(
     async () => {
-      const report = await get("/api/game/status");
+      const report = await get("/api/game/live");
       const now = Date.now();
       // seconds since the last look, for the graph's sense of time
       const passed = asked ? Math.min(2, (now - asked) / 1000) : 0;
@@ -521,7 +521,7 @@ export function liveGame() {
           up && multi,
         );
       });
-      showModes((!held && shown.Modes) || {});
+      showModes((!held && shown.Live) || {});
       search.classList.toggle("hide", held || now >= looking);
       graph.draw();
       if (now - keptAt > KEEP_EVERY_MS) keep();

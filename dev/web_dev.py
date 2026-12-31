@@ -155,7 +155,7 @@ class Board:
             "ExtraBalls": extra,
             "BallsInPlay": balls,
             # what a title's config adds of its own: a bar, a number and a name alone
-            "Modes": {"Time left": [200 - 9 * second, 200], "Goals": 1 + second // 6} if second < 20 else {"Sudden death": True},
+            "Live": {"Time left": [200 - 9 * second, 200], "Goals": 1 + second // 6} if second < 20 else {"Sudden death": True},
         }
 
     def bests(self):
@@ -181,7 +181,7 @@ class Board:
             return 200, {"version": "2.1.0", "boot_id": self.boot_id}
         if path == "/api/game/name":
             return 200, self.name
-        if path == "/api/game/status":
+        if path in ("/api/game/live", "/api/game/status"):
             return 200, self.game_status()
         if path == "/api/fault":
             return 200, []

@@ -179,7 +179,7 @@
         "Trough": 2234,
         "Held": 2230
     },
-  "Modes": [
+  "Live": [
     "show['Hole'] = ram[2340 + 122 * up]"
   ]
 }
