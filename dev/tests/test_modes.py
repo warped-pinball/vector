@@ -86,8 +86,8 @@ def test_fish_tales_shows_the_monster_fish_score_only_while_it_counts_down(game,
 def test_white_water_shows_the_raft_and_the_river_letters_of_the_player_up(game):
     load(game, "WhiteWater_L5")
     game.ram[0xA37 + 62], game.ram[0xA2B + 62] = 2, 0b0101
-    assert shown(game, 2) == {"Raft": (3, 8), "River": ("RIVER", 0b0101)}
-    assert shown(game, 1) == {"Raft": (1, 8), "River": ("RIVER", 0)}
+    assert shown(game, 2) == {"Raft": (3, 8), "RIVER": "R V  "}
+    assert shown(game, 1) == {"Raft": (1, 8), "RIVER": "     "}
     game.ram[0xA37] = 11  # past the last raft
     assert shown(game, 1)["Raft"] == (8, 8)
 
@@ -96,7 +96,7 @@ def test_white_water_shows_the_raft_and_the_river_letters_of_the_player_up(game)
 def test_fish_tales_lights_the_lie_letters(game, name):
     load(game, name)
     game.ram[0x280] = 0b10100011  # L and E, and two bits that are something else
-    assert shown(game)["Next bonus X"] == ("LIE", 0b101)
+    assert shown(game)["LIE"] == "L E"
 
 
 @pytest.mark.parametrize("name", CONFIGS)
@@ -111,10 +111,7 @@ def test_every_config_gives_what_the_page_can_draw(game, name):
                 assert key and len(key) <= 24
                 if isinstance(value, list):
                     amount, full = value
-                    if isinstance(amount, str):  # letters, and which are lit
-                        assert amount and isinstance(full, int) and full >= 0
-                    else:
-                        assert isinstance(amount, int) and full > 0
+                    assert isinstance(amount, int) and full > 0
                 else:
                     assert value is True or isinstance(value, (int, str))
     assert game.events._modes  # nothing turned it off

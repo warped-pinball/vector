@@ -263,13 +263,18 @@ export function liveGame() {
       .sort()
       .forEach((name) => {
         const value = values[name];
-        const shape = !Array.isArray(value)
-          ? value === true
-            ? "flag"
-            : ""
-          : typeof value[0] === "string"
+        // a word with some of its own letters blanked is its letters lit
+        const letters =
+          typeof value === "string" &&
+          value.length === name.length &&
+          [...value].every((c, i) => c === " " || c === name[i]);
+        const shape = Array.isArray(value)
+          ? "bar"
+          : letters
           ? "letters"
-          : "bar";
+          : value === true
+          ? "flag"
+          : "";
         const key = `${shape}:${name}`;
         let el = old[key];
         delete old[key];
@@ -293,15 +298,13 @@ export function liveGame() {
           el.title = `${value[0]} of ${value[1]}`;
           learn((el.bar = el.bar || { since: now }), value[0], value[1], now);
         } else if (shape === "letters") {
-          // the whole word, with the letters the player has lit up
-          const [word, lit] = value;
+          // the whole word is its own label
           const b = el.children[1];
-          if (b.children.length !== word.length)
-            b.replaceChildren(...[...word].map((c) => h("i", {}, c)));
-          // a name that only repeats the word is left out
-          el.firstChild.hidden = name.toLowerCase() === word.toLowerCase();
+          if (!b.children.length)
+            b.replaceChildren(...[...name].map((c) => h("i", {}, c)));
+          el.firstChild.hidden = true;
           [...b.children].forEach((c, i) =>
-            c.classList.toggle("lit", !!((lit >> i) & 1)),
+            c.classList.toggle("lit", value[i] !== " "),
           );
         } else if (value !== true)
           el.children[1].textContent =
