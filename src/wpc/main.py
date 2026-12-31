@@ -149,9 +149,9 @@ time.sleep(1)
 
 resource.go(True)
 Switches.initialize()
-import BallSearch
+import GameEvents
 
-BallSearch.initialize()
+GameEvents.initialize()
 Formats.initialize()
 
 # launch wifi, and server. Should not return

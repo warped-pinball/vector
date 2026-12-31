@@ -106,7 +106,7 @@ def _public_key():
 
 
 def verify_release(latest):
-    """Return the release record from latest.json once its signature checks out, otherwise raise.
+    """Return the release record from latest-v2.json once its signature checks out, otherwise raise.
 
     latest["signed"]["payload"] is the record as a JSON string, signed (PKCS#1 v1.5, SHA-256) with the
     same Warped Pinball key as the update files; nothing outside it is trusted.
@@ -142,16 +142,17 @@ def _release_record(payload):
     return release
 
 
-# latest.json's signed release record ({"payload", "signature"}, about 2 KB), kept so the
+# latest-v2.json's signed release record ({"payload", "signature"}, about 2 KB), kept so the
 # update check answers from memory instead of going out while a page is loading
 _release = None
 _release_tried = 0
 
 
 def refresh_release():
-    """Fetch latest.json and keep its signed release record once the signature checks out.
+    """Fetch latest-v2.json and keep its signed release record once the signature checks out.
 
-    backend schedules this once WiFi is up and every few hours after. latest.json comes
+    latest-v2.json names the compressed update; latest.json, which older releases read, names
+    the usual one. backend schedules this once WiFi is up and every few hours after. It comes
     over plain HTTP; only its signed release record is used.
     """
     global _release, _release_tried
@@ -363,6 +364,8 @@ def apply_update(url, skip_signature_check=False, expected_sha256=None):
 
             yield {"log": "Validating signature and checksum", "percent": 30}
             validate_signature(skip_signature_check=skip_signature_check, expected_sha256=expected_sha256)
+            # not needed while writing files, where running out of RAM can cost the board a file
+            _unload_signature_code()
             header = read_header()
 
             # the compressed format is installed by write_stream, the older one of base64 lines by write_files

@@ -125,6 +125,13 @@ def build_confirm_compatibility_code(target_hardware: str) -> bytes:
     """
     code = "\n".join(
         [
+            # Older updaters leave the signature code loaded while they write files, enough to
+            # run a Pico W out of RAM. This script runs first, before any file is replaced.
+            "import gc, sys",
+            "for name in list(sys.modules):",
+            "    if name == 'rsa' or name.startswith('rsa.'):",
+            "        del sys.modules[name]",
+            "gc.collect()",
             "from sys import implementation",
             "pico_strs = {",
             "   'Raspberry Pi Pico W with RP2040': '1w',",

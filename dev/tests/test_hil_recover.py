@@ -267,7 +267,7 @@ def test_every_target_maps_to_a_bundled_uf2():
 
 def test_bundled_uf2_rejects_an_unknown_target(tmp_path):
     with pytest.raises(bench.CheckFailure, match="no TrenchCoat UF2 known"):
-        trench_coat.bundled_uf2(tmp_path, "whitestar")
+        trench_coat.bundled_uf2(tmp_path, "sys12")
 
 
 def test_bundled_uf2_reports_a_checkout_missing_the_file(tmp_path):
@@ -342,6 +342,7 @@ def fake_trench_coat(monkeypatch, drives=("/media/RPI-RP2",)):
     core = types.SimpleNamespace(
         list_rpi_rp2_drives=lambda: list(drives),
         graceful_exit=lambda now=False: None,
+        FirmwareSelection=types.SimpleNamespace(from_custom=lambda path, system: path),
         flash_firmware=lambda path: seen.update(
             flashed=path,
             ports_seen=ray.Ray.find_board_ports(),
@@ -410,6 +411,7 @@ def test_flash_turns_trench_coats_exit_into_an_error(monkeypatch, tmp_path):
         core.graceful_exit()
 
     core.flash_firmware = bail
+    core.FirmwareSelection = types.SimpleNamespace(from_custom=lambda path, system: path)
 
     with pytest.raises(bench.CheckFailure, match="could not complete the flash"):
         trench_coat.flash("/dev/ttyACM1", "wpc", tmp_path)

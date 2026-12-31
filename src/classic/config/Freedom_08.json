@@ -36,5 +36,10 @@
         "Address": 17,
         "Unit": 1000,
         "Multiplier": [[517, 64, 0, 2]]
+    },
+    "Tilt": {
+        "Type": 30,
+        "Address": 524,
+        "Mask": 128
     }
 }

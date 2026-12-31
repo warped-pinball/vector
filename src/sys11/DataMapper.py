@@ -761,3 +761,115 @@ def print_switches():
         else:
             name = "NotUsed"
         print(f"{name:<24} {value}")
+
+
+# ---------------------------------------------------------------------------
+# Live game events: ball search, tilt, extra balls, balls in play, bonus.
+# GameEvents.py polls the first two and sends them to Origin; GameStatus adds
+# the rest to the live game state. Addresses come from the game ROM (ConfigTools).
+# ---------------------------------------------------------------------------
+SLAM_TILT = 6  # switch GameEvents reports as a slam tilt (always switch 7)
+_balls = 0  # most balls seen home at once
+_search = None  # the search signature as bytes
+_one = None  # Type 2: the signature with the countdown at 1 behind it
+_was_one = False
+
+
+def get_ball_search():
+    """1 while a ball search fires, else 0. None = no signature for this title.
+
+    The search is a thread of the game script with no fixed address.
+    "BallSearch": {"Type": 1, "Signature": [bytes]}
+        These bytes of the thread's state are in RAM only while it fires.
+    "BallSearch": {"Type": 2, "Signature": [bytes]}
+        Searches too short to catch. The bytes sit in front of a countdown
+        and leave RAM as the search fires, right after it read 1.
+    """
+    global _search, _one, _was_one
+    cfg = S.gdata.get("BallSearch", {})
+    if "Signature" not in cfg:
+        return None
+    if _search is None:
+        _search = bytes(cfg["Signature"])
+        if cfg["Type"] == 2:
+            _one = _search + b"\x01"
+    found = int(_search in shadowRam)
+    if _one:
+        found = int(_was_one and not found)
+        _was_one = _one in shadowRam
+    return found
+
+
+def get_tilt_left():
+    """Plumb bob hits the ball in play can take before it tilts, 0 = tilted. None = no address for this title.
+
+    "Tilt": {"Type": 1, "Address": hits this ball, "LimitAdr": the adjustment}
+    """
+    tilt = S.gdata.get("Tilt", {})
+    if "Address" not in tilt:
+        return None
+    return max(shadowRam[tilt["LimitAdr"]] - shadowRam[tilt["Address"]], 0)
+
+
+def can_write_tilt():
+    """True when this title's tilt count can be written (write_tilt_left)."""
+    return "Address" in S.gdata.get("Tilt", {})
+
+
+def write_tilt_left(warnings):
+    """Set the hits left for the ball in play. Returns how many did not fit under the game's limit."""
+    tilt = S.gdata["Tilt"]
+    limit = shadowRam[tilt["LimitAdr"]]
+    over = max(warnings - limit, 0)
+    shadowRam[tilt["Address"]] = limit - (warnings - over)
+    return over
+
+
+def add_game_events(data):
+    """Add extra balls waiting, balls in play and the end of ball bonus to the live game state.
+
+    "ExtraBall": {"Type": 1, "Address": a}
+        Extra balls the player up has waiting.
+    "Multiball": {"Type": 2, "Address", "Out": [switches]}
+        Balls installed - balls home (closed outhole, trough and lock
+        switches). Switch n is bit (n-1)%8 of Address + (n-1)//8.
+    "Bonus": {"Type": 1, "Address", "Offset", "Unit", "Multiplier": rules}
+        Bonus so far, before the multiplier: (byte + Offset) x Unit.
+    "Bonus": {"Type": 2, "Address", "Length", "Unit", "Multiplier": rules}
+        The same from Length BCD bytes, most significant first.
+        rules is a list of [address, mask, value, multiplier]: the first one
+        where (byte & mask) == value gives the multiplier, 1 when none does.
+    """
+    global _balls
+    active = data.get("GameActive")
+    adr = S.gdata.get("ExtraBall", {}).get("Address")
+    if active and adr:
+        data["ExtraBalls"] = shadowRam[adr]
+    multi = S.gdata.get("Multiball", {})
+    if "Out" in multi:
+        # counted between games too: the most balls seen home at once is every ball installed
+        adr = multi["Address"]
+        home = 0
+        for n in multi["Out"]:
+            n -= 1
+            home += (shadowRam[adr + (n >> 3)] >> (n & 7)) & 1
+        if home > _balls:
+            _balls = home
+        if active:
+            data["BallsInPlay"] = _balls - home
+    bonus = S.gdata.get("Bonus", {})
+    if active and "Address" in bonus:
+        adr = bonus["Address"]
+        if bonus["Type"] == 2:
+            value = 0
+            for b in shadowRam[adr : adr + bonus["Length"]]:
+                value = value * 100 + (b >> 4) * 10 + (b & 0x0F)
+        else:
+            value = shadowRam[adr] + bonus.get("Offset", 0)
+        multiplier = 1
+        for rule in bonus.get("Multiplier", ()):
+            if shadowRam[rule[0]] & rule[1] == rule[2]:
+                multiplier = rule[3]
+                break
+        data["Bonus"] = value * bonus["Unit"]
+        data["BonusX"] = multiplier
