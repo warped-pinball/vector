@@ -1552,14 +1552,17 @@ b.bad {
   color: var(--muted);
 }
 .formats {
-  max-width: 34rem;
-  margin: 1.5rem 0 1rem;
+  max-width: 30rem;
+  margin-top: 1.5rem;
 }
-.formats .row small {
-  display: block;
+.formats > select {
+  margin: 0.5rem 0;
+}
+.formats > button {
+  margin-top: 0.75rem;
 }
 .formats .set {
-  padding: 0.5rem 0.6rem 0.75rem 2.45rem;
+  padding: 0.75rem 0;
 }
 .formats .set input,
 .formats .set select {

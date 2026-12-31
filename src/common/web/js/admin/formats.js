@@ -63,24 +63,22 @@ function optionControl(key, option, current) {
       value: current,
       "aria-label": label,
     });
+    const line = `${Low.toLocaleString()} to ${High.toLocaleString()}`;
     return {
-      row: setting(
-        label,
-        `${Low.toLocaleString()} to ${High.toLocaleString()}`,
-        input,
-      ),
-      value: () => (input.reportValidity() ? input.valueAsNumber : null),
+      row: setting(label, line, input),
+      input,
+      value: () => input.valueAsNumber,
     };
   }
   if (type === "listselect" && Array.isArray(option.List)) {
-    const select = h(
+    const input = h(
       "select",
       { "aria-label": label },
       option.List.map((name) =>
         h("option", { value: name, selected: name === current }, name),
       ),
     );
-    return { row: setting(label, "", select), value: () => select.value };
+    return { row: setting(label, "", input), input, value: () => input.value };
   }
   if (option.Text)
     return { row: setting(spaced(key), "", h("span", null, option.Text)) };
@@ -99,23 +97,48 @@ async function load(body, page) {
     return;
   }
 
-  const list = h("div", { class: "profiles formats", role: "radiogroup" });
-  const use = h("button", { class: "primary" });
-  const rows = [];
-  let picked;
+  // what the board was last told to play, whether or not it has started
+  const chosen = () => active.Next || active;
+  const nameOf = (id) =>
+    spaced((formats.find(([, format]) => format.Id === id) || ["Standard"])[0]);
 
-  // says which format is in use and which one waits for the game to end
-  const mark = () => {
-    for (const { format, row, tag } of rows) {
-      const on = format.Id === active.Id;
-      row.classList.toggle("on", on);
-      tag.textContent =
-        active.Next && active.Next.Id === format.Id
-          ? "Up next"
-          : on
-          ? "In use"
-          : "";
-    }
+  const status = h("p", { role: "status" });
+  const select = h(
+    "select",
+    { "aria-label": "Format" },
+    formats.map(([key, format]) =>
+      h("option", { value: format.Id }, spaced(key)),
+    ),
+  );
+  const about = h("p", { class: "muted" });
+  const settings = h("div");
+  const use = h("button", { class: "primary" });
+  let controls = []; // of the picked format, as [option key, control]
+
+  // the button only has something to do once a choice differs from the board's
+  const compare = () => {
+    const { Id, Options = {} } = chosen();
+    use.disabled =
+      Number(select.value) === Id &&
+      controls.every(
+        ([key, { value }]) => value() === (Options[key] || {}).Value,
+      );
+  };
+  const show = () => {
+    status.replaceChildren(
+      "Currently on ",
+      h("b", null, nameOf(active.Id)),
+      ".",
+    );
+    if (active.Next && active.Next.Id === active.Id)
+      status.append(" Your new settings apply when the next game starts.");
+    else if (active.Next)
+      status.append(
+        " Switches to ",
+        h("b", null, nameOf(active.Next.Id)),
+        " when the next game starts.",
+      );
+    compare();
     clearTimeout(page.timer);
     if (active.Next && !page.gone) page.timer = setTimeout(check, CHECK_MS);
   };
@@ -125,75 +148,51 @@ async function load(body, page) {
     } catch (error) {
       console.warn(error); // the next check may get through
     }
-    mark();
+    show();
   };
 
-  const pick = (entry) => {
-    picked = entry;
-    entry.radio.checked = true;
-    for (const { settings } of rows)
-      settings.classList.toggle("hide", settings !== entry.settings);
-    use.textContent = `Use ${entry.name}`;
+  const pick = () => {
+    const [key, format] = formats.find(
+      ([, { Id }]) => Id === Number(select.value),
+    );
+    const now = (chosen().Id === format.Id && chosen().Options) || {};
+    controls = [];
+    settings.replaceChildren();
+    for (const [id, option] of Object.entries(format.Options || {})) {
+      const control = optionControl(id, option, (now[id] || option).Value);
+      if (!control) continue;
+      settings.append(control.row);
+      if (control.input) controls.push([id, control]);
+    }
+    about.textContent = format.Description || "";
+    use.textContent = `Use ${spaced(key)}`;
+    compare();
   };
-
-  const chosen = active.Next || active;
-  for (const [key, format] of formats) {
-    const name = spaced(key);
-    const radio = h("input", { type: "radio", name: "format" });
-    const tag = h("span", { class: "inuse" });
-    const row = h(
-      "label",
-      { class: "row" },
-      radio,
-      h(
-        "span",
-        null,
-        h("span", { class: "nm" }, name),
-        h("small", { class: "muted" }, format.Description || ""),
-      ),
-      h("span", { class: "spacer" }),
-      tag,
-    );
-    const now = (chosen.Id === format.Id && chosen.Options) || {};
-    const controls = Object.entries(format.Options || {})
-      .map(([id, option]) => [
-        id,
-        optionControl(id, option, (now[id] || option).Value),
-      ])
-      .filter(([, control]) => control);
-    const settings = h(
-      "div",
-      { class: "hide" },
-      controls.map(([, control]) => control.row),
-    );
-    const entry = { format, name, radio, row, tag, settings, controls };
-    radio.onchange = () => pick(entry);
-    rows.push(entry);
-    list.append(row, settings);
-  }
+  select.onchange = pick;
+  settings.oninput = compare;
 
   use.onclick = async () => {
-    const options = {};
-    for (const [id, control] of picked.controls) {
-      if (!control.value) continue;
-      const value = control.value();
-      if (value === null) return; // the browser says what is wrong with it
-      options[id] = { Value: value };
-    }
+    // the browser says what is wrong with a value
+    if (!controls.every(([, { input }]) => input.reportValidity())) return;
     use.disabled = true;
     try {
       await adminCall("/api/formats/set", {
-        format_id: picked.format.Id,
-        Options: options,
+        format_id: Number(select.value),
+        Options: Object.fromEntries(
+          controls.map(([key, { value }]) => [key, { Value: value() }]),
+        ),
       });
       await check();
     } catch (error) {
-      // adminCall has said so
+      compare(); // adminCall has said what went wrong
     }
-    use.disabled = false;
   };
 
-  pick(rows.find(({ format }) => format.Id === chosen.Id) || rows[0]);
-  mark();
-  body.replaceChildren(list, use);
+  if (formats.some(([, format]) => format.Id === chosen().Id))
+    select.value = chosen().Id;
+  pick();
+  show();
+  body.replaceChildren(
+    h("div", { class: "formats" }, status, select, about, settings, use),
+  );
 }
