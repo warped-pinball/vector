@@ -29,6 +29,15 @@ setting:
 | `show['Time left'] = 131, 200` | `"Time left": [131, 200]` | the name and a bar, 131 out of 200 |
 | `show['Sudden death'] = True` | `"Sudden death": true` | the name alone, highlighted |
 
+A bar that keeps falling is a clock, and the page puts the time left beside it
+as `0:26`. It needs no setting for that. It works out the pace from the values
+it has been sent, so a clock that loses five a second and one that counts whole
+seconds both come out in seconds. Between polls the clock runs on at that pace,
+and stops if the value stops changing. It is never shown as out until the board
+sends 0. A bar that stays put shows its count instead, such as `9 / 14`.
+
+A name pops in when it is first sent and drops out when it stops being sent.
+
 A name that is not set on a poll is not shown. Names are sorted. All of it goes
 out as `Modes` in
 [`/api/game/status`](routes.md#api-game-status), which has no `Modes` when there

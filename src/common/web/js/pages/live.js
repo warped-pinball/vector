@@ -21,6 +21,14 @@ const AWAY_MS = 3000; // or none, and the scores are not on screen
 const KEEP_EVERY_MS = 5000; // how often the game so far is put in storage
 const KEEP_MS = 120000; // and how old it may be when a reload takes it back
 const COUNT_MS = 800; // how long a score takes to count up
+// a bar on a title's own fields is taken for a clock after this many falls
+// in a row, over at least this long
+const CLOCK_FALLS = 3;
+const CLOCK_RUN_S = 2;
+const CLOCK_SNAP = 0.2; // this close to one a second, it counts seconds
+const CLOCK_PAUSE_MS = 1500; // no change for this long is a paused clock
+const CLOCK_AHEAD_S = 1.5; // how far a clock may run on from the last look
+const CLOCK_WAIT_MS = 3000; // a bar that has not moved for this long shows its count
 const LOOK_MS = 25000; // a ball search is taken to go on this long after its last round
 const RECENT = 32; // rises kept to know what a typical one is
 const NICE = 3; // a rise this many times the typical one
@@ -136,6 +144,7 @@ export function liveGame() {
     recent = [];
     bursts = [];
     extra = {};
+    modes.replaceChildren();
     players.forEach((p) => {
       cancelAnimationFrame(p.rolling);
       p.value = p.shown = p.rested = 0;
@@ -239,38 +248,123 @@ export function liveGame() {
   }
 
   // The title's own values, each drawn by its shape: [value, full] is a
-  // bar, true is the name alone, anything else is shown as it is. The
-  // elements stay while the names do, so a bar slides to its next value.
-  let shownModes = "";
-  const shape = (value) =>
-    Array.isArray(value) ? "bar" : value === true ? "flag" : "";
+  // bar, true is the name alone, anything else is shown as it is. A name
+  // keeps its element while it is sent, so a bar keeps what it has
+  // learned. A new one pops in and one no longer sent drops out.
+  let gliding = 0;
   function showModes(values) {
-    const names = Object.keys(values).sort();
-    const key = names.map((n) => `${n}:${shape(values[n])}`).join();
-    if (key !== shownModes) {
-      shownModes = key;
-      modes.classList.toggle("hide", !key);
-      modes.replaceChildren(
-        ...names.map((name) =>
-          h(
+    const now = Date.now();
+    const old = {};
+    [...modes.children].forEach((el) => {
+      if (!el.classList.contains("out")) old[el.dataset.key] = el;
+    });
+    Object.keys(values)
+      .sort()
+      .forEach((name) => {
+        const value = values[name];
+        const shape = Array.isArray(value)
+          ? "bar"
+          : value === true
+          ? "flag"
+          : "";
+        const key = `${shape}:${name}`;
+        let el = old[key];
+        delete old[key];
+        if (!el) {
+          el = h(
             "div",
-            { class: shape(values[name]) },
+            { class: `${shape} in`, "data-key": key },
             h("small", {}, name),
             h("b"),
-          ),
-        ),
+            h("span"),
+          );
+          // sorted by name, among the ones that are staying
+          const next = [...modes.children].find(
+            (other) =>
+              !other.classList.contains("out") &&
+              other.firstChild.textContent > name,
+          );
+          modes.insertBefore(el, next || null);
+        }
+        if (shape === "bar") {
+          el.title = `${value[0]} of ${value[1]}`;
+          learn((el.bar = el.bar || { since: now }), value[0], value[1], now);
+        } else if (value !== true)
+          el.children[1].textContent =
+            typeof value === "number" ? formatScore(value) : value;
+      });
+    Object.values(old).forEach((el) => {
+      el.bar = null;
+      el.classList.add("out");
+      el.addEventListener("animationend", () => {
+        el.remove();
+        modes.classList.toggle("hide", !modes.children.length);
+      });
+    });
+    if (modes.children.length) modes.classList.remove("hide");
+    if (!gliding) gliding = requestAnimationFrame(glide);
+  }
+
+  // A bar that keeps falling is a clock. The board only says where it is
+  // now and then, so its pace is taken from the looks so far: the fall
+  // since the run began, over the time that took. Time added by a shot
+  // starts the run again and keeps the pace. A clock that stops changing
+  // has paused.
+  function learn(bar, value, full, now) {
+    const run = bar.run;
+    if (bar.value === undefined || value === bar.value) {
+      const wait = Math.max(CLOCK_PAUSE_MS, 3000 / (bar.pace || 1));
+      if (run && now - run.at > wait) bar.run = null;
+    } else if (value < bar.value && run) {
+      run.falls++;
+      run.at = now;
+      const took = (now - run.began) / 1000;
+      if (run.falls >= CLOCK_FALLS && took >= CLOCK_RUN_S) {
+        const pace = (run.from - value) / took;
+        // close to one a second is a clock that counts seconds
+        bar.pace = Math.abs(pace - 1) < CLOCK_SNAP ? 1 : pace;
+      }
+    } else bar.run = { from: value, began: now, at: now, falls: 0 };
+    if (value > bar.value) bar.left = Infinity; // time was added
+    if (value !== bar.value) bar.since = now;
+    bar.value = value;
+    bar.full = full;
+  }
+
+  // Between looks a running clock goes on at its pace, but never past
+  // what the next look could say, and never to empty: only the board
+  // says when the time is out.
+  function glide() {
+    const now = Date.now();
+    gliding = 0;
+    [...modes.children].forEach((el) => {
+      const bar = el.bar;
+      if (!bar) return;
+      const { value, full, pace, run } = bar;
+      let at = value;
+      if (pace && run && run.falls)
+        at -= Math.min(
+          (pace * (now - run.at)) / 1000,
+          Math.max(1, pace * CLOCK_AHEAD_S),
+        );
+      if (value > 0) at = Math.max(at, Math.min(value, full / 100));
+      el.children[1].style.setProperty(
+        "--full",
+        `${Math.min(1, Math.max(0, at / full || 0)) * 100}%`,
       );
-    }
-    names.forEach((name, i) => {
-      const value = values[name];
-      const el = modes.children[i];
-      if (Array.isArray(value)) {
-        const share = Math.min(1, Math.max(0, value[0] / value[1] || 0));
-        el.lastChild.style.setProperty("--full", `${share * 100}%`);
-        el.title = `${value[0]} of ${value[1]}`;
-      } else if (value !== true)
-        el.lastChild.textContent =
-          typeof value === "number" ? formatScore(value) : value;
+      let text = "";
+      if (pace) {
+        // seconds left, which only go up when the board adds time
+        const left = pace === 1 ? value : Math.ceil(at / pace);
+        bar.left = Math.min(left, bar.left ?? left);
+        text = `${Math.floor(bar.left / 60)}:${String(bar.left % 60).padStart(
+          2,
+          "0",
+        )}`;
+      } else if (now - bar.since > CLOCK_WAIT_MS)
+        text = `${formatScore(value)} / ${formatScore(full)}`;
+      if (el.lastChild.textContent !== text) el.lastChild.textContent = text;
+      if (pace && run) gliding = gliding || requestAnimationFrame(glide);
     });
   }
 

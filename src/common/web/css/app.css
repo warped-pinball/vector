@@ -1117,6 +1117,33 @@ b.bad {
   align-items: center;
   gap: 0.5rem;
 }
+/* One that was just sent pops in with a little overshoot, one no longer
+   sent shrinks away. */
+.modes > .in {
+  animation: mode-in 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+.modes > .out {
+  animation: mode-out 0.3s ease-in both;
+  pointer-events: none;
+}
+@keyframes mode-in {
+  from {
+    opacity: 0;
+    transform: scale(0.3) translateY(0.6rem);
+  }
+}
+@keyframes mode-out {
+  to {
+    opacity: 0;
+    transform: scale(0.6) translateY(-0.4rem);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .modes > .in,
+  .modes > .out {
+    animation-duration: 0.01s;
+  }
+}
 .modes small {
   color: var(--muted);
 }
@@ -1149,7 +1176,15 @@ b.bad {
   height: 100%;
   border-radius: inherit;
   background: var(--accent);
-  transition: width 0.6s linear;
+}
+.modes .bar span {
+  min-width: 2.5em;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.modes .bar span:empty {
+  display: none;
 }
 /* The ball search ribbon: a thin amber band with a light that sweeps
    across it, like a scanner. */

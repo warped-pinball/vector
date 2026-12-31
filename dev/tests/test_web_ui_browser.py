@@ -662,30 +662,91 @@ def test_dangers_tilts_and_ball_searches_show_on_the_live_page(tab):
     assert tab.errors == []
 
 
+def _modes_page(tab, modes):
+    """The live page on a game whose status carries what modes() returns at each look"""
+    status = {"GameActive": True, "Scores": [100, 0, 0, 0], "PlayerUp": 1, "BallInPlay": 1, "PlayersInGame": 1}
+
+    def answer(route):
+        found = modes()
+        route.fulfill(status=200, body=json.dumps({**status, **({"Modes": found} if found else {})}))
+
+    tab.page.route("**/api/game/status", answer)
+    tab.open(settle=1500)
+    return tab.page.locator(".livegame .modes")
+
+
 def test_what_only_one_title_has_shows_by_its_shape(tab):
     """A pair is a bar, a number is formatted, text is as it is, True is the
-    name alone. Names no longer sent go away."""
-    status = {"GameActive": True, "Scores": [100, 0, 0, 0], "PlayerUp": 1, "BallInPlay": 1, "PlayersInGame": 1}
-    status["Modes"] = {"Time left": [50, 200], "Letters": "S A F E", "Goals": 1234}
-    tab.page.route("**/api/game/status", lambda route: route.fulfill(status=200, body=json.dumps(status)))
-    tab.open(settle=2500)
-    modes = tab.page.locator(".livegame .modes")
-    assert modes.locator("small").all_text_contents() == ["Goals", "Letters", "Time left"]
-    assert modes.locator("b").all_text_contents() == ["1,234", "S A F E", ""]
+    name alone. A new name pops in and one no longer sent drops out."""
+    sent = {"Door panels": [9, 14], "Letters": "S A F E", "Goals": 1234}
+    modes = _modes_page(tab, lambda: sent)
+    assert modes.locator("small").all_text_contents() == ["Door panels", "Goals", "Letters"]
+    assert modes.locator("div:not(.bar) b").all_text_contents() == ["1,234", "S A F E"]
     bar = modes.locator(".bar")
-    assert bar.get_attribute("title") == "50 of 200"
-    assert bar.locator("b").evaluate("e => e.style.getPropertyValue('--full')") == "25%"
-    # the same element takes the next value, so the bar can slide
+    assert bar.get_attribute("title") == "9 of 14"
+    assert bar.locator("b").evaluate("e => Math.round(parseFloat(e.style.getPropertyValue('--full')))") == 64
+    # a bar that stays where it is turns out to be a count, not a clock
+    tab.page.wait_for_timeout(2500)
+    assert bar.locator("span").text_content() == "9 / 14"
     bar.evaluate("e => (e.mine = true)")
-    status["Modes"]["Time left"] = [20, 200]
+    sent["Sudden death"] = True
+    del sent["Goals"]
     tab.page.wait_for_timeout(1500)
-    assert bar.evaluate("e => e.mine && e.title") == "20 of 200"
-    status["Modes"] = {"Sudden death": True}
+    assert modes.locator("div:not(.out) small").all_text_contents() == ["Door panels", "Letters", "Sudden death"]
+    assert bar.evaluate("e => e.mine")  # what stays keeps its element
+    assert modes.locator(".flag.in").count() == 1
+    sent.clear()
     tab.page.wait_for_timeout(1500)
-    assert modes.locator("div").all_text_contents() == ["Sudden death"]
-    del status["Modes"]
+    assert not modes.is_visible() and modes.locator("div").count() == 0
+    assert tab.errors == []
+
+
+def test_a_bar_that_runs_down_counts_seconds_at_the_pace_it_has_shown(tab):
+    """Safe Cracker's clock loses about five a second: the seconds left are
+    worked out from the looks so far, go on between looks, stop when the
+    clock stops and are never out before the board says so."""
+    import time
+
+    began = time.monotonic()
+    stop = []
+    value = lambda: (stop and stop[0]) or max(1, round(150 - 5 * (time.monotonic() - began)))  # noqa: E731
+    modes = _modes_page(tab, lambda: {"Time left": [value(), 200]})
+    clock = modes.locator(".bar span")
+    assert clock.text_content() == ""  # not known to be a clock yet
+    tab.page.wait_for_timeout(3000)
+    left = lambda: int(clock.text_content().split(":")[1])  # noqa: E731
+    assert abs(left() - value() / 5) <= 2
+    # it moves on between looks: the bar is never the same twice in a row for long
+    widths = set()
+    for _ in range(6):
+        widths.add(modes.locator(".bar b").evaluate("e => e.style.getPropertyValue('--full')"))
+        tab.page.wait_for_timeout(60)
+    assert len(widths) >= 4
+    # a clock that stops, stops here too
+    stop.append(value())
+    tab.page.wait_for_timeout(2500)
+    held = left()
     tab.page.wait_for_timeout(1500)
-    assert not modes.is_visible()
+    assert left() == held and abs(held - stop[0] / 5) <= 2
+    # nearly out is not out
+    stop[0] = 1
+    tab.page.wait_for_timeout(2000)
+    assert clock.text_content() == "0:01"
+    assert modes.locator(".bar b").evaluate("e => parseFloat(e.style.getPropertyValue('--full'))") > 0
+    assert tab.errors == []
+
+
+def test_a_clock_that_counts_seconds_shows_the_boards_own_number(tab):
+    import time
+
+    began = time.monotonic()
+    value = lambda: max(0, 20 - int(time.monotonic() - began))  # noqa: E731
+    modes = _modes_page(tab, lambda: {"Seance": [value(), 20]})
+    tab.page.wait_for_timeout(4500)
+    for _ in range(5):
+        shown = int(modes.locator(".bar span").text_content().split(":")[1])
+        assert value() <= shown <= value() + 1  # what the board last said, never ahead of it
+        tab.page.wait_for_timeout(300)
     assert tab.errors == []
 
 
@@ -713,6 +774,7 @@ def test_multiball_is_a_bold_stretch_of_the_players_line(tab):
     sign = tab.page.locator(".scoregraph g.mb.p1")
     assert sign.count() == 1
     assert sign.locator("text").text_content() == "M"
+
     # the bold stretch is a piece of the player's own line, not its start or end
     def xs(d):
         return [float(point.split(",")[0]) for point in d[1:].split("L")]
