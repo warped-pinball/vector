@@ -115,5 +115,8 @@
         "Type": 2,
         "Address": 62,
         "Out": [9, 11, 12, 13, 49, 50, 51]
-    }
+    },
+  "Live": [
+    "show['BAT'] = ''.join(c if ram[21] >> 4 + i & 1 else ' ' for i, c in enumerate('BAT'))"
+  ]
 }

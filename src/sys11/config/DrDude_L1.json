@@ -73,5 +73,8 @@
         "Type": 2,
         "Address": 62,
         "Out": [10, 11, 12, 13]
-    }
+    },
+  "Live": [
+    "show['REFLEX'] = ''.join(c if ram[19] >> 5 - i & 1 else ' ' for i, c in enumerate('REFLEX'))"
+  ]
 }
