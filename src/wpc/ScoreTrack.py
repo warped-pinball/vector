@@ -545,9 +545,10 @@ initials_capture_this_game = False
 # HighScores.EntrySequenceAdr is a byte the ROM's end of game high score routine sets to 1 when it starts
 # (initials entry and the high score screen, for each player) and clears when it is done. Without it,
 # wait a fixed PLACE_SCORES_HOLD_TICKS. Counts are 5 second calls; PLACE_SCORES_MAX_TICKS caps the wait
-# on the flag in case it never clears.
+# on the flag in case it never clears. With capture off the wait starts at game end, so it covers the
+# machine's whole entry for up to four players - the cap matches the 75 call initials timeout of state 3.
 PLACE_SCORES_HOLD_TICKS = 6
-PLACE_SCORES_MAX_TICKS = 24
+PLACE_SCORES_MAX_TICKS = 80
 place_scores_wait = -1  # -1: nothing waiting, else 5 second calls waited so far
 
 
@@ -600,6 +601,12 @@ def CheckForNewScores(nState=[0]):
             # Check if active_format is non-zero; if so, return early
             # Allows game in progress to finish in normal mode when format is activated
             if S.active_format.get("Id", 0) != 0:
+                # Formats saves the machine table at its game start and writes it back at its game end, and this
+                # state does not run again until the format ends - restore the leaderboard now, not the
+                # placeholders and last game's entries
+                if place_scores_wait >= 0:
+                    place_scores_wait = -1
+                    place_machine_scores()
                 return
 
             GameEndCount = 0
@@ -627,10 +634,11 @@ def CheckForNewScores(nState=[0]):
                 log.log("SCORE: Game Started")
                 nGameIdleCounter = 0
 
-                # A game started before the leaderboard went back into the machine. With initials capture on,
-                # the table is cleared for this game below anyway; with it off, the machine would play this
-                # game against the placeholder scores, so put the leaderboard back now.
-                if place_scores_wait >= 0 and not DataStore.read_record("extras", 0)["enter_initials_on_game"]:
+                # A game started before the leaderboard went back into the machine - put it back now. With capture
+                # off the machine would otherwise play against the placeholders and last game's entries; with it
+                # on, prepare_initials_capture keeps (and remembers) the grand champion slot, which would still be
+                # last game's entry, not the leaderboard's (they differ in tournament mode).
+                if place_scores_wait >= 0:
                     place_machine_scores()
                 place_scores_wait = -1
 
