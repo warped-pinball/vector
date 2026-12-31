@@ -181,6 +181,7 @@
         "Opto": [35, 36, 39]
     },
   "Live": [
-    "show['Altars'] = ram[2656 + 65 * up]"
+    "show['Altars'] = ram[2656 + 65 * up]",
+    "show['Loops'] = ram[2640 + 65 * up]"
   ]
 }
