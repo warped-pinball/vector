@@ -112,7 +112,7 @@ async function load(body, page) {
   );
   const about = h("p", { class: "muted" });
   const settings = h("div");
-  const use = h("button", { class: "primary" });
+  const use = h("button", { class: "primary" }, "Submit");
   let controls = []; // of the picked format, as [option key, control]
 
   // the button only has something to do once a choice differs from the board's
@@ -152,7 +152,7 @@ async function load(body, page) {
   };
 
   const pick = () => {
-    const [key, format] = formats.find(
+    const [, format] = formats.find(
       ([, { Id }]) => Id === Number(select.value),
     );
     const now = (chosen().Id === format.Id && chosen().Options) || {};
@@ -165,7 +165,6 @@ async function load(body, page) {
       if (control.input) controls.push([id, control]);
     }
     about.textContent = format.Description || "";
-    use.textContent = `Activate ${spaced(key)}`;
     compare();
   };
   select.onchange = pick;

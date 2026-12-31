@@ -1250,7 +1250,7 @@ def test_formats_show_their_options_and_wait_for_the_game_to_end(chromium):
         assert "don’t record scores on Vector" in text and "Origin is required" in text
         assert choice.locator("option").count() == len(board.formats)
         assert status.inner_text() == "Currently on Standard."
-        assert section.get_by_role("button", name="Activate Standard").is_disabled(), "nothing to change yet"
+        assert section.get_by_role("button", name="Submit").is_disabled(), "nothing to change yet"
         choice.select_option("Limbo")
         assert section.get_by_text("Comet Ramp").is_visible()
         assert "Collect Player Initials" not in section.inner_text()
@@ -1261,7 +1261,7 @@ def test_formats_show_their_options_and_wait_for_the_game_to_end(chromium):
         # a value outside the range is not sent
         choice.select_option("Decay")
         field = section.get_by_label("Decay percent per 2 seconds")
-        use = section.get_by_role("button", name="Activate Decay")
+        use = section.get_by_role("button", name="Submit")
         assert field.input_value() == "4"
         field.fill("50")
         use.click()
