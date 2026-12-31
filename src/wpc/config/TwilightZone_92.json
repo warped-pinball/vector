@@ -40,7 +40,8 @@
       "ChecksumResultAdr": 7533,
       "GCChecksumStartAdr": 7535,
       "GCChecksumEndAdr": 7543,
-      "GCChecksumResultAdr": 7544
+      "GCChecksumResultAdr": 7544,
+      "EntrySequenceAdr": 1121
   },
   "HSRewards": {
       "Type": 0,
