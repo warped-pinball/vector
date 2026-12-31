@@ -12,11 +12,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-CONFIGS = {
-    path.stem: path.relative_to(ROOT).as_posix()
-    for path in sorted(ROOT.glob("src/*/config/*.json"))
-    if "Modes" in json.loads(path.read_text(encoding="utf-8"))
-}
+CONFIGS = {path.stem: path.relative_to(ROOT).as_posix() for path in sorted(ROOT.glob("src/*/config/*.json")) if "Modes" in json.loads(path.read_text(encoding="utf-8"))}
 
 
 def shown(game, up=1):
@@ -71,34 +67,17 @@ def test_a_players_own_count_follows_the_player_up(game, name, key, first, strid
 
 def test_addams_family_shows_the_seance_clock_only_during_the_seance(game):
     load(game, "AddamsFam_L2")
-    for stage, seconds, clock in (
-        (1, 20, (20, 20)),
-        (3, 3, (3, 20)),
-        (1, 0, None),
-        (4, 14, None),
-        (0, 0, None),
-    ):
+    for stage, seconds, clock in ((1, 20, (20, 20)), (3, 3, (3, 20)), (1, 0, None), (4, 14, None), (0, 0, None)):
         game.ram[1719], game.ram[1720] = stage, seconds
         assert shown(game).get("Seance") == clock
 
 
-@pytest.mark.parametrize(
-    "name, fish, monster",
-    [("FishTales_L4", 0x515, 0x351), ("FishTales_L5", 0x528, 0x354)],
-)
-def test_fish_tales_shows_the_monster_fish_score_only_while_it_counts_down(
-    game, name, fish, monster
-):
+@pytest.mark.parametrize("name, fish, monster", [("FishTales_L4", 0x515, 0x351), ("FishTales_L5", 0x528, 0x354)])
+def test_fish_tales_shows_the_monster_fish_score_only_while_it_counts_down(game, name, fish, monster):
     load(game, name)
     game.ram[fish] = 2
     # the bytes hold other things between modes, and stay at the 5 million floor after it
-    for value, score in (
-        (b"\x02\x00", 20000000),
-        (b"\x01\x68", 16800000),
-        (b"\x00\x50", None),
-        (b"\x00\x10", None),
-        (b"\x36\x20", None),
-    ):
+    for value, score in ((b"\x02\x00", 20000000), (b"\x01\x68", 16800000), (b"\x00\x50", None), (b"\x00\x10", None), (b"\x36\x20", None)):
         game.ram[monster : monster + 2] = value
         assert shown(game).get("Monster Fish") == score
         assert shown(game)["Fish caught"] == 2
@@ -138,9 +117,7 @@ def test_every_config_gives_what_the_page_can_draw(game, name):
     assert game.events._modes  # nothing turned it off
 
 
-@pytest.mark.parametrize(
-    "lines", [["if ram[1540] show"], ["show['A'] = ram[99999]"], ["nonsense()"]]
-)
+@pytest.mark.parametrize("lines", [["if ram[1540] show"], ["show['A'] = ram[99999]"], ["nonsense()"]])
 def test_a_bad_config_only_loses_its_own_fields(game, lines):
     game.state.gdata = {"Modes": lines}
     game.events.load_modes()
@@ -157,9 +134,7 @@ def test_a_title_without_the_section_adds_nothing(game):
 def test_the_live_page_gets_them_and_origin_does_not(game, monkeypatch):
     """Origin keeps every state that differs from the last: a running clock would fill its database."""
     sent = []
-    monkeypatch.setattr(
-        game.status, "push_game_state", lambda report: sent.append(dict(report))
-    )
+    monkeypatch.setattr(game.status, "push_game_state", lambda report: sent.append(dict(report)))
     load(game, "SafeCracker_18")
     game.ram[1540] = 158
     game.in_play.update(PlayerUp=1, Scores=[0, 0, 0, 0], BallInPlay=1)

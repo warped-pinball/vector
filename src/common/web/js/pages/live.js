@@ -271,10 +271,10 @@ export function liveGame() {
         const shape = Array.isArray(value)
           ? "bar"
           : letters
-            ? "letters"
-            : value === true
-              ? "flag"
-              : "";
+          ? "letters"
+          : value === true
+          ? "flag"
+          : "";
         const key = `${shape}:${name}`;
         let el = old[key];
         delete old[key];
@@ -460,8 +460,8 @@ export function liveGame() {
       status.textContent = held
         ? "Game over"
         : shown.BallInPlay > 0
-          ? `Game in progress · Ball ${shown.BallInPlay}`
-          : "Game in progress";
+        ? `Game in progress · Ball ${shown.BallInPlay}`
+        : "Game in progress";
       // the end of ball bonus so far, on games whose config can read it
       if (!held && shown.Bonus != null)
         status.textContent +=
@@ -954,8 +954,8 @@ function scoreGraph(players, grid) {
       v >= 1e6
         ? `${+(v / 1e6).toFixed(1)}M`
         : v >= 1e3
-          ? `${Math.round(v / 1e3)}K`
-          : Math.round(v);
+        ? `${Math.round(v / 1e3)}K`
+        : Math.round(v);
     let out = "";
     let marks = "";
     for (let v = 0; v <= max; v += stepY)
@@ -1005,16 +1005,16 @@ function scoreGraph(players, grid) {
                 cy - 3
               }" r="6"/></g>`
             : kind === "!"
-              ? `<g class="hit p${i + 1}"><path d="M${cx},${
-                  cy - 10
-                }l10,17h-20z"/><text x="${cx}" y="${
-                  cy + 5
-                }" text-anchor="middle">!</text></g>`
-              : `<g class="hit p${i + 1}"><rect x="${cx - 16}" y="${
-                  cy - 8
-                }" width="32" height="15" rx="3"/><text x="${cx}" y="${
-                  cy + 3.5
-                }" text-anchor="middle">TILT</text></g>`;
+            ? `<g class="hit p${i + 1}"><path d="M${cx},${
+                cy - 10
+              }l10,17h-20z"/><text x="${cx}" y="${
+                cy + 5
+              }" text-anchor="middle">!</text></g>`
+            : `<g class="hit p${i + 1}"><rect x="${cx - 16}" y="${
+                cy - 8
+              }" width="32" height="15" rx="3"/><text x="${cx}" y="${
+                cy + 3.5
+              }" text-anchor="middle">TILT</text></g>`;
       });
       out += `<path class="line ${cls}" d="M${pts
         .map(([t, v]) => `${x(t)},${y(v)}`)
