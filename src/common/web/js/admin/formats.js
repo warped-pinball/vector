@@ -165,7 +165,7 @@ async function load(body, page) {
       if (control.input) controls.push([id, control]);
     }
     about.textContent = format.Description || "";
-    use.textContent = `Use ${spaced(key)}`;
+    use.textContent = `Activate ${spaced(key)}`;
     compare();
   };
   select.onchange = pick;
