@@ -1147,6 +1147,25 @@ def test_a_config_that_fails_once_and_passes_is_the_board_not_the_config(monkeyp
     assert "500" in flakes[0][1]
 
 
+def test_a_dead_usb_link_gets_the_retry_after_a_reconnect(monkeypatch, fake_repo):
+    """A write timeout says nothing about the config, so it must not fail the run on its own."""
+    session = FakeSession("/dev/ttyFAKE")
+    seen = []
+
+    def link_dies_once(_client, _target, config, expected):
+        seen.append(config)
+        if config == "Generic_WPC" and seen.count(config) == 1:
+            raise OSError("Write timeout")
+        return expected["name"]
+
+    passed, failures, _crashes, flakes = run_board(monkeypatch, fake_repo, session, check=link_dies_once)
+
+    assert "Generic_WPC" in passed
+    assert failures == []
+    assert flakes == [("Generic_WPC", "Write timeout")]
+    assert session.nudges == 1
+
+
 def test_a_config_that_fails_twice_is_a_real_failure(monkeypatch, fake_repo):
     def always_fails(_client, _target, config, expected):
         if config == "Generic_WPC":
