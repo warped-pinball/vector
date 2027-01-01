@@ -58,6 +58,7 @@ class Board:
     """Made-up state, changed by the same requests a board takes."""
 
     def __init__(self, system, ap_mode):
+        self.system = system
         self.em = system == "em"
         self.ap_mode = ap_mode
         # setup: a board that was set up before and is back in AP mode
@@ -176,7 +177,7 @@ class Board:
             self.challenges.add(challenge)
             return 200, {"challenge": challenge}
         if path == "/api/version":
-            return 200, {"version": "2.1.0", "boot_id": self.boot_id, "system": "wpc"}
+            return 200, {"version": "2.1.0", "boot_id": self.boot_id, "system": self.system}
         if path == "/api/game/name":
             return 200, self.name
         if path == "/api/game/status":
