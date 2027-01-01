@@ -23,10 +23,11 @@ are bare, no machine is attached), the access point setup flow, and updating fro
 
 - Host: the mini PC `vector-HIL` (x86, Ubuntu), registered as a runner with the
   label `vector-hil`. It takes one job at a time.
-- Boards: `sys11`, `wpc`, `data_east`, `classic`, `em` and `whitestar`,
-  bare, powered over USB, on
-  WiFi on the bench network. Every run needs all six, and a missing one fails
-  the run (`REQUIRED_TARGETS` in `plan.py`).
+- Boards: `sys11` twice (a Pico W and a Pico 2 W), `wpc`, `data_east`,
+  `classic`, `em` and `whitestar`, bare, powered over USB, on WiFi on the bench
+  network. A missing one fails the run: every system in `REQUIRED_TARGETS`
+  (`plan.py`) has to be there, and every board the map lists for a system it
+  lists more than once.
 - Hub: a hub that switches power per port, so a hung board can be power cycled
   without anyone touching it.
 - Which board is which comes from `VECTOR_HIL_BOARD_MAP` on the runner (chip
