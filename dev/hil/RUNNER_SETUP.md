@@ -4,7 +4,7 @@ How to set up the host that runs the hardware-in-the-loop tests, and what to
 do when something on the bench is wrong. [DESIGN.md](DESIGN.md) explains what
 the tests cover and how a run goes.
 
-The bench today is the mini PC `vector-HIL` (x86, Ubuntu) with six boards on
+The bench today is the mini PC `vector-HIL` (x86, Ubuntu) with seven boards on
 one USB hub that switches power per port. The boards are on WiFi on the same
 network as the host.
 
@@ -76,12 +76,12 @@ Then record what you saw. The value is the whole map, so list every board:
 
 ```bash
 sed -i '/^VECTOR_HIL_BOARD_MAP=/d' ~/actions-runner/.env
-echo 'VECTOR_HIL_BOARD_MAP=<chip1>=sys11,<chip2>=wpc,<chip3>=data_east,<chip4>=classic,<chip5>=em,<chip6>=whitestar' >> ~/actions-runner/.env
+echo 'VECTOR_HIL_BOARD_MAP=<chip1>=sys11,<chip2>=wpc,<chip3>=data_east,<chip4>=classic,<chip5>=em,<chip6>=whitestar,<chip7>=sys11' >> ~/actions-runner/.env
 cd ~/actions-runner && sudo ./svc.sh stop && sudo ./svc.sh start
 ```
 
 Use the directory names under `src/` (`data_east`, not `de`). The map must
-cover every board the bench sees. Adding a board means adding it here, or the
+cover every board the bench sees, and two boards can have the same target. Adding a board means adding it here, or the
 run stops and prints these instructions filled in with the real chip ids.
 `--inventory-only` prints the chip ids without blinking or flashing anything.
 
@@ -99,7 +99,8 @@ run stops and prints these instructions filled in with the real chip ids.
   the board stop answering on WiFi.
 
 If the bench has really lost a board for a while, say so on purpose instead of
-letting every run fail:
+letting every run fail. If another board covers the same system, taking the
+lost one out of `VECTOR_HIL_BOARD_MAP` is enough. If not:
 
 ```bash
 echo 'VECTOR_HIL_REQUIRED_TARGETS=sys11,wpc,data_east' >> ~/actions-runner/.env

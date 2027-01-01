@@ -1061,7 +1061,7 @@ def test_each_board_is_flashed_immediately_before_its_own_matrix(monkeypatch, fa
     to it.
     """
     flashed = []
-    monkeypatch.setattr(cm.bench, "write_bench_config", lambda target, workdir: tmp_path / f"{target}.json")
+    monkeypatch.setattr(cm.bench, "write_bench_config", lambda board, workdir: tmp_path / "config.json")
     monkeypatch.setattr(cm.bench, "flash", lambda target, port, build_dir, config: flashed.append((target, port)))
 
     cm.flash_before_matrix({"target": "wpc", "port": "/dev/ttyACM1"}, tmp_path)

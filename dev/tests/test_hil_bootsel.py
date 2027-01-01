@@ -202,6 +202,25 @@ def test_a_bench_that_really_has_lost_a_board_can_say_so(job_summary, monkeypatc
     assert bench.check_bench_complete(boards_for("wpc", "sys11")) == []
 
 
+def test_every_board_the_map_lists_for_a_system_has_to_be_there(job_summary, monkeypatch):
+    monkeypatch.setenv("VECTOR_HIL_REQUIRED_TARGETS", "wpc,sys11")
+    monkeypatch.setenv("VECTOR_HIL_BOARD_MAP", "aaaa=sys11,bbbb=sys11,cccc=wpc")
+    boards = [{"port": "0", "target": "sys11", "chip_id": "aaaa"}, {"port": "1", "target": "wpc", "chip_id": "cccc"}]
+
+    assert bench.check_bench_complete(boards) == ["sys11 (bbbb)"]
+    assert bench.check_bench_complete(boards, {"wpc"}) == []
+    assert bench.check_bench_complete(boards[1:]) == ["sys11"]
+    assert bench.check_bench_complete([*boards, {"port": "2", "target": "sys11", "chip_id": "bbbb"}]) == []
+
+
+def test_two_boards_of_one_system_do_not_share_a_config_file(monkeypatch, tmp_path):
+    """They are flashed at the same time, so one would read the file while the other writes it."""
+    monkeypatch.setenv("VECTOR_HIL_WIFI_SSID", "bench")
+    monkeypatch.setenv("VECTOR_HIL_WIFI_PASSWORD", "secret")
+    paths = {bench.write_bench_config({"target": "sys11", "chip_id": chip}, tmp_path) for chip in ("aaaa", "bbbb")}
+    assert len(paths) == 2
+
+
 def test_the_check_can_be_turned_off_entirely(job_summary, monkeypatch):
     monkeypatch.setenv("VECTOR_HIL_REQUIRED_TARGETS", "")
     assert bench.check_bench_complete([]) == []
@@ -213,7 +232,7 @@ def test_the_check_can_be_turned_off_entirely(job_summary, monkeypatch):
 
 
 def test_boards_are_flashed_in_parallel(monkeypatch, tmp_path):
-    monkeypatch.setattr(bench, "write_bench_config", lambda target, workdir: tmp_path / f"{target}.json")
+    monkeypatch.setattr(bench, "write_bench_config", lambda board, workdir: tmp_path / "config.json")
 
     def slow_flash(target, port, build_dir, config_path):
         time.sleep(0.3)
@@ -230,7 +249,7 @@ def test_boards_are_flashed_in_parallel(monkeypatch, tmp_path):
 
 
 def test_one_board_failing_to_flash_does_not_take_the_others_with_it(monkeypatch, tmp_path):
-    monkeypatch.setattr(bench, "write_bench_config", lambda target, workdir: tmp_path / f"{target}.json")
+    monkeypatch.setattr(bench, "write_bench_config", lambda board, workdir: tmp_path / "config.json")
 
     def flash(target, port, build_dir, config_path):
         if target == "sys11":
@@ -248,7 +267,7 @@ def test_one_board_failing_to_flash_does_not_take_the_others_with_it(monkeypatch
 
 
 def test_an_unexpected_error_is_reported_rather_than_escaping(monkeypatch, tmp_path):
-    monkeypatch.setattr(bench, "write_bench_config", lambda target, workdir: tmp_path / f"{target}.json")
+    monkeypatch.setattr(bench, "write_bench_config", lambda board, workdir: tmp_path / "config.json")
 
     def flash(target, port, build_dir, config_path):
         raise RuntimeError("the venv moved")
@@ -301,7 +320,7 @@ def rescue(monkeypatch):
     """Fake out everything below rescue_bootsel and record what it flashed."""
     flashed = []
     monkeypatch.setattr(trench_coat, "clone", lambda root, commit=None: Path("/trench-coat"))
-    monkeypatch.setattr(trench_coat, "flash_bootsel", lambda chip_id, target, root: flashed.append((chip_id, target)) or "/dev/ttyACM9")
+    monkeypatch.setattr(trench_coat, "flash_bootsel", lambda chip_id, target, root, processor: flashed.append((chip_id, target)) or "/dev/ttyACM9")
     return flashed
 
 
@@ -334,7 +353,7 @@ def test_one_boards_rescue_failing_does_not_stop_the_next(monkeypatch, tmp_path)
     monkeypatch.setattr(trench_coat, "clone", lambda root, commit=None: Path("/trench-coat"))
     tried = []
 
-    def flash_bootsel(chip_id, target, root):
+    def flash_bootsel(chip_id, target, root, processor):
         tried.append(chip_id)
         if chip_id == "aaaa":
             raise bench.CheckFailure("no drive ever appeared")
@@ -361,7 +380,7 @@ def test_the_wipe_comes_before_the_firmware(monkeypatch, tmp_path):
     ports = iter([[], [], ["/dev/ttyACM0"]])
     monkeypatch.setattr(trench_coat, "serial_ports", lambda: next(ports, ["/dev/ttyACM0"]))
 
-    assert trench_coat.flash_bootsel("aaaa", "wpc", root) == "/dev/ttyACM0"
+    assert trench_coat.flash_bootsel("aaaa", "wpc", root, "RP2350") == "/dev/ttyACM0"
     assert copied == ["nuke.uf2", trench_coat.TARGET_UF2["wpc"]]
 
 
@@ -375,7 +394,7 @@ def test_a_board_that_never_presents_a_drive_is_not_flashed(monkeypatch, tmp_pat
     monkeypatch.setattr(trench_coat, "bootsel_drive", lambda chip_id, timeout=None: (None, None))
     monkeypatch.setattr(trench_coat, "serial_ports", lambda: [])
 
-    assert trench_coat.flash_bootsel("aaaa", "wpc", root) is None
+    assert trench_coat.flash_bootsel("aaaa", "wpc", root, "RP2350") is None
 
 
 def test_trench_coat_is_shown_the_recovered_board_and_no_other(monkeypatch, tmp_path):
@@ -402,12 +421,13 @@ def test_trench_coat_is_shown_the_recovered_board_and_no_other(monkeypatch, tmp_
     core = types.SimpleNamespace(
         list_rpi_rp2_drives=lambda: ["/media/RPI-RP2"],
         graceful_exit=lambda now=False: None,
+        read_drive_info=lambda drive: {"processor": "rp2350"},
         FirmwareSelection=types.SimpleNamespace(from_custom=lambda path, system: path),
         flash_firmware=lambda path: seen.update(during=ray.Ray.find_board_ports()),
     )
     monkeypatch.setattr(trench_coat, "clone", lambda root, commit=None: root)
     monkeypatch.setattr(trench_coat, "load", lambda root: (core, ray))
-    monkeypatch.setattr(trench_coat, "bundled_uf2", lambda root, target: Path("/uf2/wpc.uf2"))
+    monkeypatch.setattr(trench_coat, "bundled_uf2", lambda root, target, processor: Path("/uf2/wpc.uf2"))
     monkeypatch.setattr(trench_coat, "find_bootloader_drives", lambda: ["/media/RPI-RP2"])
     monkeypatch.setattr(trench_coat, "wait_for_drive", lambda core, timeout=None: ["/media/RPI-RP2"])
 
@@ -773,7 +793,7 @@ def test_an_unmountable_drive_falls_through_to_picotool(monkeypatch, tmp_path):
     tried = []
     monkeypatch.setattr(trench_coat, "flash_over_picotool", lambda chip_id, uf2: tried.append(uf2.name) or True)
 
-    assert trench_coat.flash_bootsel("df13", "wpc", root) == "/dev/ttyACM3"
+    assert trench_coat.flash_bootsel("df13", "wpc", root, "RP2350") == "/dev/ttyACM3"
     assert tried == [trench_coat.TARGET_UF2["wpc"]]
 
 
