@@ -10,6 +10,7 @@ import math
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -30,6 +31,21 @@ def run_esbuild(args: list[str]) -> str:
         subprocess.run("npm ci --no-audit --no-fund", shell=True, check=True, cwd=dev_dir)
     result = subprocess.run([esbuild, "--minify", "--target=es2020", "--charset=utf8", "--log-level=warning"] + args, check=True, capture_output=True, text=True, encoding="utf-8")
     return result.stdout
+
+
+def remove_tree(path: str) -> None:
+    """shutil.rmtree that also removes read-only entries. Windows can mark
+    folders read-only (src/common/web/js often is), copytree carries the flag
+    into the build, and then rmtree cannot delete them."""
+
+    def clear_read_only(func, target, _error):
+        os.chmod(target, stat.S_IWRITE)
+        func(target)
+
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=clear_read_only)
+    else:
+        shutil.rmtree(path, onerror=clear_read_only)
 
 
 def get_directory_size(path: str) -> tuple[int, int]:
@@ -85,7 +101,7 @@ class Builder:
         """Copy all files from source_dir to build_dir."""
         print("Copying files to build directory...")
         if os.path.exists(self.build_dir):
-            shutil.rmtree(self.build_dir)
+            remove_tree(self.build_dir)
 
         common_src = os.path.join(self.source_dir, "common")
         shutil.copytree(common_src, self.build_dir)
@@ -198,7 +214,7 @@ class Builder:
         self.write_file(index_path, page)
 
         for folder in ("js", "css", "svg", "fonts"):
-            shutil.rmtree(os.path.join(web_dir, folder))
+            remove_tree(os.path.join(web_dir, folder))
 
     def validate_linkto_references(self, config_dir):
         """Validate LinkTo references in JSON config files before combining."""

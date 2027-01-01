@@ -1705,11 +1705,11 @@ def app_version(request):
         - code: 200
           description: Version returned
       body:
-        description: Current firmware version string
-        example: {"version": "1.0.0", "boot_id": 123456789}
+        description: Current firmware version string, and the hardware family this build is for (wpc, sys11, data_east, whitestar, classic or em)
+        example: {"version": "1.0.0", "boot_id": 123456789, "system": "wpc"}
     @end
     """
-    from systemConfig import SystemVersion
+    from systemConfig import SystemVersion, vectorSystem
 
     # boot_id changes on every restart, so a page can tell the board rebooted even when the version did not change
     global _boot_id
@@ -1718,7 +1718,7 @@ def app_version(request):
 
         _boot_id = getrandbits(30) + 1
 
-    return {"version": SystemVersion, "boot_id": _boot_id}
+    return {"version": SystemVersion, "boot_id": _boot_id, "system": vectorSystem}
 
 
 @add_route("/api/machine_id")

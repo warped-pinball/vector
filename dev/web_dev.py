@@ -176,7 +176,7 @@ class Board:
             self.challenges.add(challenge)
             return 200, {"challenge": challenge}
         if path == "/api/version":
-            return 200, {"version": "2.1.0", "boot_id": self.boot_id}
+            return 200, {"version": "2.1.0", "boot_id": self.boot_id, "system": "wpc"}
         if path == "/api/game/name":
             return 200, self.name
         if path == "/api/game/status":
