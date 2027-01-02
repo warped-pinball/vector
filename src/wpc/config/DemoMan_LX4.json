@@ -180,5 +180,10 @@
         "Max": 1797,
         "Trough": 1796,
         "Held": 1792
-    }
+    },
+  "Live": [
+    "show['Cryo-claws'] = ram[1879 + 69 * up]",
+    "show['Combos'] = ram[1881 + 69 * up]",
+    "show['Retina scans'] = ram[1889 + 69 * up]"
+  ]
 }

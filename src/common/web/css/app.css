@@ -1102,6 +1102,108 @@ b.bad {
   stroke-width: 3.5;
   stroke-linecap: round;
 }
+/* What only this title has: names with a value, or a bar for something that
+   runs down or fills up. */
+.modes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.4rem 1.75rem;
+  margin-top: 1rem;
+}
+.modes > div {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+/* One that was just sent pops in with a little overshoot, one no longer
+   sent shrinks away. */
+.modes > .in {
+  animation: mode-in 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+.modes > .out {
+  animation: mode-out 0.3s ease-in both;
+  pointer-events: none;
+}
+@keyframes mode-in {
+  from {
+    opacity: 0;
+    transform: scale(0.3) translateY(0.6rem);
+  }
+}
+@keyframes mode-out {
+  to {
+    opacity: 0;
+    transform: scale(0.6) translateY(-0.4rem);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .modes > .in,
+  .modes > .out {
+    animation-duration: 0.01s;
+  }
+}
+.modes small {
+  color: var(--muted);
+}
+.modes b {
+  font-variant-numeric: tabular-nums;
+}
+.modes .flag small {
+  color: var(--accent);
+  font-weight: 600;
+}
+.modes .letters b {
+  display: flex;
+  gap: 0.3em;
+  letter-spacing: 0;
+}
+.modes .letters i {
+  font-style: normal;
+  color: var(--muted);
+  opacity: 0.35;
+  transition:
+    color 0.3s,
+    opacity 0.3s;
+}
+.modes .letters i.lit {
+  color: var(--accent);
+  opacity: 1;
+  animation: mode-in 0.5s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+.modes .bar {
+  flex: 1 1 14rem;
+  max-width: 24rem;
+}
+.modes .bar small {
+  white-space: nowrap;
+}
+.modes .bar b {
+  display: block;
+  flex: 1;
+  height: 0.6rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--muted) 25%, transparent);
+}
+.modes .bar b::before {
+  content: "";
+  display: block;
+  width: var(--full);
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+.modes .bar span {
+  min-width: 2.5em;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.modes .bar span:empty {
+  display: none;
+}
 /* The ball search ribbon: a thin amber band with a light that sweeps
    across it, like a scanner. */
 .searching {

@@ -152,6 +152,13 @@
           "Multiplier": 100000
       }
   },
+  "Live": [
+    "show['Fish caught'] = ram[1301]",
+    "if ram[1447]: show['Rock the Boat'] = ram[1447], 20",
+    "fish = ram[849] * 100 + (ram[850] >> 4) * 10 + (ram[850] & 15)",
+    "if 50 < fish <= 200: show['Monster Fish'] = fish * 100000",
+    "show['LIE'] = ''.join(c if ram[640] >> 5 + i & 1 else ' ' for i, c in enumerate('LIE'))"
+  ],
   "Formats": {
       "Standard": {
           "Id": 0

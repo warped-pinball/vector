@@ -167,5 +167,8 @@
         "Max": 2146,
         "Trough": 2145,
         "Held": 2141
-    }
+    },
+  "Live": [
+    "show['Web loops'] = ram[2240 + 65 * up]"
+  ]
 }

@@ -17,10 +17,15 @@ games (the admin can reset it). Tilt warnings, tilts and slam tilts go to
 Origin as "tilt_warning", "tilt" and "slam_tilt". The warnings left can be
 written, now or at the start of every ball until the board restarts, for more
 leniency or sudden death.
+
+What only one game has (the clock on Safe Cracker) is read by a few lines of
+Python in that game's config: see load_live().
 """
 import time
 
 import DataMapper
+import SharedState as S
+from logger import logger_instance as log
 from micropython import const
 from origin import send_origin_message
 from SPI_DataStore import read_record, write_record
@@ -47,10 +52,52 @@ _last_ball = 0
 _banked = 0  # warnings owed beyond what the game's own count can hold
 _balls = 0  # balls in play as last reported
 _rose = None  # when a rise past that was first seen
+_live = None  # this title's own live(up, show), None = it has none
+live = None  # what it showed on the last poll, for /api/game/live
+
+
+def load_live():
+    """Build live(up, show), the few lines of Python a config can have for what only that game has.
+
+    "Live": ["if ram[1540]: show['Time left'] = ram[1540], 200"]
+
+    It runs on every poll while a game is on. ram is the game's RAM, up the
+    player whose turn it is (0 = the first), and what it puts in show goes out
+    as "Live" from /api/game/live. The live page draws each value by its
+    shape: a number or text as it is, (value, full) as a bar, True as the name
+    alone. See docs/live-fields.md
+    """
+    global _live
+    lines = S.gdata.pop("Live", None)
+    if lines:
+        from Shadow_Ram_Definitions import shadowRam  # EM boards have none
+
+        made = {"ram": shadowRam}
+        try:
+            exec("def live(up, show):\n " + "\n ".join(lines), made)
+            _live = made["live"]
+        except Exception as e:
+            log.log(f"LIVE: config error {e}")
+
+
+def read_live(data):
+    """Keep what this title's config shows of its own, for the game state in data"""
+    global _live, live
+    live = None
+    up = data.get("PlayerUp", 0)
+    if _live and up and data.get("GameActive"):
+        show = {}
+        try:
+            _live(up - 1, show)
+        except Exception as e:
+            log.log(f"LIVE: off, {e}")
+            _live = None
+        live = show or None
 
 
 def initialize():
     global searches, average, games, tilt_warnings, _tilts
+    load_live()
     if DataMapper.get_ball_search() is not None:
         searches = 0
         other = read_record("extras", 0)["other"]

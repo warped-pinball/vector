@@ -166,5 +166,8 @@
         "Max": 1378,
         "Trough": 1377,
         "Held": 1373
-    }
+    },
+  "Live": [
+    "if ram[1344] and ram[1338]: show['Frenzy'] = ram[1338], 20"
+  ]
 }

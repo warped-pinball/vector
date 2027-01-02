@@ -168,5 +168,8 @@
         "Max": 2801,
         "Trough": 2800,
         "Held": 2796
-    }
+    },
+  "Live": [
+    "if ram[2535]: show['Cannonballs'] = ram[2535], 30"
+  ]
 }

@@ -100,5 +100,8 @@
         "Type": 2,
         "Address": 62,
         "Out": [10, 11, 12, 13, 45, 46]
-    }
+    },
+  "Live": [
+    "show['BET'] = ''.join(c if ram[18] >> i & 1 else ' ' for i, c in enumerate('BET'))"
+  ]
 }

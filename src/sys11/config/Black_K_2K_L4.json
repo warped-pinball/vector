@@ -89,5 +89,8 @@
         "Type": 2,
         "Address": 62,
         "Out": [10, 11, 12, 13, 36, 37, 38]
-    }
+    },
+  "Live": [
+    "for w, s in (('WIN', 0), ('WAR', 3)): show[w] = ''.join(c if ram[19] >> s + i & 1 else ' ' for i, c in enumerate(w))"
+  ]
 }

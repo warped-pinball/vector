@@ -85,3 +85,5 @@ def poll_fast():
     global _last_report
     _last_report = game_report()
     push_game_state(_last_report)
+    # not in the report: a timer changes on every poll, and Origin would be sent each change
+    GameEvents.read_live(_last_report)

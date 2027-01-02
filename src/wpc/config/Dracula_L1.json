@@ -179,5 +179,9 @@
         "Address": 34,
         "Out": [25, 26, 27, 28, 32],
         "Opto": [35, 36, 39]
-    }
+    },
+  "Live": [
+    "show['Altars'] = ram[2656 + 65 * up]",
+    "show['Loops'] = ram[2640 + 65 * up]"
+  ]
 }

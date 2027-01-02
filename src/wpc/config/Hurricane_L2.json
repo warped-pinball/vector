@@ -184,5 +184,8 @@
         "Type": 2,
         "Address": 35,
         "Out": [5, 6, 7, 8, 38, 39]
-    }
+    },
+  "Live": [
+    "if ram[2397]: show['Jackpot'] = ram[2397], 33"
+  ]
 }

@@ -179,5 +179,9 @@
         "Max": 2538,
         "Trough": 2537,
         "Held": 2533
-    }
+    },
+  "Live": [
+    "show['Raft'] = min(ram[2615 + 62 * up] + 1, 8), 8",
+    "show['RIVER'] = ''.join(c if ram[2603 + 62 * up] >> i & 1 else ' ' for i, c in enumerate('RIVER'))"
+  ]
 }

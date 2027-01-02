@@ -104,5 +104,8 @@
         "Type": 2,
         "Address": 66,
         "Out": [33, 34, 36, 49]
-    }
+    },
+  "Live": [
+    "for w, a in (('BANK', 18), ('MONEY', 19)): show[w] = ''.join(c if ram[a] >> i & 1 else ' ' for i, c in enumerate(w))"
+  ]
 }

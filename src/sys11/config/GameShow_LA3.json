@@ -100,5 +100,9 @@
         "Type": 2,
         "Address": 62,
         "Out": [10, 11, 12, 23]
-    }
+    },
+  "Live": [
+    "b = ram[19] >> 2 | ram[20] << 6",
+    "for w, s in (('TV', 0), ('TRIP', 2), ('TRUCK', 6)): show[w] = ''.join(c if b >> s + i & 1 else ' ' for i, c in enumerate(w))"
+  ]
 }

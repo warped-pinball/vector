@@ -89,5 +89,8 @@
         "Type": 2,
         "Address": 62,
         "Out": [10, 11, 12, 13, 14]
-    }
+    },
+  "Live": [
+    "show['TOMCAT'] = ''.join(c if ram[20] >> k & 1 else ' ' for c, k in zip('TOMCAT', (0, 1, 2, 5, 4, 3)))"
+  ]
 }

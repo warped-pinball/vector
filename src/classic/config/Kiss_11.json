@@ -41,5 +41,11 @@
         "Type": 30,
         "Address": 524,
         "Mask": 128
-    }
+    },
+  "Live": [
+    "k = [not ram[512 + i // 4] >> 4 + i % 4 & 1 for i in range(16)]",
+    "r = sum(all(k[i * 4 : i * 4 + 4]) for i in range(4))",
+    "if r < 4: show['KISS'] = ''.join(c if k[r * 4 + i] else ' ' for i, c in enumerate('KISS'))",
+    "if r: show['KISS spelled'] = r"
+  ]
 }

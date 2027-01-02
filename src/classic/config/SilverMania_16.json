@@ -41,5 +41,10 @@
         "Type": 30,
         "Address": 524,
         "Mask": 128
-    }
+    },
+  "Live": [
+    "k = [not ram[512 + i // 4] >> 4 + i % 4 & 1 for i in range(15)]",
+    "show['SILVERBALL'] = ''.join(c if k[i] else ' ' for i, c in enumerate('SILVERBALL'))",
+    "show['MANIA'] = ''.join(c if k[10 + i] else ' ' for i, c in enumerate('MANIA'))"
+  ]
 }

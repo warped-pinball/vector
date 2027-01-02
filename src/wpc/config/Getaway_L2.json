@@ -180,5 +180,8 @@
         "Max": 2277,
         "Trough": 2276,
         "Held": 2272
-    }
+    },
+  "Live": [
+    "if ram[2339 + 54 * up]: show['Gear'] = ram[2339 + 54 * up]"
+  ]
 }

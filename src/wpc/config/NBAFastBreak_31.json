@@ -140,5 +140,8 @@
         "Max": 2494,
         "Trough": 2493,
         "Held": 2489
-    }
+    },
+  "Live": [
+    "show['Hoops'] = ram[2602 + 74 * up]"
+  ]
 }

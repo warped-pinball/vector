@@ -155,5 +155,9 @@
         "Max": 2326,
         "Trough": 2325,
         "Held": 2321
-    }
+    },
+  "Live": [
+    "if ram[1540]: show['Time left'] = ram[1540], 200",
+    "elif any(ram[5792 + 6 * up:5797 + 6 * up]): show['Sudden death'] = True"
+  ]
 }

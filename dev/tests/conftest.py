@@ -112,7 +112,6 @@ def game(monkeypatch, load_data_mapper):
     def use(hardware):
         mapper = load_data_mapper(hardware)
         mapper.get_in_play_data = lambda: dict(in_play)
-        mapper.get_modes = lambda: {}
 
     def load(path):
         use(Path(path).parts[1])

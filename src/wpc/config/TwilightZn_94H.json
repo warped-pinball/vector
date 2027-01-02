@@ -166,5 +166,8 @@
         "Max": 1761,
         "Trough": 1760,
         "Held": 1756
-    }
+    },
+  "Live": [
+    "show['Door panels'] = ram[1871 + 63 * up], 14"
+  ]
 }

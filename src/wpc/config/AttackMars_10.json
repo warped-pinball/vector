@@ -21,5 +21,8 @@
         "Max": 2059,
         "Trough": 2058,
         "Held": 2054
-    }
+    },
+    "Live": [
+        "show['Martians destroyed'] = ram[2164 + 78 * up]"
+    ]
 }

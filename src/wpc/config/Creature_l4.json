@@ -160,5 +160,9 @@
         "Max": 3283,
         "Trough": 3282,
         "Held": 3278
-    }
+    },
+  "Live": [
+    "show['Ramp shots'] = ram[3342 + 66 * up]",
+    "show['Center shots'] = ram[3359 + 66 * up]"
+  ]
 }

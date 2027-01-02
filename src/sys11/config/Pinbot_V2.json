@@ -100,5 +100,11 @@
         "Type": 2,
         "Address": 66,
         "Out": [16, 17, 18, 28, 29, 30, 31, 32]
-    }
+    },
+  "Live": [
+    "p = (ram[18] & ~ram[50]) >> 2 | (ram[19] & ~ram[51] & 7) << 6",
+    "n = 0",
+    "while p >> n & 1: n += 1",
+    "if n: show['Planet'] = ('Pluto', 'Neptune', 'Uranus', 'Saturn', 'Jupiter', 'Mars', 'Earth', 'Venus', 'Mercury')[n - 1]"
+  ]
 }

@@ -80,5 +80,11 @@
         "Type": 2,
         "Address": 69,
         "Out": [11, 12, 13, 14, 20, 21, 22]
-    }
+    },
+  "Live": [
+    "n = min(ram[4645], 4)",
+    "show['BANK'] = 'BANK'[:n] + ' ' * (4 - n)",
+    "show['Cop stops'] = ram[4648]",
+    "show['Trips past Go'] = ram[4625]"
+  ]
 }
