@@ -8,7 +8,8 @@ to Origin as they happen, and added to the live game state.
 How each is read from the game's RAM is the board's own business: see
 get_ball_search(), get_tilt_left(), write_tilt_left() and add_game_events()
 (extra balls, balls in play, bonus) in its DataMapper, which also describe
-the config sections.
+the config sections. A rise in the balls in play is held back for a few
+seconds here, so a ball on its way to a lock is not taken for a multiball.
 
 Every search round is sent to Origin as "ball_search". What is kept is one
 number, the searches per game as a running average over about the last 100
@@ -17,6 +18,8 @@ Origin as "tilt_warning", "tilt" and "slam_tilt". The warnings left can be
 written, now or at the start of every ball until the board restarts, for more
 leniency or sudden death.
 """
+import time
+
 import DataMapper
 from micropython import const
 from origin import send_origin_message
@@ -26,6 +29,9 @@ _POLL_MS = const(250)
 # top byte of the extras record's spare field once it holds the average: marker, games, average
 _SAVED = const(0xB6)
 _GAMES = const(100)  # games the average runs over
+# a ball still rolling to its lock as the next one is served looks like one
+# more in play: a rise past one ball only counts once it has lasted this long
+_MULTIBALL_MS = const(3000)
 
 searches = None  # search rounds since the board started, None = not available on this title
 average = 0  # searches per game in 256ths, over the last games (up to _GAMES)
@@ -39,6 +45,8 @@ _game_start = None  # the searches count when the game in play began
 _last_left = 0
 _last_ball = 0
 _banked = 0  # warnings owed beyond what the game's own count can hold
+_balls = 0  # balls in play as last reported
+_rose = None  # when a rise past that was first seen
 
 
 def initialize():
@@ -139,3 +147,14 @@ def add_to_report(data, active):
     if active and tilt_left is not None:
         data["TiltLeft"] = tilt_left
     DataMapper.add_game_events(data)
+    global _balls, _rose
+    balls = data.get("BallsInPlay", 0)
+    if balls > 1 and balls > _balls:
+        now = time.ticks_ms()
+        if _rose is None:
+            _rose = now
+        if time.ticks_diff(now, _rose) < _MULTIBALL_MS:
+            data["BallsInPlay"] = max(_balls, 1)
+            return
+    _balls = balls
+    _rose = None

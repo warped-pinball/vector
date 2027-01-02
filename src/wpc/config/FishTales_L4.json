@@ -223,6 +223,7 @@
   "Multiball": {
     "Type": 2,
     "Address": 32,
-    "Out": [5, 6, 7, 8]
+    "Out": [5, 6, 7, 8],
+    "Locked": 1437
   }
 }

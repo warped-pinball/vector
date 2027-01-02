@@ -103,7 +103,7 @@ def survey(board_map):
     if not ports:
         raise CheckFailure(bench.no_boards_message())
 
-    alive, dead, claimed = [], [], set()
+    alive, dead, unclaimed = [], [], dict(board_map)
     note("")
     note("### Boards")
     note("")
@@ -123,7 +123,7 @@ def survey(board_map):
             # here, but it does mean we cannot attribute a target to it.
             chip_id = None
         if chip_id in board_map:
-            claimed.add(board_map[chip_id])
+            unclaimed.pop(chip_id, None)
             remember_hub_port(chip_id, port)
         note(f"{port:16} {'ok':14} {chip_id or '?'}")
 
@@ -138,7 +138,7 @@ def survey(board_map):
 
     note("```")
 
-    unclaimed = sorted(set(board_map.values()) - claimed)
+    unclaimed = sorted(unclaimed.values())
     targets = {}
     if len(dead) == 1 and len(unclaimed) == 1:
         targets[dead[0]] = unclaimed[0]

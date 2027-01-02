@@ -1061,7 +1061,7 @@ def test_each_board_is_flashed_immediately_before_its_own_matrix(monkeypatch, fa
     to it.
     """
     flashed = []
-    monkeypatch.setattr(cm.bench, "write_bench_config", lambda target, workdir: tmp_path / f"{target}.json")
+    monkeypatch.setattr(cm.bench, "write_bench_config", lambda board, workdir: tmp_path / "config.json")
     monkeypatch.setattr(cm.bench, "flash", lambda target, port, build_dir, config: flashed.append((target, port)))
 
     cm.flash_before_matrix({"target": "wpc", "port": "/dev/ttyACM1"}, tmp_path)
@@ -1145,6 +1145,27 @@ def test_a_config_that_fails_once_and_passes_is_the_board_not_the_config(monkeyp
     # ...but never silently: the flake is reported against the board.
     assert [config for config, _reason in flakes] == ["Generic_WPC"]
     assert "500" in flakes[0][1]
+
+
+@pytest.mark.parametrize("error", [OSError("Write timeout"), bench.CheckFailure("timed out writing")])
+def test_a_dead_usb_link_gets_the_retry_after_a_reconnect(monkeypatch, fake_repo, error):
+    """A write timeout says nothing about the config, so it must not fail the run on its own."""
+    session = FakeSession("/dev/ttyFAKE")
+    seen = []
+
+    def link_dies_once(_client, _target, config, expected):
+        seen.append(config)
+        if config == "Generic_WPC" and seen.count(config) == 1:
+            raise error
+        return expected["name"]
+
+    passed, failures, _crashes, flakes = run_board(monkeypatch, fake_repo, session, check=link_dies_once)
+
+    assert "Generic_WPC" in passed
+    assert failures == []
+    assert flakes == [("Generic_WPC", str(error))]
+    # The bundle check, each config, and the retry's reconnect and reboot.
+    assert session.boots == 1 + len(passed) + 2
 
 
 def test_a_config_that_fails_twice_is_a_real_failure(monkeypatch, fake_repo):
