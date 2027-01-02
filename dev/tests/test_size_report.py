@@ -131,12 +131,25 @@ def test_bench_measurement_is_parsed_and_reported():
 
     before = {**measured, "mem_alloc": 100208, "commit": "abcdef0123"}
     estimate = {"targets": {"sys11": {"blocks": 77, "directories": 9}}}
-    text = size_report.render_bench({"sys11": measured}, {"sys11": before}, estimate)
+    text = size_report.render_bench({"sys11:1w": measured}, {"sys11:1w": before}, estimate)
     assert "| Sys11, Pico W | 98.9 KB | $\\color{red}{\\blacktriangle}$ 1.0 KB | 62% of 160.2 KB | 61.3 KB | 23.4 KB | no change |" in text
     assert "main at abcdef0" in text
     assert "matches the flash estimate (Sys11)" in text
-    assert "no baseline" in size_report.render_bench({"sys11": measured}, {})
+    assert "no baseline" in size_report.render_bench({"sys11:1w": measured}, {})
+
+    # System 11 runs on both Picos, and the two are never compared with each other.
+    other = {**measured, "machine": "Raspberry Pi Pico 2 W with RP2350", "pico": "2w", "flash_blocks": 640}
+    both = size_report.render_bench({"sys11:1w": measured, "sys11:2w": other}, {"sys11:1w": before})
+    assert "| Sys11, Pico W |" in both and "| Sys11, Pico 2 W | 98.9 KB | no baseline |" in both
 
     # The board counts each directory twice, so 77 blocks in 9 directories reads as 95 there.
     wrong = {"targets": {"sys11": {"blocks": 60, "directories": 9}}}
-    assert "expects the board to report 312 KB in use and it reports 380 KB" in size_report.render_bench({"sys11": measured}, {}, wrong)
+    assert "expects the board to report 312 KB in use and it reports 380 KB" in size_report.render_bench({"sys11:1w": measured}, {}, wrong)
+
+
+def test_resources_measured_before_the_pico_was_in_the_key_still_count(tmp_path):
+    old, new = tmp_path / "old.json", tmp_path / "new.json"
+    old.write_text('{"sys11": {"pico": "1w", "mem_alloc": 1}, "wpc": {"pico": "2w", "mem_alloc": 2}}')
+    new.write_text('{"sys11:1w": {"pico": "1w", "mem_alloc": 3}}')
+
+    assert {k: v["mem_alloc"] for k, v in size_report.read_resources([new, old]).items()} == {"sys11:1w": 3, "wpc:2w": 2}
