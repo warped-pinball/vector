@@ -109,10 +109,12 @@ export default {
       { class: "hide" },
       h("summary", null, "What is new"),
     );
+    const hardwareName = h("span", null, "…");
     pane.append(
       h("div", { class: "update" }, button, line),
       notes,
       h("h2", null, "Developer builds"),
+      setting("Hardware", null, hardwareName),
       setting(
         "Install a developer build",
         "For developers and advanced users, at your own risk",
@@ -120,7 +122,22 @@ export default {
       ),
     );
     show(button, line, notes);
+    get("/api/version")
+      .then((v) => {
+        hardwareName.textContent = HARDWARE[v.system] || v.system || "Unknown";
+      })
+      .catch(() => (hardwareName.textContent = "Unknown"));
   },
+};
+
+// the board's systemConfig.vectorSystem, as people call it
+const HARDWARE = {
+  wpc: "WPC",
+  sys11: "System 11 and 9",
+  data_east: "Data East",
+  whitestar: "Whitestar",
+  classic: "Classics",
+  em: "EM",
 };
 
 async function show(button, line, notes) {

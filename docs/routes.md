@@ -1262,10 +1262,10 @@ No parameters inferred.
 
 - `200` - Version returned
 
-**Response body:** Current firmware version string
+**Response body:** Current firmware version string, and the hardware family this build is for (wpc, sys11, data_east, whitestar, classic or em)
 
 ```
-{"version": "1.0.0", "boot_id": 123456789}
+{"version": "1.0.0", "boot_id": 123456789, "system": "wpc"}
 ```
 
 <a id="api-machine_id"></a>
