@@ -470,11 +470,15 @@ def run_matrix(board, args, just_flashed=False):
 
                             name = check_booted_config(client, target, config, configs[config])
                         break
-                    except CheckFailure as exc:
+                    except Exception as exc:  # noqa: BLE001 - a dead USB link gets its retry too
                         if attempt:
                             raise
                         first_error = exc
                         log(f"::warning::{target} {config} failed, retrying once to tell a broken config from a flaky board: {exc}")
+                        # A dead link can look like a failed check, so the retry never
+                        # trusts this connection. Closing it makes ensure_connected
+                        # reboot the board, or power cycle it.
+                        session.close()
 
                 elapsed = time.monotonic() - started
                 if first_error is None:
