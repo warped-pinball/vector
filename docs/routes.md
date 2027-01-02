@@ -1563,7 +1563,7 @@ Set the active game format
 
 - `format_id` int optional - Format identifier to activate
 - `format_name` string optional - Format name to activate
-- `options` dict optional - Configuration options for the selected format
+- `Options` dict optional - Values for the selected format's options, shaped like its Options in /api/formats/available
 
 ### Response
 
@@ -1591,7 +1591,7 @@ No structured response documented.
 <a id="api-diagnostics-switches"></a>
 ## `/api/diagnostics/switches`
 
-- **Handler:** [`app_get_switch_diagnostics`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2234)
+- **Handler:** [`app_get_switch_diagnostics`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2246)
 
 
 Get diagnostic information for all switches
@@ -1607,7 +1607,7 @@ No structured response documented.
 <a id="api-ball_search"></a>
 ## `/api/ball_search`
 
-- **Handler:** [`app_ball_search`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2257)
+- **Handler:** [`app_ball_search`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2269)
 
 
 Ball searches per game and the tilt warning setting
@@ -1634,7 +1634,7 @@ No parameters inferred.
 <a id="api-ball_search-reset"></a>
 ## `/api/ball_search/reset`
 
-- **Handler:** [`app_ball_search_reset`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2284)
+- **Handler:** [`app_ball_search_reset`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2296)
 - Authentication: Required (see [Authentication guide](authentication.md)).
 
 Start the ball searches per game average again from nothing
@@ -1657,7 +1657,7 @@ No parameters inferred.
 <a id="api-tilt-warnings"></a>
 ## `/api/tilt/warnings`
 
-- **Handler:** [`app_tilt_warnings`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2305)
+- **Handler:** [`app_tilt_warnings`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2317)
 - Authentication: Required (see [Authentication guide](authentication.md)).
 
 Set the tilt warnings left for the ball in play, once or for every ball
@@ -1684,7 +1684,7 @@ Set the tilt warnings left for the ball in play, once or for every ball
 <a id="api-update-check"></a>
 ## `/api/update/check`
 
-- **Handler:** [`app_updates_available`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2342)
+- **Handler:** [`app_updates_available`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2354)
 
 
 Get the metadata for the latest available software version. This does not download or apply the update.
@@ -1718,7 +1718,7 @@ No parameters inferred.
 <a id="api-update-apply"></a>
 ## `/api/update/apply`
 
-- **Handler:** [`app_apply_update`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2377)
+- **Handler:** [`app_apply_update`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2389)
 - Authentication: Required (see [Authentication guide](authentication.md)).
 
 Download and apply a software update from the provided URL. Once started the update runs to its end on the device, even if the client stops reading the progress stream.
@@ -1749,7 +1749,7 @@ Download and apply a software update from the provided URL. Once started the upd
 <a id="api-in_ap_mode"></a>
 ## `/api/in_ap_mode`
 
-- **Handler:** [`app_inAPMode`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2449)
+- **Handler:** [`app_inAPMode`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2461)
 
 
 Indicates if Vector is running in AP or app mode
@@ -1773,7 +1773,7 @@ No parameters inferred.
 <a id="api-in_ap_mode"></a>
 ## `/api/in_ap_mode`
 
-- **Handler:** [`app_inAPMode`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2472)
+- **Handler:** [`app_inAPMode`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2484)
 
 
 No description provided.
@@ -1789,7 +1789,7 @@ No structured response documented.
 <a id="api-settings-set_vector_config"></a>
 ## `/api/settings/set_vector_config`
 
-- **Handler:** [`app_setWifi`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2484)
+- **Handler:** [`app_setWifi`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2496)
 
 
 [AP Mode Only] Configure Wi-Fi credentials and default game
@@ -1817,7 +1817,7 @@ No structured response documented.
 <a id="api-available_ssids"></a>
 ## `/api/available_ssids`
 
-- **Handler:** [`app_getAvailableSSIDs`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2567)
+- **Handler:** [`app_getAvailableSSIDs`](https://github.com/warped-pinball/vector/blob/main/src/common/backend.py#L2579)
 
 
 [AP Mode Only] Scan for nearby Wi-Fi networks

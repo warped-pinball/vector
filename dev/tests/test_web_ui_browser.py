@@ -1232,6 +1232,68 @@ def test_adjustment_profiles_are_picked_captured_and_renamed_in_one_list(tab, sy
         profiles[:] = before
 
 
+def test_formats_show_their_options_and_wait_for_the_game_to_end(chromium):
+    server = Server("sys11")
+    board = server.board
+    playing = {"GameActive": True}
+    board.game_status = lambda: {"GameActive": playing["GameActive"], "Scores": [0, 0, 0, 0]}
+    # a target the game fixes, as the System 11 configs have it
+    board.formats["Limbo"]["Options"]["Target"] = {"Name": "Target Switch Number", "Type": "Fixed", "Value": 31, "Text": "Comet Ramp"}
+    session = Session(chromium, server)
+    page = session.page
+    section = page.locator('section[data-id="formats"]')
+    status = section.locator('[role="status"]')
+    choice = section.get_by_label("Format", exact=True)
+    try:
+        session.open("#/admin/formats", 1500)
+        text = section.inner_text()
+        assert "don’t record scores on Vector" in text and "Origin is required" in text
+        assert choice.locator("option").count() == len(board.formats)
+        assert status.inner_text() == "Currently on Standard."
+        assert section.get_by_role("button", name="Submit").is_disabled(), "nothing to change yet"
+        choice.select_option("Limbo")
+        assert section.get_by_text("Comet Ramp").is_visible()
+        assert "Collect Player Initials" not in section.inner_text()
+        # only the picked format's options show
+        choice.select_option("Golf")
+        assert section.get_by_text("Comet Ramp").count() == 0
+        assert section.get_by_label("Target Switch").locator("option").all_inner_texts() == ["Left Loop High", "Center Ramp Enter"]
+        # a value outside the range is not sent
+        choice.select_option("Decay")
+        field = section.get_by_label("Decay percent per 2 seconds")
+        use = section.get_by_role("button", name="Submit")
+        assert field.input_value() == "4"
+        field.fill("50")
+        use.click()
+        page.wait_for_timeout(400)
+        assert board.next_format["Name"] == "Standard"
+        field.fill("12")
+        use.click()
+        page.wait_for_timeout(800)
+        assert board.next_format["Options"]["ScoreDecay"]["Value"] == 12
+        assert status.inner_text() == "Currently on Standard. Switches to Decay when the next game starts."
+        assert use.is_disabled()
+        # the game ends and the page follows by itself, leaving a half made choice alone
+        field.fill("9")
+        playing["GameActive"] = False
+        page.wait_for_timeout(2800)
+        assert status.inner_text() == "Currently on Decay."
+        assert field.input_value() == "9" and use.is_enabled()
+        # new settings for the format in use wait for the next game too
+        playing["GameActive"] = True
+        use.click()
+        page.wait_for_timeout(800)
+        assert status.inner_text() == "Currently on Decay. Your new settings apply when the next game starts."
+        # the values last chosen are what the page opens with
+        page.reload()
+        page.wait_for_timeout(1500)
+        assert field.input_value() == "9"
+        assert session.errors == []
+    finally:
+        session.close()
+        server.close()
+
+
 def test_header_comes_back_on_a_small_scroll_up(tab):
     tab.open("#/admin", 2000)
     page = tab.page

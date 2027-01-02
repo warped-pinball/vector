@@ -631,9 +631,9 @@ def formats_run():
 
     # Waiting to change format?
     active_id = S.active_format.get("Id", 0)
-    next_id = next_format.get("Id", 0) 
-    if active_id != next_id:        
+    if S.active_format != next_format:  # another format, or the same one with other options
         if DataMapper.get_game_active() is False and game_state==0:                   
+            FORMAT_HANDLERS[active_id][HANDLER_CLOSE]()
             S.active_format = next_format.copy()
             print("FORMAT: Engage the waiting format:",S.active_format.get("Id"))
             return                        

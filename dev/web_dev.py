@@ -93,6 +93,32 @@ class Board:
         self.ball_searches, self.searches_per_game = 4, 0.31
         self.settings = {"tournament_mode": False, "show_ip": True, "on-machine": True, "web-ui": True, "enabled": True, "always": False, "network_name": ""}
         self.profiles = [["Free play", True, True], ["Tournament", False, True], ["", False, False], ["", False, False]]
+        # what a WPC board with every kind of format option answers
+        initials = {"Name": "Collect Player Initials", "Type": "fixed", "Value": True}
+        self.formats = {
+            "Standard": {"Id": 0, "Description": "Classic pinball scoring - highest score wins"},
+            "Limbo": {"Id": 1, "Sort": "Reverse", "Description": "Score as low as possible", "Options": {"GetPlayerID": initials}},
+            "LowBall": {"Id": 2, "Sort": "Normal", "Description": "Only the lowest scoring ball counts", "Options": {"GetPlayerID": initials}},
+            "Golf": {
+                "Id": 3,
+                "Sort": "Reverse",
+                "Description": "Hit a specific target in the least number of balls",
+                "Options": {"GetPlayerID": initials, "Target": {"Name": "Target Switch", "Type": "ListSelect", "List": ["Left Loop High", "Center Ramp Enter"], "Value": "Left Loop High"}},
+            },
+            "Practice": {
+                "Id": 4,
+                "Description": "Practice mode with unlimited balls and no score tracking",
+                "Options": {"MaxScore": {"Name": "Score Cap", "Type": "NumberRange", "Range": {"Low": 10000, "High": 400000}, "Value": 30000}, "GetPlayerID": {"Type": "fixed", "Value": False}},
+            },
+            "Decay": {
+                "Id": 5,
+                "Description": "Score decreases over time",
+                "Options": {"ScoreDecay": {"Name": "Decay percent per 2 seconds", "type": "NumberRange", "Range": {"Low": 1, "High": 20}, "Value": 4}, "GetPlayerID": {"Value": True}},
+            },
+            "LongestBall": {"Id": 6, "Sort": "Normal", "Description": "Longest single ball play time wins", "Options": {"GetPlayerID": initials}},
+            "OneBall": {"Id": 7, "Sort": "Normal", "Description": "Only one ball to play", "Options": {"GetPlayerID": initials}},
+        }
+        self.format = self.next_format = dict(self.formats["Standard"], Name="Standard")
         self.em_config = {"name": self.name, "players": 4, "reels_per_player": 4, "dummy_reels": 1, "startpause": 9, "endpause": 5, "hardware_version": "4player"}
         self.sensitivity = -12
         self.timing = {f"p{p}_{kind}": [1 if kind == "score" else 6] * 5 for p in range(1, 5) for kind in ("score", "reset")}
@@ -260,6 +286,20 @@ class Board:
             for i, profile in enumerate(self.profiles):
                 profile[1] = i == data["index"]
             return 200, "ok"
+        if path == "/api/formats/available":
+            return 200, self.formats
+        if path == "/api/formats/active":
+            if not self.game_status()["GameActive"]:
+                self.format = self.next_format
+            return 200, self.format if self.next_format == self.format else dict(self.format, Next=self.next_format)
+        if path == "/api/formats/set":
+            name = next((name for name, f in self.formats.items() if f["Id"] == data.get("format_id")), None)
+            if name is None:
+                return 400, {"error": "Invalid format"}
+            self.next_format = dict(json.loads(json.dumps(self.formats[name])), Name=name)
+            for key, option in data.get("Options", {}).items():
+                self.next_format["Options"][key].update(option)
+            return 200, "ok"
         if path == "/api/update/check":
             return 200, signed_release(
                 {
@@ -344,7 +384,7 @@ class Board:
 AUTH = {
     "/api/player/update", "/api/score/delete", "/api/leaders/reset", "/api/tournament/reset", "/api/settings/set_tournament_mode",
     "/api/settings/set_claim_methods", "/api/settings/set_show_ip", "/api/time/set_midnight_madness", "/api/settings/set_network_name",
-    "/api/adjustments/name", "/api/adjustments/capture", "/api/adjustments/restore", "/api/update/apply", "/api/import/scores", "/api/logs",
+    "/api/adjustments/name", "/api/adjustments/capture", "/api/adjustments/restore", "/api/formats/set", "/api/update/apply", "/api/import/scores", "/api/logs",
     "/api/game/reboot", "/api/settings/factory_reset", "/api/time/trigger_midnight_madness", "/api/em/set_config", "/api/em/set_sensitivity",
     "/api/em/recalibrate_sensors", "/api/em/set_timing_sensitivity",
 }  # fmt: skip

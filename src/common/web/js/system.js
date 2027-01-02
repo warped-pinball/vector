@@ -4,6 +4,7 @@
 
 import adjustments from "./admin/adjustments.js";
 import diagnostics from "./admin/diagnostics.js";
+import formats from "./admin/formats.js";
 import help from "./admin/help.js";
 import machine from "./admin/machine.js";
 import network from "./admin/network.js";
@@ -13,6 +14,7 @@ import updates from "./admin/updates.js";
 
 export const sections = [
   scoring,
+  formats,
   adjustments,
   network,
   updates,
