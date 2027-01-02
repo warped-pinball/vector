@@ -18,6 +18,11 @@ gdata = {"numberOfPlayers": 2, "digitsPerPlayer": 4, "dummy_reels": 0}
 # game status
 game_status = {}
 
+# latest.json's signed release record ({"payload", "signature"}, about 2 KB) and when it was
+# last asked for.  Kept here, not in update.py, so update.py can be unloaded between checks.
+release = None
+release_tried = 0
+
 # Timestamp (ticks_ms) of the most recent sensor channel activation.
 # Written by ScoreTrack.processAndRun(); read by the sensor-activity poll endpoint.
 sensor_last_hit_ms = 0

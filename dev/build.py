@@ -73,6 +73,29 @@ def step_report(func):
     return wrapper
 
 
+# What the board runs at boot.  The systems whose main.py starts the server itself
+# never return from the import.  The others set server_can_start, and their module
+# is dropped from RAM before the server starts.
+MAIN_PY = """import mmain
+
+if getattr(mmain, "server_can_start", False):
+    from gc import collect
+    from sys import modules
+
+    ap_mode = mmain.ap_mode
+    del modules["mmain"], mmain
+    collect()
+
+    from backend import go
+
+    go(ap_mode)
+
+    import faults
+
+    faults.raise_fault(faults.SFTW01)
+"""
+
+
 class Builder:
     def __init__(self, build_dir, source_dir, target_hardware="sys11"):
         self.build_dir = build_dir
@@ -138,7 +161,7 @@ class Builder:
         mmain_mpy = os.path.join(self.build_dir, "mmain.mpy")
         if os.path.exists(mmain_mpy):
             with open(os.path.join(self.build_dir, "main.py"), "w") as f:
-                f.write("import mmain\n")
+                f.write(MAIN_PY)
 
     @step_report
     def bundle_web(self):

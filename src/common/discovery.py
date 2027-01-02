@@ -265,7 +265,8 @@ def _add_or_update(ip_bytes, name):
     for i, dev in enumerate(known_devices):
         peer_ip = dev[:4]
         if peer_ip == ip_bytes:
-            known_devices[i] = entry
+            if dev != entry:
+                known_devices[i] = entry
             return
         if peer_ip > ip_bytes:
             if len(known_devices) < _MAXIMUM_KNOWN_DEVICES:
@@ -372,6 +373,17 @@ def listen():
                         pending_ping = None
             except Exception as fallback_e:
                 print(f"DISCOVERY: Error decoding message {main_e} tried fallback: {fallback_e}")
+
+
+def move_devices_low():
+    """Copy the known devices into the lowest free memory.
+
+    Their entries are made whenever a board announces itself, so they can sit in
+    the middle of the piece of free memory a TLS handshake needs.  Run this
+    right after a garbage collection: a new object takes the lowest gap it fits.
+    """
+    global known_devices
+    known_devices = [b"".join((dev[:1], dev[1:])) for dev in known_devices]
 
 
 def get_peer_map():

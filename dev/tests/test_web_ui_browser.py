@@ -1163,6 +1163,36 @@ def test_network_name_is_changed_where_it_is_shown(tab, sys11):
         sys11.board.settings["network_name"] = ""
 
 
+def test_https_webhook_warns_only_on_an_original_pico_w(tab, sys11):
+    tab.open()
+    page = tab.page
+    warning = page.get_by_text("will almost always fail")
+    try:
+        for has_memory in (True, False):
+            sys11.board.webhook_https = has_memory
+            tab.open()
+            page.reload()  # a new address after the # alone leaves the last dialog open
+            page.wait_for_selector("header.top")
+            tab.go("#/admin/network", 1500)
+            page.get_by_role("button", name="Set up", exact=True).click()
+            field = page.get_by_label("Webhook address", exact=True)
+            assert not warning.is_visible(), "no warning before an address is typed"
+            field.fill("http://example.com/hook")
+            assert not warning.is_visible(), "http:// works on every board"
+            field.fill("https://example.com/hook")
+            assert warning.is_visible() == (not has_memory)
+
+        # it is a warning: the address can still be saved, and shows the warning when it is changed
+        page.get_by_label("Webhook secret", exact=True).fill("s3cret")
+        page.get_by_role("button", name="Save", exact=True).click()
+        page.get_by_role("button", name="Change", exact=True).click()
+        assert warning.is_visible()
+        assert tab.errors == []
+    finally:
+        sys11.board.webhook_https = True
+        sys11.board.webhook_url = None
+
+
 def test_switch_health_names_the_worst_and_tells_which_switch_was_picked(tab):
     tab.open("#/admin/diagnostics", 2500)
     page = tab.page
