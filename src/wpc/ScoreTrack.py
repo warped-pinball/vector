@@ -86,6 +86,15 @@ def get_claim_score_list():
     return result
 
 
+def _condition_initials(initials):
+    """three uppercase letters, space padded - more important than one would think.  machines freak if non printables get in"""
+    i_initials = ""
+    for c in initials.upper():
+        if "A" <= c <= "Z":
+            i_initials += c
+    return (i_initials + "   ")[:3]
+
+
 def claim_score(initials, player_index, score, from_machine=False):
     """claim a score from the recent scores list - do not require a player index, search all
 
@@ -98,16 +107,20 @@ def claim_score(initials, player_index, score, from_machine=False):
     if isinstance(score, bool) or not isinstance(score, int) or score <= 0:
         raise ValueError("SCORE: invalid score")
 
-    # condition the initials - more important than one would think.  machines freak if non printables get in
-    initials = initials.upper()
-    i_initials = ""
-    for c in initials:
-        if "A" <= c <= "Z":
-            i_initials += c
-    initials = (i_initials + "   ")[:3]
+    initials = _condition_initials(initials)
 
     if initials in ["@@@", "   ", "???", ""]:
         return
+
+    if from_machine:
+        # Scores entered with initials at game end were already recorded (leaderboard or tournament) and sit
+        # in the claim list with those initials; they stay in the machine table until it is restored after
+        # its high score screen. Importing them again would put a tournament score on the leaderboard too.
+        for game in recent_scores:
+            for player_index in range(4):
+                entry = game[player_index + 1]
+                if entry[1] == score and entry[0] != "" and _condition_initials(entry[0]) == initials:
+                    return
 
     for game_index, game in enumerate(recent_scores):
         for player_index in range(4):
@@ -526,6 +539,26 @@ def update_tournament(new_entry):
 
 GameEndCount = 0
 initials_capture_this_game = False
+# After the players enter initials the machine shows them with their score for a few seconds, read from
+# its own high score table. Writing the leaderboard back at once replaces them with someone else's
+# (the leaderboard #2 lands in the slot the player was just put in), so the write waits for that screen.
+# HighScores.EntrySequenceAdr is a byte the ROM's end of game high score routine sets to 1 when it starts
+# (initials entry and the high score screen, for each player) and clears when it is done. Without it,
+# wait a fixed PLACE_SCORES_HOLD_TICKS. Counts are 5 second calls; PLACE_SCORES_MAX_TICKS caps the wait
+# on the flag in case it never clears. With capture off the wait starts at game end, so it covers the
+# machine's whole entry for up to four players - the cap matches the 75 call initials timeout of state 3.
+PLACE_SCORES_HOLD_TICKS = 6
+PLACE_SCORES_MAX_TICKS = 80
+place_scores_wait = -1  # -1: nothing waiting, else 5 second calls waited so far
+
+
+def _machine_showing_high_scores():
+    """True while the machine may still be showing the initials just entered"""
+    adr = S.gdata["HighScores"].get("EntrySequenceAdr")
+    if adr is None:
+        return place_scores_wait < PLACE_SCORES_HOLD_TICKS
+    return shadowRam[adr] != 0 and place_scores_wait < PLACE_SCORES_MAX_TICKS
+
 live_scores = [["", 0], ["", 0], ["", 0], ["", 0]]
 push_game_count = 0
 last_pushed_game = [["", 0], ["", 0], ["", 0], ["", 0]]
@@ -533,7 +566,7 @@ last_pushed_game = [["", 0], ["", 0], ["", 0], ["", 0]]
 
 def CheckForNewScores(nState=[0]):
     """called by scheduler every 5 seconds"""
-    global nGameIdleCounter, GameEndCount, initials_capture_this_game, live_scores, push_game_count, last_pushed_game
+    global nGameIdleCounter, GameEndCount, initials_capture_this_game, live_scores, push_game_count, last_pushed_game, place_scores_wait
 
     if push_game_count > 0:
         from origin import push_end_of_game
@@ -568,6 +601,12 @@ def CheckForNewScores(nState=[0]):
             # Check if active_format is non-zero; if so, return early
             # Allows game in progress to finish in normal mode when format is activated
             if S.active_format.get("Id", 0) != 0:
+                # Formats saves the machine table at its game start and writes it back at its game end, and this
+                # state does not run again until the format ends - restore the leaderboard now, not the
+                # placeholders and last game's entries
+                if place_scores_wait >= 0:
+                    place_scores_wait = -1
+                    place_machine_scores()
                 return
 
             GameEndCount = 0
@@ -581,7 +620,12 @@ def CheckForNewScores(nState=[0]):
             # players could be putting in initials from last game in the event of top 5 score, always check here
             check_for_machine_high_scores(True)
             # only call if new score or initials?
-            place_machine_scores()
+            if place_scores_wait >= 0 and _machine_showing_high_scores():
+                # the machine may still be showing the initials just entered - leave its table alone
+                place_scores_wait += 1
+            else:
+                place_scores_wait = -1
+                place_machine_scores()
 
             print("SCORE: game start check ", nGameIdleCounter)
             if shadowRam[S.gdata["InPlay"]["GameActiveAdr"]] == S.gdata["InPlay"]["GameActiveValue"]:
@@ -589,6 +633,14 @@ def CheckForNewScores(nState=[0]):
                 # Game Started!
                 log.log("SCORE: Game Started")
                 nGameIdleCounter = 0
+
+                # A game started before the leaderboard went back into the machine - put it back now. With capture
+                # off the machine would otherwise play against the placeholders and last game's entries; with it
+                # on, prepare_initials_capture keeps (and remembers) the grand champion slot, which would still be
+                # last game's entry, not the leaderboard's (they differ in tournament mode).
+                if place_scores_wait >= 0:
+                    place_machine_scores()
+                place_scores_wait = -1
 
                 if DataStore.read_record("extras", 0)["enter_initials_on_game"] is True:
                     # _remove_machine_scores()
@@ -673,8 +725,12 @@ def CheckForNewScores(nState=[0]):
             push_end_of_game(last_pushed_game, push_game_count)
             _place_game_in_claim_list(game)
 
-            # put high scores back in machine memory
-            if DataStore.read_record("extras", 0)["enter_initials_on_game"]:
+            # put high scores back in machine memory - not right away when players may be entering initials
+            # (captured, or the machine's own entry when capture is off), the waiting-for-game-start state
+            # does it once the machine's high score screen is done
+            if initials_capture_this_game or not DataStore.read_record("extras", 0)["enter_initials_on_game"]:
+                place_scores_wait = 0
+            else:
                 place_machine_scores()
 
             S.gameCounter = (S.gameCounter + 1) % 100
